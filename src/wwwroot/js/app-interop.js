@@ -16,7 +16,7 @@ window.appInterop = {
             }
         },
         getPreference: () => {
-            return localStorage.getItem('theme_preference') || 'system';
+            return localStorage.getItem('theme_preference') || 'light';
         },
         init: (dotNetHelper) => {
             const pref = window.appInterop.theme.getPreference();
@@ -69,4 +69,7 @@ window.appInterop = {
 
 // Global Shortcuts for dotNet interop simplicity
 window.getSetting = (key) => window.appInterop.settings.get(key);
+window.setSetting = (key, value) => window.appInterop.settings.set(key, value);
 window.saveSetting = (key, value) => window.appInterop.settings.set(key, value);
+window.getUserAgent = () => navigator.userAgent || "";
+window.getSystemTheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

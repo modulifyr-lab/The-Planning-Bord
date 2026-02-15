@@ -16,7 +16,7 @@ namespace ThePlanningBord.Services
     {
         private readonly IJSRuntime _js;
         private DotNetObjectReference<ThemeService>? _dotNetRef;
-        private string _currentTheme = "system";
+        private string _currentTheme = "light";
 
         public string CurrentTheme => _currentTheme;
         public event Action<string>? ThemeChanged;
@@ -47,7 +47,7 @@ namespace ThePlanningBord.Services
             {
                 return await _js.InvokeAsync<string>("appInterop.theme.getPreference");
             }
-            catch
+            catch (JSException)
             {
                 return "system";
             }

@@ -6,6 +6,7 @@ pub mod email;
 use tauri::{State, Manager};
 use tokio::sync::RwLock;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use models::{Product, Employee, Payment, DashboardStats, Task, Attendance, ReportSummary, ChartDataPoint, Complaint, Tool, Role, Permission, FeatureToggle, ToolAssignment, AuditLog, DashboardConfig, Project, ProjectProfitability, ProjectTask, ProjectAssignment, ProjectPhase, ProjectMilestone, ProjectTimeline, Account, Invoice, Integration, User, LoginResponse, Invite, BomHeader, BomLine, InventoryBatch, VelocityReport, BomData, Supplier, SupplierOrder, Sale, BusinessConfiguration, Service, Client, TimeEntry, ServiceContract, Quote, QuoteItem, GlAccount, GlEntry, PurchaseOrder, SalesOrder, FinanceOverview};
 use db::{Database, DbConfig, PostgresDatabase};
 use argon2::{
@@ -41,6 +42,15 @@ pub struct AppState {
     pub db: RwLock<Box<dyn Database + Send + Sync>>,
     pub sessions: RwLock<HashMap<String, Session>>,
     pub jwt_secret: String,
+}
+
+pub fn app_data_dir(app: &tauri::AppHandle) -> PathBuf {
+    let base = app.path().app_local_data_dir().expect("failed to get app data dir");
+    if cfg!(debug_assertions) {
+        base.join("dev")
+    } else {
+        base
+    }
 }
 
 fn add_connect_timeout(url: &str) -> String {
@@ -1555,7 +1565,7 @@ async fn seed_demo_data(state: State<'_, AppState>, token: String) -> Result<(),
 
 #[tauri::command]
 async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, config: DbConfig) -> Result<(), String> {
-    let app_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let app_dir = crate::app_data_dir(&app);
     let mut cfg = config.clone();
     if let db::config::DbType::Local = cfg.db_type {
         let input = if cfg.connection_string.trim().is_empty() { None } else { Some(cfg.connection_string.clone()) };
@@ -1739,7 +1749,7 @@ pub fn run() {
         .setup(|app| {
             println!("Starting application setup hook...");
             let app_handle = app.handle();
-            let app_data_dir = app_handle.path().app_local_data_dir().expect("failed to get app data dir");
+            let app_data_dir = crate::app_data_dir(&app_handle);
             
             if !app_data_dir.exists() {
                 std::fs::create_dir_all(&app_data_dir).expect("failed to create app data dir");
@@ -1897,6 +1907,11 @@ pub fn run() {
                 sessions: RwLock::new(HashMap::new()),
                 jwt_secret
             });
+
+            #[cfg(debug_assertions)]
+            if let Some(main_window) = app.get_webview_window("main") {
+                main_window.open_devtools();
+            }
 
             // Start background session cleanup task
             let handle = app.handle().clone();

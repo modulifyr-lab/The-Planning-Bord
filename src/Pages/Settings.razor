@@ -516,14 +516,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var enabledStr = await JS.InvokeAsync<string>("getSetting", "notifications_enabled");
+        var enabledStr = await JS.InvokeAsync<string>("appInterop.settings.get", "notifications_enabled");
         bool.TryParse(enabledStr, out notificationsEnabled);
 
-        var emailStr = await JS.InvokeAsync<string>("getSetting", "email_alerts_enabled");
+        var emailStr = await JS.InvokeAsync<string>("appInterop.settings.get", "email_alerts_enabled");
         if (!string.IsNullOrEmpty(emailStr)) bool.TryParse(emailStr, out emailAlertsEnabled);
 
-        adminEmail = await JS.InvokeAsync<string>("getSetting", "admin_email") ?? "";
-        globalOrderEmail = await JS.InvokeAsync<string>("getSetting", "global_order_email") ?? "";
+        adminEmail = await JS.InvokeAsync<string>("appInterop.settings.get", "admin_email") ?? "";
+        globalOrderEmail = await JS.InvokeAsync<string>("appInterop.settings.get", "global_order_email") ?? "";
         
         await LoadSmtpConfig();
 
@@ -540,13 +540,24 @@
     
     private async Task UpdateClientInfo()
     {
+        string ua = "";
         try
         {
-            var ua = await JS.InvokeAsync<string>("getUserAgent");
-            // In a real web app we might use an IP service, but for this desktop app we'll just use a placeholder or local
+            ua = await JS.InvokeAsync<string>("getUserAgent");
+        }
+        catch
+        {
+            ua = "";
+        }
+
+        try
+        {
             await SystemService.UpdateClientInfoAsync("127.0.0.1", ua);
         }
-        catch (Exception ex) { NotificationService.ShowWarning("Failed to update client info: " + ex.Message); }
+        catch (Exception ex)
+        {
+            NotificationService.ShowWarning("Failed to update client info: " + ex.Message);
+        }
     }
 
     private string GetTabClass(string tab)
@@ -564,14 +575,28 @@
     // General
     private async Task SaveGeneralSettings()
     {
-        await JS.InvokeVoidAsync("setSetting", "notifications_enabled", notificationsEnabled.ToString());
-        NotificationService.ShowSuccess("Settings saved successfully!");
+        try
+        {
+            await JS.InvokeVoidAsync("appInterop.settings.set", "notifications_enabled", notificationsEnabled.ToString());
+            NotificationService.ShowSuccess("Settings saved successfully!");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save settings: " + ex.Message);
+        }
     }
 
     private async Task SaveGlobalOrderEmail()
     {
-        await JS.InvokeVoidAsync("saveSetting", "global_order_email", globalOrderEmail);
-        NotificationService.ShowSuccess("Global Order Email saved successfully.");
+        try
+        {
+            await JS.InvokeVoidAsync("appInterop.settings.set", "global_orderEmail", globalOrderEmail);
+            NotificationService.ShowSuccess("Global Order Email saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save Global Order Email: " + ex.Message);
+        }
     }
 
     private async Task LoadSmtpConfig()
@@ -582,14 +607,28 @@
 
     private async Task SaveSmtpConfig()
     {
-        await SmtpService.SaveConfigAsync(smtpConfig);
-        NotificationService.ShowSuccess("SMTP Configuration saved successfully.");
+        try
+        {
+            await SmtpService.SaveConfigAsync(smtpConfig);
+            NotificationService.ShowSuccess("SMTP Configuration saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save SMTP configuration: " + ex.Message);
+        }
     }
 
     private async Task SaveAdminEmail()
     {
-        await JS.InvokeVoidAsync("setSetting", "admin_email", adminEmail);
-        NotificationService.ShowSuccess("Admin Email saved successfully.");
+        try
+        {
+            await JS.InvokeVoidAsync("appInterop.settings.set", "admin_email", adminEmail);
+            NotificationService.ShowSuccess("Admin Email saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save Admin Email: " + ex.Message);
+        }
     }
     
     private async Task SetTheme(string theme)
@@ -601,14 +640,28 @@
 
     private async Task ToggleNotifications()
     {
-        notificationsEnabled = !notificationsEnabled;
-        await JS.InvokeVoidAsync("setSetting", "notifications_enabled", notificationsEnabled.ToString());
+        try
+        {
+            notificationsEnabled = !notificationsEnabled;
+            await JS.InvokeVoidAsync("appInterop.settings.set", "notifications_enabled", notificationsEnabled.ToString());
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to update notifications setting: " + ex.Message);
+        }
     }
 
     private async Task ToggleEmailAlerts()
     {
-        emailAlertsEnabled = !emailAlertsEnabled;
-        await JS.InvokeVoidAsync("setSetting", "email_alerts_enabled", emailAlertsEnabled.ToString());
+        try
+        {
+            emailAlertsEnabled = !emailAlertsEnabled;
+            await JS.InvokeVoidAsync("appInterop.settings.set", "email_alerts_enabled", emailAlertsEnabled.ToString());
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to update email alerts setting: " + ex.Message);
+        }
     }
     
     private async Task ToggleM365()

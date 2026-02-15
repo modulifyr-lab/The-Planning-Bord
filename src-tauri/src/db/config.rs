@@ -7,7 +7,6 @@ pub enum DbType {
     Local,
     Embedded,
     Cloud,
-    Embedded,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

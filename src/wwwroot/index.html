@@ -10,15 +10,12 @@
 
   <body>
     <div id="app">
-        <div style="display: flex; justify-content: center; align-items: center; height: 100vh; font-family: sans-serif;">
-            <div style="text-align: center;">
-                <h2 style="color: #333;">The Planning Bord</h2>
-                <p id="loading-text" style="color: #666;">Initializing application...</p>
-                <div id="loading-spinner" class="spinner" style="border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 2s linear infinite; margin: 20px auto;"></div>
-                <div id="error-message" style="color: #e74c3c; display: none; margin-top: 20px; font-weight: bold;"></div>
-                <style>
-                    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-                </style>
+        <div id="app-loading">
+            <div>
+                <h2>The Planning Bord</h2>
+                <p id="loading-text">Initializing application...</p>
+                <div id="loading-spinner" class="spinner"></div>
+                <div id="error-message"></div>
             </div>
         </div>
     </div>
@@ -40,11 +37,12 @@
     <script src="js/app-interop.js"></script>
     <script src="js/boot.js"></script>
     <script>
-      // Theme application in an external-safe inline block (kept minimal)
-      (function() {
-        var theme = localStorage.getItem('theme_preference') || 'system';
-        if (theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      (function () {
+        var theme = localStorage.getItem('theme_preference');
+        if (theme === 'dark') {
           document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
         }
       })();
     </script>

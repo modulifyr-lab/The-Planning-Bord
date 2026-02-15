@@ -4,7 +4,6 @@ use std::process::Stdio;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use tauri::Manager;
 use rand::Rng;
 
 async fn wait_for_postgres(conn: &str) -> bool {
@@ -158,7 +157,7 @@ fn system_pg_bin() -> Option<PathBuf> {
 }
 
 fn system_pg_data_dir(app: &tauri::AppHandle) -> PathBuf {
-    let base = app.path().app_local_data_dir().expect("app data dir");
+    let base = crate::app_data_dir(app);
     base.join("system_pgdata")
 }
 
@@ -196,7 +195,7 @@ async fn start_system_postgres(app: &tauri::AppHandle) -> Result<String, String>
         .stderr(Stdio::null())
         .status();
 
-    let secret_path = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("secrets.json");
+    let secret_path = crate::app_data_dir(app).join("secrets.json");
     let db_password = if secret_path.exists() {
         if let Ok(content) = fs::read_to_string(&secret_path) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {

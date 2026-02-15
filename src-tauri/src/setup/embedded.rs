@@ -57,7 +57,7 @@ fn resource_bin(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().app_local_data_dir().map_err(|_| "Failed to get app data dir".to_string())?;
+    let base = crate::app_data_dir(app);
     
     // On Windows, strip UNC prefix for consistency with resource_bin
     #[cfg(windows)]
@@ -72,7 +72,7 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 fn pid_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().app_local_data_dir().map_err(|_| "Failed to get app data dir".to_string())?;
+    let base = crate::app_data_dir(app);
     Ok(base.join("embedded_pg.pid"))
 }
 
