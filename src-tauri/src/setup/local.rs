@@ -278,12 +278,6 @@ pub async fn ensure_local_db(app: &tauri::AppHandle, custom_conn: Option<String>
     if res.is_ok() {
         return Ok(conn.to_string());
     }
-
-    if crate::setup::embedded::embedded_available(app) {
-        if let Ok(conn_emb) = crate::setup::embedded::start_embedded_postgres(app).await {
-            return Ok(conn_emb);
-        }
-    }
     
     // 2. Check if system postgres exists, if not try install
     if system_pg_bin().is_none() {

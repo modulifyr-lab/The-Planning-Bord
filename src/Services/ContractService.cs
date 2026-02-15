@@ -23,15 +23,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<ServiceContract>> GetServiceContractsAsync(int? clientId = null)
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<ServiceContract>>("get_service_contracts", new { clientId, token });
-            }
-            catch
-            {
-                return new List<ServiceContract>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<ServiceContract>>("get_service_contracts", new { clientId, token });
         }
 
         public async Task<long> AddServiceContractAsync(ServiceContract contract)

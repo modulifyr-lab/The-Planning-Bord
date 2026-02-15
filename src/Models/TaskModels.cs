@@ -2,6 +2,29 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    public static class TaskStatuses
+    {
+        public const string Pending = "pending";
+        public const string InProgress = "in_progress";
+        public const string Completed = "completed";
+        public const string Cancelled = "cancelled";
+    }
+
+    public static class TaskPriorities
+    {
+        public const string High = "high";
+        public const string Medium = "medium";
+        public const string Low = "low";
+    }
+
+    public static class ComplaintStatuses
+    {
+        public const string Open = "open";
+        public const string InReview = "in_review";
+        public const string Resolved = "resolved";
+        public const string Closed = "closed";
+    }
+
     public class TaskModel
     {
         [JsonPropertyName("id")]
@@ -20,10 +43,10 @@ namespace ThePlanningBord.Models
         public DateTime? DueDate { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "pending";
+        public string Status { get; set; } = TaskStatuses.Pending;
 
         [JsonPropertyName("priority")]
-        public string Priority { get; set; } = "medium";
+        public string Priority { get; set; } = TaskPriorities.Medium;
 
         [JsonPropertyName("assigned_date")]
         public DateTime? AssignedDate { get; set; }
@@ -47,7 +70,7 @@ namespace ThePlanningBord.Models
         public int? SubmittedByEmployeeId { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "open";
+        public string Status { get; set; } = ComplaintStatuses.Open;
 
         [JsonPropertyName("submitted_at")]
         public string SubmittedAt { get; set; } = string.Empty;

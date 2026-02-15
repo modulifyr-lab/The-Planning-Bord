@@ -5,16 +5,19 @@ mod tests {
     use std::env;
     use uuid::Uuid;
 
-    fn get_db() -> Option<PostgresDatabase> {
+    async fn get_db() -> Option<PostgresDatabase> {
         let connection_string = env::var("DATABASE_URL").ok()?;
         // Re-init DB to ensure schema is fresh/correct
-        postgres_init::init_db(&connection_string).ok()?;
+        if let Err(e) = postgres_init::init_db(&connection_string).await {
+            println!("Failed to init DB: {}", e);
+            return None;
+        }
         PostgresDatabase::new(&connection_string).ok()
     }
 
     #[tokio::test]
     async fn test_auth_flow() {
-        let db = match get_db() {
+        let db = match get_db().await {
             Some(db) => db,
             None => {
                 println!("Skipping test_auth_flow: DATABASE_URL not set");

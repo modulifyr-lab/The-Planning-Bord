@@ -256,11 +256,11 @@
             var service = availableServices.FirstOrDefault(s => s.Id == id);
             if (service != null)
             {
-                if (service.BillingType == "fixed")
+                if (service.BillingType == BillingTypes.Fixed)
                 {
                     total += service.FlatPrice ?? service.UnitPrice;
                 }
-                else if (service.BillingType == "retainer")
+                else if (service.BillingType == BillingTypes.Retainer)
                 {
                     total += service.UnitPrice * 12; // Monthly retainer
                 }

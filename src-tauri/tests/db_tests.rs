@@ -5,15 +5,18 @@ mod tests {
     use the_planning_bord_lib::models::{Tool, Project, ProjectTask};
     use std::env;
 
-    fn get_db() -> Option<PostgresDatabase> {
+    async fn get_db() -> Option<PostgresDatabase> {
         let connection_string = env::var("DATABASE_URL").ok()?;
-        postgres_init::init_db(&connection_string).ok()?;
+        if let Err(e) = postgres_init::init_db(&connection_string).await {
+            println!("Failed to init DB: {}", e);
+            return None;
+        }
         PostgresDatabase::new(&connection_string).ok()
     }
 
     #[tokio::test]
     async fn test_seed_demo_data() {
-        let db = match get_db() {
+        let db = match get_db().await {
             Some(db) => db,
             None => {
                 println!("Skipping test_seed_demo_data: DATABASE_URL not set");
@@ -36,14 +39,15 @@ mod tests {
         let projects = db.get_projects().await.expect("Failed to get projects");
         assert!(!projects.is_empty(), "Projects should not be empty after seeding");
         
-        // Verify Tools
-        let tools = db.get_tools().await.expect("Failed to get tools");
-        assert!(!tools.is_empty(), "Tools should not be empty after seeding");
+        // Verify Tools (ensure at least one page of tools exists)
+        let tools_json = db.get_tools(None, Some(1), Some(50)).await.expect("Failed to get tools");
+        let total = tools_json.get("total").and_then(|v| v.as_i64()).unwrap_or(0);
+        assert!(total > 0, "Tools should not be empty after seeding");
     }
 
     #[tokio::test]
     async fn test_tool_management() {
-        let db = match get_db() {
+        let db = match get_db().await {
             Some(db) => db,
             None => {
                 println!("Skipping test_tool_management: DATABASE_URL not set");
@@ -56,6 +60,7 @@ mod tests {
         
         let new_tool = Tool {
             id: None,
+            product_id: None,
             name: tool_name.clone(),
             type_name: "Testing Equipment".to_string(),
             status: "available".to_string(),
@@ -67,26 +72,43 @@ mod tests {
         let id = db.add_tool(new_tool).await.expect("Failed to add tool");
         assert!(id > 0);
 
-        let tools = db.get_tools().await.expect("Failed to get tools");
-        let added_tool = tools.iter().find(|t| t.id == Some(id as i32));
+        let tools_json = db.get_tools(None, Some(1), Some(100)).await.expect("Failed to get tools");
+        let items = tools_json.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let added_tool = items.iter().find_map(|t| {
+            let tid = t.get("id").and_then(|v| v.as_i64())?;
+            if tid == id {
+                Some(t.clone())
+            } else {
+                None
+            }
+        });
         assert!(added_tool.is_some());
-        assert_eq!(added_tool.unwrap().name, tool_name);
+        assert_eq!(added_tool.as_ref().unwrap().get("name").and_then(|v| v.as_str()).unwrap_or_default(), tool_name);
 
         // Update
-        let mut tool_to_update = added_tool.unwrap().clone();
-        tool_to_update.condition = Some("used".to_string());
+        let mut tool_to_update = Tool {
+            id: Some(id as i32),
+            product_id: None,
+            name: added_tool.as_ref().unwrap().get("name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            type_name: added_tool.as_ref().unwrap().get("type_name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            status: added_tool.as_ref().unwrap().get("status").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            assigned_to_employee_id: added_tool.as_ref().unwrap().get("assigned_to_employee_id").and_then(|v| v.as_i64()).map(|v| v as i32),
+            purchase_date: added_tool.as_ref().unwrap().get("purchase_date").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            condition: Some("used".to_string()),
+        };
         db.update_tool(tool_to_update).await.expect("Failed to update tool");
 
         // Delete
         db.delete_tool(id as i32).await.expect("Failed to delete tool");
         
-        let tools_after = db.get_tools().await.expect("Failed to get tools");
-        assert!(tools_after.iter().find(|t| t.id == Some(id as i32)).is_none());
+        let tools_after = db.get_tools(None, Some(1), Some(100)).await.expect("Failed to get tools");
+        let items_after = tools_after.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        assert!(items_after.iter().find(|t| t.get("id").and_then(|v| v.as_i64()) == Some(id)).is_none());
     }
 
     #[tokio::test]
     async fn test_project_management() {
-        let db = match get_db() {
+        let db = match get_db().await {
             Some(db) => db,
             None => {
                 println!("Skipping test_project_management: DATABASE_URL not set");
@@ -104,6 +126,7 @@ mod tests {
             end_date: Some("2025-12-31".to_string()),
             status: "planning".to_string(),
             manager_id: None,
+            client_id: None,
         };
 
         let pid = db.add_project(new_project).await.expect("Failed to add project");

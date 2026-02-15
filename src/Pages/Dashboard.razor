@@ -301,67 +301,11 @@
                 stats = new DashboardStats();
             }
 
-            try
-            {
-                cashflow = await ReportService.GetMonthlyCashflowAsync() ?? new List<ChartDataPoint>();
-            }
-            catch (TauriValidationException ex)
-            {
-                NotificationService.ShowError($"Cashflow Error: {ex.Message}");
-                cashflow = new List<ChartDataPoint>();
-            }
-            catch (Exception ex)
-            {
-                NotificationService.ShowError($"Failed to load cashflow: {ex.Message}");
-                cashflow = new List<ChartDataPoint>();
-            }
-            
-            // Get low stock for alert
-            try 
-            {
-                var productResult = await InventoryService.GetProductsAsync(null, 1, 1000);
-                if (productResult != null && productResult.Items != null)
-                {
-                    lowStockProducts = productResult.Items.Where(p => p.CurrentQuantity <= p.MinimumQuantity).ToList();
-                }
-            }
-            catch (TauriValidationException ex)
-            {
-                NotificationService.ShowError($"Inventory Error: {ex.Message}");
-                lowStockProducts = new List<Product>();
-            }
-            catch (Exception ex)
-            {
-                NotificationService.ShowError($"Failed to check stock: {ex.Message}");
-                lowStockProducts = new List<Product>();
-            }
+            var cashflowTask = LoadCashflowAsync();
+            var lowStockTask = LoadLowStockAsync();
+            await Task.WhenAll(cashflowTask, lowStockTask);
 
-            // Calculate turnover
-            // Turnover = Cost of Goods Sold / Average Inventory
-            // We'll approximate using Revenue and Inventory Value
-            try 
-            {
-                var summary = await ReportService.GetReportSummaryAsync();
-                if (summary != null && summary.InventoryValue > 0)
-                {
-                    inventoryTurnover = (double)summary.TotalRevenue / (double)summary.InventoryValue;
-                }
-                else
-                {
-                    inventoryTurnover = 0;
-                }
-            }
-            catch (TauriValidationException ex)
-            {
-                 // Non-critical, but good to know
-                 NotificationService.ShowError($"Turnover calc error: {ex.Message}");
-                 inventoryTurnover = 0;
-            }
-            catch
-            {
-                // Non-critical
-                inventoryTurnover = 0;
-            }
+            await CalculateInventoryTurnoverAsync();
         }
         catch (Exception ex)
         {
@@ -369,6 +313,71 @@
             // Ensure non-nulls to prevent crash
             if (stats == null) stats = new DashboardStats();
             if (cashflow == null) cashflow = new List<ChartDataPoint>();
+        }
+    }
+
+    private async Task LoadCashflowAsync()
+    {
+        try
+        {
+            cashflow = await ReportService.GetMonthlyCashflowAsync() ?? new List<ChartDataPoint>();
+        }
+        catch (TauriValidationException ex)
+        {
+            NotificationService.ShowError($"Cashflow Error: {ex.Message}");
+            cashflow = new List<ChartDataPoint>();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to load cashflow: {ex.Message}");
+            cashflow = new List<ChartDataPoint>();
+        }
+    }
+
+    private async Task LoadLowStockAsync()
+    {
+        try
+        {
+            var productResult = await InventoryService.GetProductsAsync(null, 1, 1000);
+            if (productResult != null && productResult.Items != null)
+            {
+                lowStockProducts = productResult.Items.Where(p => p.CurrentQuantity <= p.MinimumQuantity).ToList();
+            }
+        }
+        catch (TauriValidationException ex)
+        {
+            NotificationService.ShowError($"Inventory Error: {ex.Message}");
+            lowStockProducts = new List<Product>();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to check stock: {ex.Message}");
+            lowStockProducts = new List<Product>();
+        }
+    }
+
+    private async Task CalculateInventoryTurnoverAsync()
+    {
+        try
+        {
+            var summary = await ReportService.GetReportSummaryAsync();
+            if (summary != null && summary.InventoryValue > 0)
+            {
+                inventoryTurnover = (double)summary.TotalRevenue / (double)summary.InventoryValue;
+            }
+            else
+            {
+                inventoryTurnover = 0;
+            }
+        }
+        catch (TauriValidationException ex)
+        {
+             NotificationService.ShowError($"Turnover calc error: {ex.Message}");
+             inventoryTurnover = 0;
+        }
+        catch
+        {
+            inventoryTurnover = 0;
         }
     }
 

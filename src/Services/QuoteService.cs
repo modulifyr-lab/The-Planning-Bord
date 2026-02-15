@@ -27,15 +27,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<Quote>> GetQuotesAsync(int? clientId = null)
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<Quote>>("get_quotes", new { clientId, token });
-            }
-            catch
-            {
-                return new List<Quote>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<Quote>>("get_quotes", new { clientId, token });
         }
 
         public async Task<long> AddQuoteAsync(Quote quote)
@@ -58,15 +51,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<QuoteItem>> GetQuoteItemsAsync(int quoteId)
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<QuoteItem>>("get_quote_items", new { quoteId, token });
-            }
-            catch
-            {
-                return new List<QuoteItem>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<QuoteItem>>("get_quote_items", new { quoteId, token });
         }
 
         public async Task<long> AddQuoteItemAsync(QuoteItem item)

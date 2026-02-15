@@ -185,12 +185,11 @@
         isLoading = true;
         try
         {
-            var tasks = new List<Task>
-            {
-                Task.Run(async () => contracts = await ContractService.GetServiceContractsAsync()),
-                Task.Run(async () => clients = await ClientService.GetClientsAsync())
-            };
-            await Task.WhenAll(tasks);
+            var contractsTask = ContractService.GetServiceContractsAsync();
+            var clientsTask = ClientService.GetClientsAsync();
+            await Task.WhenAll(contractsTask, clientsTask);
+            contracts = await contractsTask;
+            clients = await clientsTask;
         }
         catch (Exception ex)
         {

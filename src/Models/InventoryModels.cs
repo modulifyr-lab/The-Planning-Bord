@@ -2,6 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    public static class ToolStatuses
+    {
+        public const string Available = "available";
+        public const string Assigned = "assigned";
+        public const string Maintenance = "maintenance";
+        public const string Retired = "retired";
+    }
+
     public class Product
     {
         [JsonPropertyName("id")]
@@ -59,7 +67,7 @@ namespace ThePlanningBord.Models
         public string TypeName { get; set; } = string.Empty;
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "available";
+        public string Status { get; set; } = ToolStatuses.Available;
 
         [JsonPropertyName("assigned_to_employee_id")]
         public int? AssignedToEmployeeId { get; set; }

@@ -25,15 +25,8 @@ namespace ThePlanningBord.Services
 
         public async Task<BusinessConfiguration?> GetBusinessConfigurationAsync()
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<BusinessConfiguration?>("get_business_configuration", new { token });
-            }
-            catch
-            {
-                return null;
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<BusinessConfiguration?>("get_business_configuration", new { token });
         }
 
         public async Task<long> SaveBusinessConfigurationAsync(BusinessConfiguration config)
@@ -44,15 +37,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<Service>> GetServicesAsync()
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<Service>>("get_services", new { token });
-            }
-            catch
-            {
-                return new List<Service>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<Service>>("get_services", new { token });
         }
 
         public async Task<long> AddServiceAsync(Service service)

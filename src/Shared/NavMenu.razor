@@ -54,7 +54,7 @@
             }
 
             <!-- Service-Only Block -->
-            @if (businessType == "service-only" || businessType == "both")
+            @if (businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both)
             {
                 <AuthorizeView Roles="CEO,Manager">
                     <NavLink href="services" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
@@ -174,7 +174,7 @@
 
 @code {
     private string companyName = "Planning Bord";
-    private string businessType = "product-only"; // Default to product-based
+    private string businessType = BusinessTypes.ProductOnly;
 
     protected override async Task OnInitializedAsync()
     {
@@ -188,9 +188,9 @@
             
             // Get business configuration
             var config = await BusinessConfigurationService.GetBusinessConfigurationAsync();
-            if (config != null)
+            if (config != null && !string.IsNullOrEmpty(config.BusinessType))
             {
-                businessType = config.BusinessType?.ToLower() ?? "product-only";
+                businessType = config.BusinessType;
             }
         }
         catch

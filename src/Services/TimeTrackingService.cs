@@ -23,15 +23,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<TimeEntry>> GetTimeEntriesAsync(int? employeeId = null, int? clientId = null, int? projectId = null)
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<TimeEntry>>("get_time_entries", new { employeeId, clientId, projectId, token });
-            }
-            catch
-            {
-                return new List<TimeEntry>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<TimeEntry>>("get_time_entries", new { employeeId, clientId, projectId, token });
         }
 
         public async Task<long> AddTimeEntryAsync(TimeEntry entry)

@@ -1823,53 +1823,8 @@ pub fn run() {
                     }
                 }
             } else {
-                println!("No DB config found. Checking for embedded database...");
-                
-                // Auto-initialize embedded database if available
-                if setup::embedded::embedded_available(app.handle()) {
-                    println!("Embedded binaries found! Auto-initializing...");
-                    let handle = app.handle().clone();
-                    match tauri::async_runtime::block_on(async move {
-                        setup::embedded::start_embedded_postgres(&handle).await
-                    }) {
-                        Ok(conn) => {
-                            println!("Embedded Postgres auto-started successfully.");
-                             // Create and save a default config for the next run
-                             let auto_config = DbConfig {
-                                 db_type: db::config::DbType::Embedded,
-                                 connection_string: conn.clone(),
-                             };
-                            let _ = auto_config.save(&app_data_dir);
-                            
-                            // Initialize the database schema
-                            let conn_clone = conn.clone();
-                            tauri::async_runtime::block_on(async move {
-                                if let Err(e) = db::postgres_init::init_db(&conn_clone).await {
-                                    println!("Postgres schema init error after auto-start: {:?}", e);
-                                }
-                            });
-
-                            match PostgresDatabase::new(&conn) {
-                                Ok(pg_db) => { 
-                                    db = Box::new(pg_db); 
-                                    println!("Postgres database object created successfully (auto-init).");
-                                    println!("Auto-initialization complete.");
-                                }
-                                Err(e) => {
-                                    println!("Postgres connect error after auto-start: {}", e);
-                                    db = Box::new(crate::db::NoOpDatabase);
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            println!("Failed to auto-start embedded Postgres: {}", e);
-                            db = Box::new(crate::db::NoOpDatabase);
-                        }
-                    }
-                } else {
-                    println!("No embedded binaries found. Starting in Setup Mode (NoOpDatabase).");
-                    db = Box::new(crate::db::NoOpDatabase);
-                }
+                println!("No DB config found. Starting in Setup Mode (NoOpDatabase).");
+                db = Box::new(crate::db::NoOpDatabase);
             }
 
             // Load or Generate JWT Secret

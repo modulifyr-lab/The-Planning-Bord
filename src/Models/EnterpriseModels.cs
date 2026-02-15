@@ -56,6 +56,51 @@ namespace ThePlanningBord.Models
         public bool IsDefault { get; set; }
     }
 
+    public static class ProjectStatuses
+    {
+        public const string Planning = "planning";
+        public const string InProgress = "in_progress";
+        public const string OnHold = "on_hold";
+        public const string Completed = "completed";
+        public const string Cancelled = "cancelled";
+    }
+
+    public static class ProjectTaskStatuses
+    {
+        public const string Todo = "todo";
+        public const string InProgress = "in_progress";
+        public const string Blocked = "blocked";
+        public const string Done = "done";
+    }
+
+    public static class ProjectTaskPriorities
+    {
+        public const string High = "high";
+        public const string Medium = "medium";
+        public const string Low = "low";
+    }
+
+    public static class ProjectPhaseStatuses
+    {
+        public const string Planned = "planned";
+        public const string InProgress = "in_progress";
+        public const string Completed = "completed";
+    }
+
+    public static class ProjectMilestoneStatuses
+    {
+        public const string Pending = "pending";
+        public const string Completed = "completed";
+    }
+
+    public static class InvoiceStatuses
+    {
+        public const string Draft = "draft";
+        public const string Sent = "sent";
+        public const string Paid = "paid";
+        public const string Overdue = "overdue";
+    }
+
     public class Project
     {
         [JsonPropertyName("id")]
@@ -74,7 +119,7 @@ namespace ThePlanningBord.Models
         public string? EndDate { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "planning";
+        public string Status { get; set; } = ProjectStatuses.Planning;
 
         [JsonPropertyName("manager_id")]
         public int? ManagerId { get; set; }
@@ -131,10 +176,10 @@ namespace ThePlanningBord.Models
         public int? AssignedTo { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "todo";
+        public string Status { get; set; } = ProjectTaskStatuses.Todo;
 
         [JsonPropertyName("priority")]
-        public string Priority { get; set; } = "medium";
+        public string Priority { get; set; } = ProjectTaskPriorities.Medium;
 
         [JsonPropertyName("start_date")]
         public string? StartDate { get; set; }
@@ -184,7 +229,7 @@ namespace ThePlanningBord.Models
         }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "planned";
+        public string Status { get; set; } = ProjectPhaseStatuses.Planned;
 
         [JsonPropertyName("color")]
         public string? Color { get; set; }
@@ -218,7 +263,7 @@ namespace ThePlanningBord.Models
         }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "pending";
+        public string Status { get; set; } = ProjectMilestoneStatuses.Pending;
 
         [JsonPropertyName("is_critical")]
         public bool IsCritical { get; set; }
@@ -305,7 +350,7 @@ namespace ThePlanningBord.Models
         public double TaxAmount { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "draft";
+        public string Status { get; set; } = InvoiceStatuses.Draft;
 
         [JsonPropertyName("currency")]
         public string Currency { get; set; } = "USD";

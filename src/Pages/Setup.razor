@@ -149,21 +149,21 @@
                     <p class="text-sm text-gray-600 mb-4">What type of business operations do you plan to manage?</p>
                     
                     <div class="space-y-4">
-                        <button @onclick="@(() => SelectBusinessConfigurationType("product-only"))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == "product-only" ? "border-blue-500 ring-1 ring-blue-500" : "")">
+                        <button @onclick="@(() => SelectBusinessConfigurationType(BusinessTypes.ProductOnly))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == BusinessTypes.ProductOnly ? "border-blue-500 ring-1 ring-blue-500" : "")">
                             <div>
                                 <p class="text-sm font-medium text-gray-900">Product-Based Only</p>
                                 <p class="text-xs text-gray-500">Sell physical products, manage inventory, and handle supply chain.</p>
                             </div>
                         </button>
 
-                        <button @onclick="@(() => SelectBusinessConfigurationType("service-only"))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == "service-only" ? "border-blue-500 ring-1 ring-blue-500" : "")">
+                        <button @onclick="@(() => SelectBusinessConfigurationType(BusinessTypes.ServiceOnly))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == BusinessTypes.ServiceOnly ? "border-blue-500 ring-1 ring-blue-500" : "")">
                             <div>
                                 <p class="text-sm font-medium text-gray-900">Service-Based Only</p>
                                 <p class="text-xs text-gray-500">Provide services, track billable time, and manage contracts.</p>
                             </div>
                         </button>
 
-                        <button @onclick="@(() => SelectBusinessConfigurationType("both"))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == "both" ? "border-blue-500 ring-1 ring-blue-500" : "")">
+                        <button @onclick="@(() => SelectBusinessConfigurationType(BusinessTypes.Both))" class="w-full flex items-center justify-between px-4 py-4 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 @(businessConfigurationType == BusinessTypes.Both ? "border-blue-500 ring-1 ring-blue-500" : "")">
                             <div>
                                 <p class="text-sm font-medium text-gray-900">Both Product & Service</p>
                                 <p class="text-xs text-gray-500">Manage both physical products and service offerings.</p>
@@ -497,19 +497,23 @@
         
         try
         {
-            if (dbConfig.DbType == DbType.Local || dbConfig.DbType == DbType.Embedded)
+            if (dbConfig.DbType == DbType.Local)
             {
-                // Ensure local or embedded DB
-                progressMessage = dbConfig.DbType == DbType.Embedded ? "Initializing embedded database..." : "Initializing local database...";
+                progressMessage = "Initializing local database...";
                 progressPercent = 50;
                 StateHasChanged();
                 
-                var conn = await SystemService.EnsureLocalDbAsync(string.IsNullOrEmpty(dbConfig.ConnectionString) || dbConfig.ConnectionString == "embedded" ? null : dbConfig.ConnectionString);
+                var conn = await SystemService.EnsureLocalDbAsync(string.IsNullOrEmpty(dbConfig.ConnectionString) ? null : dbConfig.ConnectionString);
                 dbConfig.ConnectionString = conn;
+            }
+            else if (dbConfig.DbType == DbType.Embedded)
+            {
+                progressMessage = "Initializing embedded database...";
+                progressPercent = 50;
+                StateHasChanged();
             }
             else
             {
-                // Verify Cloud connection
                  progressMessage = "Verifying connection...";
                  bool ok = await SystemService.VerifyConnectionAsync(dbConfig.ConnectionString);
                  if (!ok)

@@ -2,6 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    public static class SupplierOrderStatuses
+    {
+        public const string Pending = "pending";
+        public const string Approved = "approved";
+        public const string Shipped = "shipped";
+        public const string Received = "received";
+        public const string Cancelled = "cancelled";
+    }
+
     public class Supplier
     {
         [JsonPropertyName("id")]
@@ -50,7 +59,7 @@ namespace ThePlanningBord.Models
         public string? OrderDate { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "pending";
+        public string Status { get; set; } = SupplierOrderStatuses.Pending;
 
         [JsonPropertyName("total_amount")]
         public double TotalAmount { get; set; }

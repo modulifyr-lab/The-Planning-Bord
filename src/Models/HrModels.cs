@@ -2,6 +2,20 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    public static class EmployeeStatuses
+    {
+        public const string Active = "active";
+        public const string Inactive = "inactive";
+        public const string OnLeave = "on_leave";
+    }
+
+    public static class AttendanceStatuses
+    {
+        public const string Present = "present";
+        public const string Absent = "absent";
+        public const string Late = "late";
+    }
+
     public class Employee
     {
         [JsonPropertyName("id")]
@@ -47,7 +61,7 @@ namespace ThePlanningBord.Models
         public double? HourlyCost { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "active";
+        public string Status { get; set; } = EmployeeStatuses.Active;
 
         [JsonPropertyName("created_at")]
         public string? CreatedAt { get; set; }
@@ -71,7 +85,7 @@ namespace ThePlanningBord.Models
         public string? CheckOut { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "present";
+        public string Status { get; set; } = AttendanceStatuses.Present;
 
         [JsonPropertyName("notes")]
         public string? Notes { get; set; }

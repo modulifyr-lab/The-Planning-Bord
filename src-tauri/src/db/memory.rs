@@ -116,13 +116,19 @@ impl Database for InMemoryDatabase {
                 employee_id: Some(employee_id),
                 first_name,
                 last_name,
+                full_name: None,
                 email: Some(admin_email),
                 phone: None,
                 role: "CEO".to_string(),
                 department: None,
                 position: Some("Chief Executive Officer".to_string()),
+                manager_id: None,
+                hire_date: None,
                 salary: None,
+                hourly_cost: None,
                 status: "active".to_string(),
+                created_at: None,
+                updated_at: None,
             };
             employees.push(ceo_employee);
         }
@@ -455,14 +461,49 @@ impl Database for InMemoryDatabase {
             .filter(|p| p.payment_type == "expense" && p.status == "completed")
             .map(|p| p.amount).sum();
 
+        let total_products = products.len() as i32;
+        let total_employees = employees.len() as i32;
+        let net_profit = total_revenue - total_expenses;
+
         Ok(DashboardStats {
-            total_products: products.len() as i32,
+            total_products,
             low_stock_items,
-            total_employees: employees.len() as i32,
+            total_employees,
             total_payments_pending,
             total_revenue,
             total_sales: sales.len() as i32,
-            net_profit: total_revenue - total_expenses,
+            net_profit,
+            total_services: 0,
+            total_clients: 0,
+            billable_hours: 0.0,
+            billable_utilization: 0.0,
+            average_project_margin: 0.0,
+            resource_availability_rate: 1.0,
+            contracts_expiring_soon: 0,
+        })
+    }
+    async fn get_finance_overview(&self) -> Result<FinanceOverview, String> {
+        let payments = self.payments.read().map_err(|_| "Failed to acquire lock".to_string())?;
+        let sales = self.sales.read().map_err(|_| "Failed to acquire lock".to_string())?;
+
+        let sales_revenue: f64 = sales.iter().map(|s| s.total_price).sum();
+        let income_payments: f64 = payments.iter()
+            .filter(|p| p.payment_type == "income" && p.status == "completed")
+            .map(|p| p.amount)
+            .sum();
+        let total_revenue = sales_revenue + income_payments;
+
+        let total_expenses: f64 = payments.iter()
+            .filter(|p| p.payment_type == "expense" && p.status == "completed")
+            .map(|p| p.amount)
+            .sum();
+
+        Ok(FinanceOverview {
+            net_income: total_revenue - total_expenses,
+            total_revenue,
+            outstanding_invoices: 0.0,
+            revenue_trend: Vec::new(),
+            expense_allocation: Vec::new(),
         })
     }
     async fn get_report_summary(&self) -> Result<ReportSummary, String> {
@@ -524,7 +565,39 @@ impl Database for InMemoryDatabase {
         Ok(())
     }
 
-    async fn get_tools(&self) -> Result<Vec<Tool>, String> { Ok(self.tools.read().map_err(|_| "Failed to acquire lock".to_string())?.clone()) }
+    async fn get_tools(&self, search: Option<String>, page: Option<i32>, page_size: Option<i32>) -> Result<serde_json::Value, String> {
+        let tools_guard = self.tools.read().map_err(|_| "Failed to acquire lock".to_string())?;
+        let search_term = search.unwrap_or_default().to_lowercase();
+        let filtered: Vec<Tool> = tools_guard
+            .iter()
+            .cloned()
+            .filter(|t| {
+                if search_term.is_empty() {
+                    true
+                } else {
+                    t.name.to_lowercase().contains(&search_term) || t.type_name.to_lowercase().contains(&search_term)
+                }
+            })
+            .collect();
+
+        let total = filtered.len() as i64;
+        let page = page.unwrap_or(1).max(1);
+        let page_size = page_size.unwrap_or(50).max(1) as usize;
+        let start = ((page - 1) as usize) * page_size;
+        let items: Vec<Tool> = if start >= filtered.len() {
+            Vec::new()
+        } else {
+            let end = (start + page_size).min(filtered.len());
+            filtered[start..end].to_vec()
+        };
+
+        Ok(serde_json::json!({
+            "items": items,
+            "total": total,
+            "page": page,
+            "page_size": page_size as i64
+        }))
+    }
     async fn add_tool(&self, mut t: Tool) -> Result<i64, String> {
         let mut tools = self.tools.write().map_err(|_| "Failed to acquire lock".to_string())?;
         let id = (tools.iter().map(|x| x.id.unwrap_or(0)).max().unwrap_or(0) + 1) as i32;
@@ -732,7 +805,7 @@ impl Database for InMemoryDatabase {
             id: Some(new_id),
             project_id,
             employee_id,
-            role: Some(role),
+            role,
             assigned_at: Some(chrono::Local::now().format("%Y-%m-%d").to_string()),
         });
         Ok(())
@@ -876,5 +949,211 @@ impl Database for InMemoryDatabase {
             return Err("Supplier Order not found".to_string());
         }
         Ok(())
+    }
+
+    // Business Configuration
+    async fn get_business_configuration(&self) -> Result<Option<BusinessConfiguration>, String> {
+        Ok(None)
+    }
+
+    async fn save_business_configuration(&self, _config: BusinessConfiguration) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_business_configuration(&self, _config: BusinessConfiguration) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Services
+    async fn get_services(&self) -> Result<Vec<Service>, String> {
+        Ok(Vec::new())
+    }
+
+    async fn add_service(&self, _service: Service) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_service(&self, _service: Service) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_service(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Clients
+    async fn get_clients(&self) -> Result<Vec<Client>, String> {
+        Ok(Vec::new())
+    }
+
+    async fn add_client(&self, _client: Client) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_client(&self, _client: Client) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_client(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn get_client_by_id(&self, _id: i32) -> Result<Option<Client>, String> {
+        Ok(None)
+    }
+
+    // Sales Orders
+    async fn get_sales_orders(&self) -> Result<Vec<SalesOrder>, String> {
+        Ok(Vec::new())
+    }
+
+    async fn get_sales_order(&self, _id: i32) -> Result<Option<SalesOrder>, String> {
+        Ok(None)
+    }
+
+    async fn create_sales_order(&self, _order: SalesOrder) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn ship_sales_order(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Time Entries
+    async fn get_time_entries(&self, _employee_id: Option<i32>, _client_id: Option<i32>, _project_id: Option<i32>) -> Result<Vec<TimeEntry>, String> {
+        Ok(Vec::new())
+    }
+
+    async fn add_time_entry(&self, _time_entry: TimeEntry) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_time_entry(&self, _time_entry: TimeEntry) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_time_entry(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Service Contracts
+    async fn get_service_contracts(&self, _client_id: Option<i32>) -> Result<Vec<ServiceContract>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn get_project_profitability(&self, _project_id: i32) -> Result<ProjectProfitability, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_service_contract(&self, _contract: ServiceContract) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_service_contract(&self, _contract: ServiceContract) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_service_contract(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Quotes
+    async fn get_quotes(&self, _client_id: Option<i32>) -> Result<Vec<Quote>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_quote(&self, _quote: Quote) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_quote(&self, _quote: Quote) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_quote(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn get_quote_items(&self, _quote_id: i32) -> Result<Vec<QuoteItem>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_quote_item(&self, _item: QuoteItem) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_quote_item(&self, _item: QuoteItem) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_quote_item(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // ERP - General Ledger
+    async fn get_gl_accounts(&self) -> Result<Vec<GlAccount>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_gl_account(&self, _account: GlAccount) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn get_gl_entries(&self, _start_date: Option<String>, _end_date: Option<String>) -> Result<Vec<GlEntry>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_gl_entry(&self, _entry: GlEntry) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // ERP - Purchase Orders
+    async fn get_purchase_orders(&self) -> Result<Vec<PurchaseOrder>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn get_purchase_order(&self, _id: i32) -> Result<Option<PurchaseOrder>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn create_purchase_order(&self, _po: PurchaseOrder) -> Result<i64, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_purchase_order_status(&self, _id: i32, _status: String) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn receive_purchase_order(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    // Project Timeline
+    async fn get_project_timeline(&self, _project_id: i32) -> Result<ProjectTimeline, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_project_phase(&self, _phase: ProjectPhase) -> Result<i32, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_project_phase(&self, _phase: ProjectPhase) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_project_phase(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn add_project_milestone(&self, _milestone: ProjectMilestone) -> Result<i32, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn update_project_milestone(&self, _milestone: ProjectMilestone) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
+    async fn delete_project_milestone(&self, _id: i32) -> Result<(), String> {
+        Err("Not implemented for InMemory DB".into())
     }
 }

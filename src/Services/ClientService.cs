@@ -23,15 +23,8 @@ namespace ThePlanningBord.Services
 
         public async Task<List<Client>> GetClientsAsync()
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<Client>>("get_clients", new { token });
-            }
-            catch
-            {
-                return new List<Client>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<Client>>("get_clients", new { token });
         }
 
         public async Task<long> AddClientAsync(Client client)

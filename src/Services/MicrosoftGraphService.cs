@@ -31,8 +31,9 @@ namespace ThePlanningBord.Services
                 var m365 = integrations.FirstOrDefault(i => i.Name == "Outlook Calendar" && i.IsConnected);
                 return m365?.ApiKey;
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"MicrosoftGraphService.GetAccessTokenAsync: Failed to get integration token - {ex.Message}");
                 return null;
             }
         }

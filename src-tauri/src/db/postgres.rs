@@ -4444,13 +4444,19 @@ mod tests {
             employee_id: Some("TEST001".to_string()),
             first_name: "Test".to_string(),
             last_name: "User".to_string(),
+            full_name: Some("Test User".to_string()),
             email: Some("test@example.com".to_string()),
             phone: None,
             role: "Employee".to_string(),
             department: None,
             position: None,
+            manager_id: None,
+            hire_date: None,
             salary: None,
+            hourly_cost: None,
             status: "active".to_string(),
+            created_at: None,
+            updated_at: None,
         };
         let emp_id = db.add_employee(emp).await.expect("Failed to add employee");
         println!("Created employee: {}", emp_id);
@@ -4458,6 +4464,7 @@ mod tests {
         // 2. Create Tool assigned to Employee
         let tool = Tool {
             id: None,
+            product_id: None,
             name: "Test Tool".to_string(),
             type_name: "Hammer".to_string(),
             status: "assigned".to_string(),

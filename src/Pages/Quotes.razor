@@ -268,14 +268,13 @@
         try
         {
             var configTask = BusinessConfigurationService.GetBusinessConfigurationAsync();
-            var tasks = new List<Task>
-            {
-                Task.Run(async () => quotes = await QuoteService.GetQuotesAsync()),
-                Task.Run(async () => clients = await ClientService.GetClientsAsync()),
-                Task.Run(async () => services = await BusinessConfigurationService.GetServicesAsync()),
-                configTask
-            };
-            await Task.WhenAll(tasks);
+            var quotesTask = QuoteService.GetQuotesAsync();
+            var clientsTask = ClientService.GetClientsAsync();
+            var servicesTask = BusinessConfigurationService.GetServicesAsync();
+            await Task.WhenAll(quotesTask, clientsTask, servicesTask, configTask);
+            quotes = await quotesTask;
+            clients = await clientsTask;
+            services = await servicesTask;
             
             var config = await configTask;
             if (config != null && config.TaxRate.HasValue)

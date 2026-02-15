@@ -117,9 +117,9 @@
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Billing Type</label>
                                 <select @bind="currentService.BillingType" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors">
-                                    <option value="hourly">Hourly</option>
-                                    <option value="fixed">Fixed Price</option>
-                                    <option value="retainer">Retainer</option>
+                                    <option value="@BillingTypes.Hourly">Hourly</option>
+                                    <option value="@BillingTypes.Fixed">Fixed Price</option>
+                                    <option value="@BillingTypes.Retainer">Retainer</option>
                                 </select>
                             </div>
                         </div>

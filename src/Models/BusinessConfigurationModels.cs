@@ -34,13 +34,67 @@ namespace ThePlanningBord.Models
         }
     }
 
+    public static class BusinessTypes
+    {
+        public const string ProductOnly = "product-only";
+        public const string ServiceOnly = "service-only";
+        public const string Both = "both";
+    }
+
+    public static class BillingTypes
+    {
+        public const string Hourly = "hourly";
+        public const string Fixed = "fixed";
+        public const string Retainer = "retainer";
+    }
+
+    public static class ClientStatuses
+    {
+        public const string Lead = "lead";
+        public const string Prospect = "prospect";
+        public const string Active = "active";
+        public const string Inactive = "inactive";
+    }
+
+    public static class TimeEntryStatuses
+    {
+        public const string Draft = "draft";
+        public const string Submitted = "submitted";
+        public const string Approved = "approved";
+        public const string Invoiced = "invoiced";
+    }
+
+    public static class ContractTypes
+    {
+        public const string Retainer = "retainer";
+        public const string Project = "project";
+        public const string Recurring = "recurring";
+    }
+
+    public static class ContractStatuses
+    {
+        public const string Draft = "draft";
+        public const string Active = "active";
+        public const string Completed = "completed";
+        public const string Cancelled = "cancelled";
+    }
+
+    public static class QuoteStatuses
+    {
+        public const string Draft = "draft";
+        public const string Sent = "sent";
+        public const string Accepted = "accepted";
+        public const string Rejected = "rejected";
+        public const string Expired = "expired";
+    }
+
     public class BusinessConfiguration
     {
         [JsonPropertyName("id")]
         public int? Id { get; set; }
 
         [JsonPropertyName("business_type")]
-        public string BusinessType { get; set; } = "product-only"; // 'product-only', 'service-only', 'both'
+        public string BusinessType { get; set; } = BusinessTypes.ProductOnly;
 
         [JsonPropertyName("company_name")]
         public string? CompanyName { get; set; }
@@ -88,7 +142,7 @@ namespace ThePlanningBord.Models
         public double? FlatPrice { get; set; }
 
         [JsonPropertyName("billing_type")]
-        public string BillingType { get; set; } = "hourly"; // 'hourly', 'fixed', 'retainer'
+        public string BillingType { get; set; } = BillingTypes.Hourly;
 
         [JsonPropertyName("estimated_hours")]
         public double? EstimatedHours { get; set; }
@@ -136,7 +190,7 @@ namespace ThePlanningBord.Models
         public string? Industry { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "lead"; // 'lead', 'prospect', 'active', 'inactive'
+        public string Status { get; set; } = ClientStatuses.Lead;
 
         [JsonPropertyName("payment_terms")]
         public string? PaymentTerms { get; set; }
@@ -205,7 +259,7 @@ namespace ThePlanningBord.Models
         public double HourlyRate { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "draft"; // 'draft', 'submitted', 'approved', 'invoiced'
+        public string Status { get; set; } = TimeEntryStatuses.Draft;
 
         [JsonPropertyName("product_id")]
         public int? ProductId { get; set; }
@@ -232,7 +286,7 @@ namespace ThePlanningBord.Models
         public string Title { get; set; } = string.Empty;
 
         [JsonPropertyName("contract_type")]
-        public string ContractType { get; set; } = "retainer"; // 'retainer', 'project', 'recurring'
+        public string ContractType { get; set; } = ContractTypes.Retainer;
 
         [JsonPropertyName("start_date")]
         [JsonConverter(typeof(DateConverter))]
@@ -249,7 +303,7 @@ namespace ThePlanningBord.Models
         public string BillingFrequency { get; set; } = "monthly"; // 'monthly', 'quarterly', 'milestone'
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "draft"; // 'draft', 'active', 'completed', 'cancelled'
+        public string Status { get; set; } = ContractStatuses.Draft; // 'draft', 'active', 'completed', 'cancelled'
 
         [JsonPropertyName("is_active")]
         public bool IsActive { get; set; } = true;
@@ -289,7 +343,7 @@ namespace ThePlanningBord.Models
         public DateTime ValidUntil { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "draft"; // 'draft', 'sent', 'accepted', 'rejected', 'expired'
+        public string Status { get; set; } = QuoteStatuses.Draft; // 'draft', 'sent', 'accepted', 'rejected', 'expired'
 
         [JsonPropertyName("is_active")]
         public bool IsActive { get; set; } = true;

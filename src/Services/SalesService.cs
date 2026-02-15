@@ -23,28 +23,14 @@ namespace ThePlanningBord.Services
 
         public async Task<List<SalesOrder>> GetSalesOrdersAsync()
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<List<SalesOrder>>("get_sales_orders", new { token }) ?? new List<SalesOrder>();
-            }
-            catch
-            {
-                return new List<SalesOrder>();
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<SalesOrder>>("get_sales_orders", new { token });
         }
 
         public async Task<SalesOrder?> GetSalesOrderAsync(int id)
         {
-            try
-            {
-                var token = await _userService.GetTokenAsync();
-                return await _tauri.InvokeAsync<SalesOrder?>("get_sales_order", new { id, token });
-            }
-            catch
-            {
-                return null;
-            }
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<SalesOrder?>("get_sales_order", new { id, token });
         }
 
         public async Task<long> CreateSalesOrderAsync(SalesOrder order)

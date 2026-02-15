@@ -53,7 +53,14 @@ namespace ThePlanningBord.Services
             var token = await GetTokenAsync();
             if (!string.IsNullOrEmpty(token))
             {
-                try { await _tauriInterop.InvokeVoidAsync("logout", new { token }); } catch { }
+                try
+                {
+                    await _tauriInterop.InvokeVoidAsync("logout", new { token });
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Logout failed: {ex.Message}");
+                }
             }
             _currentUser = null;
             _token = null;
@@ -75,7 +82,10 @@ namespace ThePlanningBord.Services
                     _token = await _jsRuntime.InvokeAsync<string>("sessionStorage.getItem", "authToken");
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to restore user from session storage: {ex.Message}");
+            }
 
             return _currentUser;
         }

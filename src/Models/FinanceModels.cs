@@ -20,13 +20,35 @@ namespace ThePlanningBord.Models
         public List<ChartDataPoint> ExpenseAllocation { get; set; } = new();
     }
 
+    public static class PaymentTypes
+    {
+        public const string Expense = "expense";
+        public const string Income = "income";
+        public const string Transfer = "transfer";
+    }
+
+    public static class PaymentStatuses
+    {
+        public const string Pending = "pending";
+        public const string Completed = "completed";
+        public const string Failed = "failed";
+        public const string Cancelled = "cancelled";
+    }
+
+    public static class PaymentMethods
+    {
+        public const string BankTransfer = "bank_transfer";
+        public const string Card = "card";
+        public const string Cash = "cash";
+    }
+
     public class Payment
     {
         [JsonPropertyName("id")]
         public int? Id { get; set; }
 
         [JsonPropertyName("payment_type")]
-        public string PaymentType { get; set; } = "expense";
+        public string PaymentType { get; set; } = PaymentTypes.Expense;
 
         [JsonPropertyName("amount")]
         public double Amount { get; set; }
@@ -38,10 +60,10 @@ namespace ThePlanningBord.Models
         public string? Description { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "pending";
+        public string Status { get; set; } = PaymentStatuses.Pending;
 
         [JsonPropertyName("payment_method")]
-        public string PaymentMethod { get; set; } = "bank_transfer";
+        public string PaymentMethod { get; set; } = PaymentMethods.BankTransfer;
 
         [JsonPropertyName("payment_date")]
         public string? PaymentDate { get; set; }

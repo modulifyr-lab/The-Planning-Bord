@@ -2,6 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    public static class SalesOrderStatuses
+    {
+        public const string Draft = "Draft";
+        public const string Confirmed = "Confirmed";
+        public const string Shipped = "Shipped";
+        public const string Completed = "Completed";
+        public const string Cancelled = "Cancelled";
+    }
+
     public class SalesOrder
     {
         [JsonPropertyName("id")]
@@ -14,7 +23,7 @@ namespace ThePlanningBord.Models
         public int? ProjectId { get; set; }
 
         [JsonPropertyName("status")]
-        public string Status { get; set; } = "Draft";
+        public string Status { get; set; } = SalesOrderStatuses.Draft;
 
         [JsonPropertyName("currency")]
         public string Currency { get; set; } = "USD";
