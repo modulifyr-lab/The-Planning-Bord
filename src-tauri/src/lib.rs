@@ -2,6 +2,7 @@ pub mod db;
 pub mod models;
 pub mod setup;
 pub mod email;
+pub mod security;
 
 use tauri::{State, Manager};
 use tokio::sync::RwLock;
@@ -2065,6 +2066,23 @@ async fn receive_purchase_order(state: State<'_, AppState>, id: i32, token: Stri
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     dotenv::dotenv().ok();
+    
+    // Initialize security system
+    // In release builds, use the developer key from environment or generate secure mode
+    let release_mode = !cfg!(debug_assertions);
+    let developer_key = std::env::var("DEVELOPER_KEY")
+        .unwrap_or_else(|_| "default_dev_key_change_in_production".to_string());
+    
+    if let Err(e) = security::initialize_security(&developer_key, release_mode) {
+        eprintln!("Security initialization warning: {}", e);
+    }
+    
+    // In release mode, enable additional protections
+    if release_mode {
+        // In release builds, panic messages are already minimized
+        // The binary is compiled without debug info for security
+    }
+    
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {

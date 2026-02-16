@@ -9,11 +9,14 @@
         </div>
         
         <div class="px-2 space-y-1">
-            <!-- Core / Global Pages -->
-            <NavLink href="" Match="NavLinkMatch.All" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                <span class="mr-3">📊</span>
-                Dashboard
-            </NavLink>
+            <!-- Dashboard - Only show for Enterprise -->
+            @if (CanAccessDashboard())
+            {
+                <NavLink href="" Match="NavLinkMatch.All" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">📊</span>
+                    Dashboard
+                </NavLink>
+            }
 
             <!-- Clients (Global - Required for both Service and Product/SalesOrders) -->
             <AuthorizeView Roles="CEO,Manager">
@@ -53,8 +56,8 @@
                 </AuthorizeView>
             }
 
-            <!-- Service-Only Block -->
-            @if (businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both)
+            <!-- Service-Only Block - Hide for Single User -->
+            @if ((businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both) && CanAccessEmployees())
             {
                 <AuthorizeView Roles="CEO,Manager">
                     <NavLink href="services" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
@@ -90,32 +93,45 @@
                 </NavLink>
             }
  
-            <!-- Global / Core (Continued) -->
-             <AuthorizeView Roles="CEO,Manager,Technical">
-                 <NavLink href="tools" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                     <span class="mr-3">🔧</span>
-                     Tools
-                 </NavLink>
-             </AuthorizeView>
-
-            <AuthorizeView Roles="CEO,Manager">
-                <NavLink href="employees" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">👥</span>
-                    Employees
-                </NavLink>
-
-                <NavLink href="finance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">💰</span>
-                    Finance
-                </NavLink>
-                
-                <AuthorizeView Roles="CEO,Finance" Context="financeContext">
-                    <NavLink href="finance/general-ledger" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white ml-4" ActiveClass="bg-gray-900 text-white">
-                        <span class="mr-3">📒</span>
-                        General Ledger
+            <!-- Tools - Hide for Single User -->
+            @if (CanAccessTools())
+            {
+                <AuthorizeView Roles="CEO,Manager,Technical">
+                    <NavLink href="tools" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">🔧</span>
+                        Tools
                     </NavLink>
                 </AuthorizeView>
-            </AuthorizeView>
+            }
+
+            <!-- Employees - Hide for Single User -->
+            @if (CanAccessEmployees())
+            {
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="employees" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">👥</span>
+                        Employees
+                    </NavLink>
+                </AuthorizeView>
+            }
+
+            <!-- Finance - Show for Professional and Enterprise -->
+            @if (CanAccessFinance())
+            {
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="finance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">💰</span>
+                        Finance
+                    </NavLink>
+                    
+                    <AuthorizeView Roles="CEO,Finance" Context="financeContext">
+                        <NavLink href="finance/general-ledger" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white ml-4" ActiveClass="bg-gray-900 text-white">
+                            <span class="mr-3">📒</span>
+                            General Ledger
+                        </NavLink>
+                    </AuthorizeView>
+                </AuthorizeView>
+            }
 
             <AuthorizeView>
                 <NavLink href="tasks" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
@@ -128,32 +144,50 @@
                     Projects
                 </NavLink>
 
-                <NavLink href="attendance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">🕒</span>
-                    Attendance
-                </NavLink>
+                <!-- Attendance - Hide for Single User -->
+                @if (CanAccessEmployees())
+                {
+                    <NavLink href="attendance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">🕒</span>
+                        Attendance
+                    </NavLink>
+                }
             </AuthorizeView>
 
-            <AuthorizeView Roles="CEO,Manager">
-                <NavLink href="reports" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">📈</span>
-                    Reports
-                </NavLink>
-            </AuthorizeView>
+            <!-- Reports - Hide for Single User -->
+            @if (CanAccessEmployees())
+            {
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="reports" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">📈</span>
+                        Reports
+                    </NavLink>
+                </AuthorizeView>
+            }
             
-            <AuthorizeView Roles="CEO,Technical">
-                <NavLink href="integrations" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">🔗</span>
-                    Integrations
-                </NavLink>
-            </AuthorizeView>
+            <!-- Integrations - Hide for Single User -->
+            @if (CanAccessEmployees())
+            {
+                <AuthorizeView Roles="CEO,Technical">
+                    <NavLink href="integrations" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">🔗</span>
+                        Integrations
+                    </NavLink>
+                </AuthorizeView>
+            }
+
+            <!-- Complaints - Hide for Single User -->
+            @if (CanAccessEmployees())
+            {
+                <AuthorizeView>
+                    <NavLink href="complaints" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">📢</span>
+                        Complaints
+                    </NavLink>
+                </AuthorizeView>
+            }
 
             <AuthorizeView>
-                <NavLink href="complaints" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">📢</span>
-                    Complaints
-                </NavLink>
-
                 <NavLink href="help" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
                     <span class="mr-3">❓</span>
                     Help

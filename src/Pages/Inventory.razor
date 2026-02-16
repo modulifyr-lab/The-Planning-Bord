@@ -32,10 +32,10 @@
                 </button>
             </div>
 
-            <button @onclick="ExportToExcel" class="flex items-center justify-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <button @onclick="ExportToExcel" disabled="@(!canExport)" class="flex items-center justify-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 📥 Export to Excel
             </button>
-            <button @onclick="OpenAddModal" class="flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+            <button @onclick="OpenAddModal" disabled="@((activeTab == "products" && !canAddProduct) || (activeTab == "tools" && !canAddTool))" class="flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 ➕ Add @(activeTab == "products" ? "Product" : "Tool")
             </button>
         </div>
@@ -443,6 +443,13 @@
 
     private IEnumerable<Tool> FilteredTools => tools ?? Enumerable.Empty<Tool>();
 
+    private LicenseLimits? licenseLimits;
+    private int currentProductCount = 0;
+    private int currentToolCount = 0;
+    private bool canAddProduct => licenseLimits?.MaxItems == -1 || currentProductCount < (licenseLimits?.MaxItems ?? 75);
+    private bool canAddTool => licenseLimits?.MaxTools == -1 || currentToolCount < (licenseLimits?.MaxTools ?? 0);
+    private bool canExport => licenseLimits?.HasExport == true;
+
     protected override async Task OnInitializedAsync()
     {
         debounceTimer = new System.Timers.Timer(300);
@@ -454,8 +461,25 @@
         };
         debounceTimer.AutoReset = false;
         
+        await LoadLicenseLimits();
         await LoadEmployees();
         await LoadData();
+    }
+
+    private async Task LoadLicenseLimits()
+    {
+        try
+        {
+            licenseLimits = await SystemService.GetLicenseLimitsAsync();
+            var productLimit = await SystemService.CheckInventoryLimitAsync();
+            var toolLimit = await SystemService.CheckToolLimitAsync();
+            currentProductCount = productLimit?.Current ?? 0;
+            currentToolCount = toolLimit?.Current ?? 0;
+        }
+        catch
+        {
+            licenseLimits = null;
+        }
     }
 
     private async Task SwitchTab(string tab)

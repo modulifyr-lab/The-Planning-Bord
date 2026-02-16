@@ -51,11 +51,14 @@
                             <h3 class="text-xl font-semibold text-gray-800 dark:text-white break-words flex-1 pr-2">@project.Name</h3>
                             <!-- Role check removed for development -->
                             <div class="flex items-center space-x-1 -mt-1 -mr-2">
-                                <button class="text-gray-400 hover:text-green-500 transition-colors p-1.5 rounded-full hover:bg-green-50 dark:hover:bg-green-900" @onclick:stopPropagation @onclick="() => ViewProfitability(project.Id)" title="Project Profitability">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                    </svg>
-                                </button>
+                                @if (canAccessProfitability)
+                                {
+                                    <button class="text-gray-400 hover:text-green-500 transition-colors p-1.5 rounded-full hover:bg-green-50 dark:hover:bg-green-900" @onclick:stopPropagation @onclick="() => ViewProfitability(project.Id)" title="Project Profitability">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </button>
+                                }
                                 <button class="text-gray-400 hover:text-blue-500 transition-colors p-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900" @onclick:stopPropagation @onclick="() => EditProject(project)" title="Edit Project">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                         <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
@@ -803,6 +806,26 @@
     private ProjectTask? taskToDelete;
     private Project newProject = new();
     private string activeTab = "overview";
+    private LicenseLimits? licenseLimits;
+    private bool canAccessProfitability => licenseLimits?.MaxUsers == -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadLicenseLimits();
+        await LoadData();
+    }
+
+    private async Task LoadLicenseLimits()
+    {
+        try
+        {
+            licenseLimits = await SystemService.GetLicenseLimitsAsync();
+        }
+        catch
+        {
+            licenseLimits = null;
+        }
+    }
 
     // Timeline Phases & Milestones
     private ProjectTimeline? projectTimeline;

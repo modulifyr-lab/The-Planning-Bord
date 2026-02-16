@@ -14,7 +14,7 @@
                 <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white">Services Management</h3>
                 <p class="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">Manage your service offerings and pricing.</p>
             </div>
-            <button @onclick="ShowAddModal" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors dark:bg-blue-500 dark:hover:bg-blue-600">
+            <button @onclick="ShowAddModal" disabled="@(!canAddService)" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed">
                 Add Service
             </button>
         </div>
@@ -176,10 +176,28 @@
     private bool showModal = false;
     private bool isEditing = false;
     private Service currentService = new();
+    private LicenseLimits? licenseLimits;
+    private int currentServiceCount = 0;
+    private bool canAddService => licenseLimits?.MaxServices == -1 || currentServiceCount < (licenseLimits?.MaxServices ?? 10);
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadLicenseLimits();
         await LoadServices();
+    }
+
+    private async Task LoadLicenseLimits()
+    {
+        try
+        {
+            licenseLimits = await SystemService.GetLicenseLimitsAsync();
+            var serviceLimit = await SystemService.CheckServiceLimitAsync();
+            currentServiceCount = serviceLimit?.Current ?? 0;
+        }
+        catch
+        {
+            licenseLimits = null;
+        }
     }
 
     private async Task LoadServices()

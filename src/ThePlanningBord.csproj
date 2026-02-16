@@ -7,6 +7,23 @@
     <RootNamespace>ThePlanningBord</RootNamespace>
     <BlazorCacheBootResources>false</BlazorCacheBootResources>
     <ScopedCssEnabled>false</ScopedCssEnabled>
+    
+    <!-- Security & Obfuscation Settings -->
+    <PublishSingleFile>false</PublishSingleFile>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EnableUnsafeItemsTransform>false</EnableUnsafeItemsTransform>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    
+    <!-- Release-specific security settings -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <!-- Developer-only debug settings (not included in release) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DebugType>full</DebugType>
+    <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
 
   <ItemGroup>

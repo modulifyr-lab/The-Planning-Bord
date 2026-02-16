@@ -4131,7 +4131,7 @@ impl Database for PostgresDatabase {
         match row {
             Some(r) => Ok(LicenseInfo {
                 license_key: r.get(0),
-                tier: r.get::<_, String>(1).unwrap_or_else(|_| "single".to_string()),
+                tier: r.get::<_, Option<String>>(1).unwrap_or_else(|| "single".to_string()),
                 activation_id: r.get(2),
                 expires_at: r.get(3),
                 activated_at: r.get(4),
@@ -4205,57 +4205,7 @@ impl Database for PostgresDatabase {
         let row = client.query_opt("SELECT COUNT(*) FROM projects", &[]).await.map_err(|e| e.to_string())?;
         Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
     }
-}
-
-        // 4. Update PO Status
-        tx.execute("UPDATE purchase_orders SET status = 'Received', updated_at = CURRENT_TIMESTAMP WHERE id = $1", &[&id])
-            .await.map_err(|e| format!("Failed to update PO status: {}", e))?;
-
-        // 5. GL Entries (Debit Inventory (1200), Credit AP (2000))
-        let inventory_acc = tx.query_opt("SELECT id FROM gl_accounts WHERE code = '1200'", &[])
-            .await.map_err(|e| format!("Failed to find Inventory account: {}", e))?;
-        
-        let ap_acc = tx.query_opt("SELECT id FROM gl_accounts WHERE code = '2000'", &[])
-            .await.map_err(|e| format!("Failed to find AP account: {}", e))?;
-
-        if let (Some(inv_row), Some(ap_row)) = (inventory_acc, ap_acc) {
-            let inv_id: i32 = inv_row.get(0);
-            let ap_id: i32 = ap_row.get(0);
-
-            // Create GL Entry Header
-            let entry_row = tx.query_one(
-                "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'PurchaseOrder', $2, CURRENT_TIMESTAMP) RETURNING id",
-                &[&format!("Goods Receipt for PO #{}", id), &id]
-            ).await.map_err(|e| format!("Failed to create GL entry header: {}", e))?;
-            
-            let entry_id: i32 = entry_row.get(0);
-
-            // Debit Inventory
-            tx.execute(
-                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, 'Inventory Receipt')",
-                &[&entry_id, &inv_id, &total_amount]
-            ).await.map_err(|e| format!("Failed to create debit line: {}", e))?;
-
-            // Credit AP
-            tx.execute(
-                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, 'Accounts Payable')",
-                &[&entry_id, &ap_id, &total_amount]
-            ).await.map_err(|e| format!("Failed to create credit line: {}", e))?;
-            
-            // Update Account Balances (Inventory increases with Debit, Liability increases with Credit)
-             tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&total_amount, &inv_id])
-                .await.map_err(|e| format!("Failed to update Inventory balance: {}", e))?;
-             tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&total_amount, &ap_id])
-                .await.map_err(|e| format!("Failed to update AP balance: {}", e))?;
-
-        } else {
-             println!("Warning: GL Accounts 1200 or 2000 not found. Skipping GL entry for PO #{}", id);
-        }
-
-        tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
-        Ok(())
-    }
-
+    
     // ERP - Sales Orders & Clients
 
     async fn get_sales_orders(&self) -> Result<Vec<SalesOrder>, String> {

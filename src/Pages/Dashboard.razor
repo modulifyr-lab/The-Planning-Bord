@@ -5,7 +5,9 @@
 @inject ITaskService TaskService
 @inject IBusinessConfigurationService BusinessConfigurationService
 @inject IJSRuntime JS
+@inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
+@inject ISystemService SystemService
 @using ThePlanningBord.Models
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
@@ -254,14 +256,34 @@
     private List<ChartDataPoint> cashflow = new();
     private double inventoryTurnover = 0;
     private string businessType = "";
+    private bool canAccessDashboard = false;
     
     private bool editMode = false;
     private HashSet<string> hiddenWidgets = new();
 
     protected override async Task OnInitializedAsync()
     {
+        await CheckAccess();
+        if (!canAccessDashboard)
+        {
+            NavigationManager.NavigateTo("/tasks");
+            return;
+        }
         await LoadBusinessConfiguration();
         await LoadData();
+    }
+
+    private async Task CheckAccess()
+    {
+        try
+        {
+            var limits = await SystemService.GetLicenseLimitsAsync();
+            canAccessDashboard = limits?.HasDashboard == true;
+        }
+        catch
+        {
+            canAccessDashboard = false;
+        }
     }
 
     private async Task LoadBusinessConfiguration()

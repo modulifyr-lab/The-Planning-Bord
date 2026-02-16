@@ -5,12 +5,7 @@ description = "The Planning Bord is a comprehensive, enterprise-grade ERP (Enter
 authors = ["Rijan Mainali"]
 edition = "2024"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "the_planning_bord_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
@@ -36,6 +31,16 @@ csv = "1.3"
 lettre = "0.11.19"
 reqwest = { version = "0.12", features = ["json"] }
 
-[profile.dev]
-debug = 0  # Reduce debug info to avoid PDB errors (LNK1318)
-split-debuginfo = "unpacked" # Improve link times and avoid giant PDBs on Windows
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+hmac = "0.12"
+parking_lot = "0.12"
+once_cell = "1.19"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = true

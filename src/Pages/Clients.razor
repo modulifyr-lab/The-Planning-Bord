@@ -15,7 +15,7 @@
                 <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white">Client Management</h3>
                 <p class="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">Manage your client relationships and contact information.</p>
             </div>
-            <button @onclick="ShowAddModal" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium">
+            <button @onclick="ShowAddModal" disabled="@(!canAddClient)" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">
                 Add Client
             </button>
         </div>
@@ -197,10 +197,28 @@
     private bool showModal = false;
     private bool isEditing = false;
     private Client currentClient = new();
+    private LicenseLimits? licenseLimits;
+    private int currentClientCount = 0;
+    private bool canAddClient => licenseLimits?.MaxClients == -1 || currentClientCount < (licenseLimits?.MaxClients ?? 5);
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadLicenseLimits();
         await LoadData();
+    }
+
+    private async Task LoadLicenseLimits()
+    {
+        try
+        {
+            licenseLimits = await SystemService.GetLicenseLimitsAsync();
+            var clientLimit = await SystemService.CheckClientLimitAsync();
+            currentClientCount = clientLimit?.Current ?? 0;
+        }
+        catch
+        {
+            licenseLimits = null;
+        }
     }
 
     private async Task LoadData()

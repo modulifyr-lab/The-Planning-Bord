@@ -4,6 +4,20 @@
 @using ThePlanningBord.Services
 @inject IProjectService ProjectService
 @inject NavigationManager NavigationManager
+@inject ISystemService SystemService
+
+@if (!canAccess)
+{
+    <div class="flex flex-col items-center justify-center h-64">
+        <div class="text-center">
+            <h2 class="text-xl font-semibold text-gray-700 dark:text-gray-200 mb-2">Access Restricted</h2>
+            <p class="text-gray-500 dark:text-gray-400">Project Profitability is only available on Enterprise tier.</p>
+            <button @onclick="GoBack" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Go Back</button>
+        </div>
+    </div>
+}
+else
+{
 
 <div class="p-6">
     <div class="mb-6 flex items-center justify-between">
@@ -109,7 +123,7 @@
             </div>
         </div>
     }
-</div>
+}
 
 @code {
     [Parameter]
@@ -118,10 +132,29 @@
     private Models.ProjectProfitability? data;
     private bool isLoading = true;
     private string? errorMessage;
+    private bool canAccess = false;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadData();
+        await CheckAccess();
+        if (canAccess)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task CheckAccess()
+    {
+        try
+        {
+            var limits = await SystemService.GetLicenseLimitsAsync();
+            canAccess = limits?.MaxUsers == -1;
+        }
+        catch
+        {
+            canAccess = false;
+        }
+    }
     }
 
     private async Task LoadData()
