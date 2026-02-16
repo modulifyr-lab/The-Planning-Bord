@@ -175,6 +175,8 @@
 @code {
     private string companyName = "Planning Bord";
     private string businessType = BusinessTypes.ProductOnly;
+    private string licenseTier = "single";
+    private LicenseLimits? licenseLimits;
 
     protected override async Task OnInitializedAsync()
     {
@@ -192,10 +194,58 @@
             {
                 businessType = config.BusinessType;
             }
+
+            // Get license info and limits
+            try
+            {
+                licenseLimits = await SystemService.GetLicenseLimitsAsync();
+                licenseTier = licenseLimits?.MaxUsers == 0 ? "single" : 
+                              licenseLimits?.MaxUsers == -1 ? "enterprise" : 
+                              licenseLimits?.MaxUsers <= 100 ? "professional" : "enterprise";
+            }
+            catch
+            {
+                licenseTier = "single";
+            }
         }
         catch
         {
             // Ignore and keep defaults
         }
+    }
+
+    private bool CanAccessEmployees()
+    {
+        return licenseLimits?.HasEmployees == true;
+    }
+
+    private bool CanAccessTools()
+    {
+        return licenseLimits?.HasTools == true;
+    }
+
+    private bool CanAccessDashboard()
+    {
+        return licenseLimits?.HasDashboard == true;
+    }
+
+    private bool CanAccessFinance()
+    {
+        return licenseLimits?.HasFinance == true;
+    }
+
+    private bool CanAccessAuditLogs()
+    {
+        return licenseLimits?.HasAuditLogs == true;
+    }
+
+    private bool CanExport()
+    {
+        return licenseLimits?.HasExport == true;
+    }
+
+    private bool CanAccessSmtp()
+    {
+        return licenseLimits?.HasSmtp == true;
     }
 }

@@ -17,7 +17,7 @@ use async_trait::async_trait;
 pub trait Database: Send + Sync {
     async fn get_setup_status(&self) -> Result<bool, String>;
     fn get_type(&self) -> String; // Usually just returns a string literal, no IO
-    async fn complete_setup(&self, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String) -> Result<(), String>;
+    async fn complete_setup(&self, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String, license_key: Option<String>, license_tier: Option<String>) -> Result<(), String>;
     async fn set_company_name(&self, company_name: String) -> Result<(), String>;
     async fn get_company_name(&self) -> Result<Option<String>, String>;
 
@@ -230,4 +230,15 @@ pub trait Database: Send + Sync {
     async fn create_purchase_order(&self, po: PurchaseOrder) -> Result<i64, String>;
     async fn update_purchase_order_status(&self, id: i32, status: String) -> Result<(), String>;
     async fn receive_purchase_order(&self, id: i32) -> Result<(), String>;
+
+    // License Management
+    async fn get_license_info(&self) -> Result<LicenseInfo, String>;
+    async fn update_license_info(&self, license_info: LicenseInfo) -> Result<(), String>;
+    async fn get_user_count(&self) -> Result<i32, String>;
+    async fn get_employee_count(&self) -> Result<i32, String>;
+    async fn get_product_count(&self) -> Result<i32, String>;
+    async fn get_service_count(&self) -> Result<i32, String>;
+    async fn get_tool_count(&self) -> Result<i32, String>;
+    async fn get_client_count(&self) -> Result<i32, String>;
+    async fn get_project_count(&self) -> Result<i32, String>;
 }

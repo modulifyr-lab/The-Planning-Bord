@@ -3,6 +3,7 @@
 @inject IBusinessConfigurationService BusinessConfigurationService
 @inject NotificationService NotificationService
 @inject IJSRuntime JSRuntime
+@inject ISystemService SystemService
 
 <PageTitle>Services - Planning Bord</PageTitle>
 
@@ -236,6 +237,17 @@
     {
         try
         {
+            // Check service limit before adding
+            if (!isEditing)
+            {
+                var limitCheck = await SystemService.CheckServiceLimitAsync();
+                if (!limitCheck.Allowed)
+                {
+                    NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                    return;
+                }
+            }
+
             if (isEditing)
             {
                 await BusinessConfigurationService.UpdateServiceAsync(currentService);

@@ -4,6 +4,7 @@
 @inject IBusinessConfigurationService BusinessConfigurationService
 @inject NotificationService NotificationService
 @inject IJSRuntime JSRuntime
+@inject ISystemService SystemService
 
 <PageTitle>Clients - Planning Bord</PageTitle>
 
@@ -306,6 +307,17 @@
     {
         try
         {
+            // Check client limit before adding
+            if (!isEditing)
+            {
+                var limitCheck = await SystemService.CheckClientLimitAsync();
+                if (!limitCheck.Allowed)
+                {
+                    NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                    return;
+                }
+            }
+
             if (isEditing)
             {
                 await ClientService.UpdateClientAsync(currentClient);

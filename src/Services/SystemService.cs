@@ -9,7 +9,8 @@ namespace ThePlanningBord.Services
         Task<bool> GetSetupStatusAsync();
         Task<string?> GetCompanyNameAsync();
         Task<bool> CheckUsernameExistsAsync(string username);
-        Task CompleteSetupAsync(string companyName, string adminName, string adminEmail, string adminPassword, string adminUsername);
+        Task CompleteSetupAsync(string companyName, string adminName, string adminEmail, string adminPassword, string adminUsername, string? licenseKey = null, string? licenseTier = null);
+        Task<LicenseCheckResult> CheckLicenseTierAsync(string licenseKey, string machineId);
         Task<string> GreetAsync(string name);
         Task SaveDbConfigAsync(DbConfig config);
         Task<string> EnsureLocalDbAsync(string? connectionString = null);
@@ -18,6 +19,18 @@ namespace ThePlanningBord.Services
         Task<bool> CheckEmbeddedPostgresAsync();
         Task<bool> CheckPostgresInstalledAsync();
         Task ExitAppAsync();
+
+        // License Management
+        Task<LicenseInfo> GetLicenseInfoAsync();
+        Task UpdateLicenseInfoAsync(LicenseInfo licenseInfo);
+        Task<LicenseLimits> GetLicenseLimitsAsync();
+        Task<LimitCheckResult> CheckUserLimitAsync();
+        Task<LimitCheckResult> CheckEmployeeLimitAsync();
+        Task<LimitCheckResult> CheckInventoryLimitAsync();
+        Task<LimitCheckResult> CheckServiceLimitAsync();
+        Task<LimitCheckResult> CheckToolLimitAsync();
+        Task<LimitCheckResult> CheckClientLimitAsync();
+        Task<LimitCheckResult> CheckProjectLimitAsync();
         
         // RBAC
         Task<List<Role>> GetRolesAsync();
@@ -84,9 +97,74 @@ namespace ThePlanningBord.Services
             return await _tauri.InvokeAsync<bool>("check_username", new { username });
         }
 
-        public async Task CompleteSetupAsync(string companyName, string adminName, string adminEmail, string adminPassword, string adminUsername)
+        public async Task CompleteSetupAsync(string companyName, string adminName, string adminEmail, string adminPassword, string adminUsername, string? licenseKey = null, string? licenseTier = null)
         {
-            await _tauri.InvokeVoidAsync("complete_setup", new { companyName, adminName, adminEmail, adminPassword, adminUsername });
+            await _tauri.InvokeVoidAsync("complete_setup", new { companyName, adminName, adminEmail, adminPassword, adminUsername, licenseKey, licenseTier });
+        }
+
+        public async Task<LicenseCheckResult> CheckLicenseTierAsync(string licenseKey, string machineId)
+        {
+            return await _tauri.InvokeAsync<LicenseCheckResult>("check_license_tier", new { licenseKey, machineId });
+        }
+
+        public async Task<LicenseInfo> GetLicenseInfoAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LicenseInfo>("get_license_info", new { token });
+        }
+
+        public async Task UpdateLicenseInfoAsync(LicenseInfo licenseInfo)
+        {
+            var token = await _userService.GetTokenAsync();
+            await _tauri.InvokeVoidAsync("update_license_info", new { licenseInfo, token });
+        }
+
+        public async Task<LicenseLimits> GetLicenseLimitsAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LicenseLimits>("get_license_limits", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckUserLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_user_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckEmployeeLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_employee_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckInventoryLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_inventory_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckServiceLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_service_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckToolLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_tool_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckClientLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_client_limit", new { token });
+        }
+
+        public async Task<LimitCheckResult> CheckProjectLimitAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<LimitCheckResult>("check_project_limit", new { token });
         }
 
         public async Task SaveDbConfigAsync(DbConfig config)

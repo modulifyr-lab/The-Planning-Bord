@@ -269,7 +269,18 @@
                             <input type="email" @bind="adminEmail" disabled="@(selectedRole == "Employee")" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm disabled:bg-gray-100 disabled:text-gray-500" />
                         </div>
                         
-                         <div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">License Key (optional for Single User)</label>
+                            <input type="text" @bind="licenseKey" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" />
+                            @if (!string.IsNullOrEmpty(licenseMessage))
+                            {
+                                <p class="mt-1 text-sm @(isLicenseValid ? "text-green-600" : "text-red-600")">
+                                    @licenseMessage
+                                </p>
+                            }
+                        </div>
+
+                        <div>
                             <label class="block text-sm font-medium text-gray-700">Password</label>
                             <input type="password" @bind="adminPassword" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" />
                             <p class="mt-1 text-xs text-gray-500">Must be at least 8 characters.</p>
@@ -360,6 +371,10 @@
     private string adminEmail = "";
     private string adminPassword = "";
     private string confirmPassword = "";
+    private string licenseKey = "";
+    private string licenseTier = "single";
+    private string licenseMessage = "";
+    private bool isLicenseValid = false;
     
     // Username validation
     private string adminUsername = "";
@@ -728,6 +743,37 @@
             {
                 companyName = "My Workspace";
             }
+
+            if (businessType != "Single")
+            {
+                if (string.IsNullOrWhiteSpace(licenseKey))
+                {
+                    NotificationService.ShowError("License key is required for Professional or Enterprise tiers", "Error");
+                    return;
+                }
+
+                var machineId = await JSRuntime.InvokeAsync<string>("getMachineId");
+                LicenseCheckResult? result = null;
+                try
+                {
+                    result = await SystemService.CheckLicenseTierAsync(licenseKey, machineId);
+                }
+                catch (Exception ex)
+                {
+                    NotificationService.ShowError("License validation failed: " + ex.Message, "Error");
+                    return;
+                }
+
+                isLicenseValid = result != null && result.Valid;
+                licenseMessage = result?.Message ?? "";
+                licenseTier = result?.Tier ?? "single";
+
+                if (!isLicenseValid)
+                {
+                    NotificationService.ShowError(licenseMessage != "" ? licenseMessage : "License key is not valid", "Error");
+                    return;
+                }
+            }
         }
         else 
         {
@@ -763,7 +809,7 @@
             else
             {
                 // Complete Setup (CEO/Single)
-                await SystemService.CompleteSetupAsync(companyName, adminName, adminEmail, adminPassword, adminUsername);
+                await SystemService.CompleteSetupAsync(companyName, adminName, adminEmail, adminPassword, adminUsername, licenseKey, licenseTier);
                 
                 // Auto-login
                 var user = await UserService.LoginAsync(adminUsername, adminPassword);
@@ -833,6 +879,8 @@
         public string AdminName { get; set; } = "";
         public string AdminEmail { get; set; } = "";
         public string AdminUsername { get; set; } = "";
+        public string LicenseKey { get; set; } = "";
+        public string LicenseTier { get; set; } = "single";
     }
 
     private async Task SaveState()
@@ -849,7 +897,9 @@
             CompanyName = companyName,
             AdminName = adminName,
             AdminEmail = adminEmail,
-            AdminUsername = adminUsername
+                AdminUsername = adminUsername,
+                LicenseKey = licenseKey,
+                LicenseTier = licenseTier
         };
         await JSRuntime.InvokeVoidAsync("localStorage.setItem", "setup_state", System.Text.Json.JsonSerializer.Serialize(state));
     }
@@ -875,6 +925,8 @@
                     adminName = state.AdminName;
                     adminEmail = state.AdminEmail;
                     adminUsername = state.AdminUsername;
+                    licenseKey = state.LicenseKey;
+                    licenseTier = string.IsNullOrWhiteSpace(state.LicenseTier) ? "single" : state.LicenseTier;
                     StateHasChanged();
                 }
             }

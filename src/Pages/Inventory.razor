@@ -4,6 +4,7 @@
 @inject IHrService HrService
 @inject IJSRuntime JSRuntime
 @inject NotificationService NotificationService
+@inject ISystemService SystemService
 @using Microsoft.JSInterop
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
@@ -703,6 +704,17 @@
         {
             if (activeTab == "products")
             {
+                // Check inventory limit before adding
+                if (!newProduct.Id.HasValue)
+                {
+                    var limitCheck = await SystemService.CheckInventoryLimitAsync();
+                    if (!limitCheck.Allowed)
+                    {
+                        NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                        return;
+                    }
+                }
+
                 if (newProduct.Id.HasValue) 
                 { 
                     Console.WriteLine($"Inventory.SaveItem: Updating product {newProduct.Name} (ID: {newProduct.Id})");
@@ -720,6 +732,17 @@
             }
             else
             {
+                // Check tool limit before adding
+                if (!newTool.Id.HasValue)
+                {
+                    var limitCheck = await SystemService.CheckToolLimitAsync();
+                    if (!limitCheck.Allowed)
+                    {
+                        NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                        return;
+                    }
+                }
+
                 if (newTool.Id.HasValue)
                 {
                     Console.WriteLine($"Inventory.SaveItem: Updating tool {newTool.Name} (ID: {newTool.Id})");

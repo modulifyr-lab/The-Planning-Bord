@@ -10,6 +10,7 @@
 @inject NotificationService NotificationService
 @inject IUserService UserService
 @inject NavigationManager NavigationManager
+@inject ISystemService SystemService
 
 <div class="p-6">
     <div class="mb-4 flex items-center justify-between">
@@ -978,6 +979,17 @@
             Console.WriteLine("Projects.AddProject: Validation failed - Project Name is required");
             NotificationService.ShowError("Project Name is required.");
             return;
+        }
+
+        // Check project limit before adding
+        if (!newProject.Id.HasValue)
+        {
+            var limitCheck = await SystemService.CheckProjectLimitAsync();
+            if (!limitCheck.Allowed)
+            {
+                NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                return;
+            }
         }
         
         isLoading = true;

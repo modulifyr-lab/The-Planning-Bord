@@ -7,7 +7,7 @@ use tauri::{State, Manager};
 use tokio::sync::RwLock;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use models::{Product, Employee, Payment, DashboardStats, Task, Attendance, ReportSummary, ChartDataPoint, Complaint, Tool, Role, Permission, FeatureToggle, ToolAssignment, AuditLog, DashboardConfig, Project, ProjectProfitability, ProjectTask, ProjectAssignment, ProjectPhase, ProjectMilestone, ProjectTimeline, Account, Invoice, Integration, User, LoginResponse, Invite, BomHeader, BomLine, InventoryBatch, VelocityReport, BomData, Supplier, SupplierOrder, Sale, BusinessConfiguration, Service, Client, TimeEntry, ServiceContract, Quote, QuoteItem, GlAccount, GlEntry, PurchaseOrder, SalesOrder, FinanceOverview};
+use models::{Product, Employee, Payment, DashboardStats, Task, Attendance, ReportSummary, ChartDataPoint, Complaint, Tool, Role, Permission, FeatureToggle, ToolAssignment, AuditLog, DashboardConfig, Project, ProjectProfitability, ProjectTask, ProjectAssignment, ProjectPhase, ProjectMilestone, ProjectTimeline, Account, Invoice, Integration, User, LoginResponse, Invite, BomHeader, BomLine, InventoryBatch, VelocityReport, BomData, Supplier, SupplierOrder, Sale, BusinessConfiguration, Service, Client, TimeEntry, ServiceContract, Quote, QuoteItem, GlAccount, GlEntry, PurchaseOrder, SalesOrder, FinanceOverview, LicenseInfo, LicenseLimits, LicenseTier};
 use db::{Database, DbConfig, PostgresDatabase};
 use argon2::{
     password_hash::{
@@ -20,6 +20,9 @@ use uuid::Uuid;
 use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey};
 use serde::{Deserialize, Serialize};
 use rand::Rng;
+use serde_json::Value;
+
+const SIMPLE_LICENSE_BASE_URL: &str = "https://simplelicense.app/api/public/";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -36,6 +39,56 @@ struct InviteClaims {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     exp: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct SimpleLicenseRequest {
+    license_key: String,
+    machine_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SimpleLicenseActivationResponse {
+    success: bool,
+    message: Option<String>,
+    activation_id: Option<String>,
+    license_data: Option<Value>,
+    error: Option<String>,
+    error_code: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SimpleLicenseValidationResponse {
+    valid: bool,
+    status: Option<String>,
+    message: Option<String>,
+    license_data: Option<Value>,
+    error: Option<String>,
+    error_code: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LicenseCheckResult {
+    tier: String,
+    valid: bool,
+    message: Option<String>,
+    error_code: Option<String>,
+}
+
+async fn simple_license_post<TRes>(path: &str, body: &SimpleLicenseRequest) -> Result<TRes, String>
+where
+    TRes: for<'de> serde::Deserialize<'de>,
+{
+    let client = reqwest::Client::new();
+    let url = format!("{}{}", SIMPLE_LICENSE_BASE_URL, path);
+    let response = client
+        .post(url)
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    response.json::<TRes>().await.map_err(|e| e.to_string())
 }
 
 pub struct AppState {
@@ -959,16 +1012,284 @@ async fn check_username(state: State<'_, AppState>, username: String) -> Result<
 }
 
 #[tauri::command]
-async fn complete_setup(state: State<'_, AppState>, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String) -> Result<(), String> {
+async fn complete_setup(state: State<'_, AppState>, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String, license_key: Option<String>, license_tier: Option<String>) -> Result<(), String> {
     let db = state.db.read().await;
-    db.complete_setup(company_name.clone(), admin_name, admin_email, admin_password, admin_username).await?;
+    db.complete_setup(company_name.clone(), admin_name, admin_email, admin_password, admin_username, license_key, license_tier).await?;
     let _ = db.log_activity(None, "setup".to_string(), "SystemConfig".to_string(), Some("System".to_string()), None, Some(format!("Setup completed for {}", company_name)), None, None).await;
     Ok(())
 }
 
 #[tauri::command]
+async fn activate_simple_license(license_key: String, machine_id: String) -> Result<SimpleLicenseActivationResponse, String> {
+    let body = SimpleLicenseRequest { license_key, machine_id };
+    simple_license_post("activate/", &body).await
+}
+
+#[tauri::command]
+async fn validate_simple_license(license_key: String, machine_id: String) -> Result<SimpleLicenseValidationResponse, String> {
+    let body = SimpleLicenseRequest { license_key, machine_id };
+    simple_license_post("validate/", &body).await
+}
+
+#[tauri::command]
+async fn check_license_tier(license_key: String, machine_id: String) -> Result<LicenseCheckResult, String> {
+    let trimmed = license_key.trim();
+
+    if trimmed.is_empty() {
+        return Ok(LicenseCheckResult {
+            tier: "single".to_string(),
+            valid: true,
+            message: Some("Single user mode (no license key required)".to_string()),
+            error_code: None,
+        });
+    }
+
+    if trimmed == "0002" {
+        return Ok(LicenseCheckResult {
+            tier: "professional".to_string(),
+            valid: true,
+            message: Some("Test Professional license key".to_string()),
+            error_code: None,
+        });
+    }
+
+    if trimmed == "0004" {
+        return Ok(LicenseCheckResult {
+            tier: "enterprise".to_string(),
+            valid: true,
+            message: Some("Test Enterprise license key".to_string()),
+            error_code: None,
+        });
+    }
+
+    let body = SimpleLicenseRequest {
+        license_key: trimmed.to_string(),
+        machine_id,
+    };
+
+    let res = simple_license_post::<SimpleLicenseValidationResponse>("validate/", &body).await?;
+
+    if res.valid {
+        let tier = res
+            .license_data
+            .as_ref()
+            .and_then(|d| d.get("product_name"))
+            .and_then(|v| v.as_str())
+            .map(|name| {
+                let lower = name.to_lowercase();
+                if lower.contains("enterprise") {
+                    "enterprise".to_string()
+                } else {
+                    "professional".to_string()
+                }
+            })
+            .unwrap_or_else(|| "professional".to_string());
+
+        Ok(LicenseCheckResult {
+            tier,
+            valid: true,
+            message: res.message.or(Some("License is valid".to_string())),
+            error_code: None,
+        })
+    } else {
+        Ok(LicenseCheckResult {
+            tier: "single".to_string(),
+            valid: false,
+            message: res.message.or(res.error).or(Some("License validation failed".to_string())),
+            error_code: res.error_code,
+        })
+    }
+}
+
+#[tauri::command]
 async fn get_active_db_type(state: State<'_, AppState>) -> Result<String, String> {
     Ok(state.db.read().await.get_type())
+}
+
+// --- License Management Commands ---
+
+#[tauri::command]
+async fn get_license_info(state: State<'_, AppState>, token: String) -> Result<LicenseInfo, String> {
+    check_auth(&state, &token, vec![]).await?;
+    state.db.read().await.get_license_info().await
+}
+
+#[tauri::command]
+async fn update_license_info(state: State<'_, AppState>, license_info: LicenseInfo, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO"]).await?;
+    state.db.read().await.update_license_info(license_info.clone()).await?;
+    let _ = state.db.read().await.log_activity(user.id, "update".to_string(), "License".to_string(), Some("LicenseInfo".to_string()), None, Some(format!("Updated license to tier: {}", license_info.tier)), None, None).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_license_limits(state: State<'_, AppState>, token: String) -> Result<LicenseLimits, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    Ok(LicenseLimits::from_tier(&license_info.tier))
+}
+
+#[derive(Serialize, Deserialize)]
+struct LimitCheckResult {
+    allowed: bool,
+    current: i32,
+    limit: i32,
+    message: String,
+}
+
+#[tauri::command]
+async fn check_user_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_user_count().await?;
+    
+    if limits.max_users == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_users;
+    let message = if !allowed {
+        format!("User limit ({}) reached. Please upgrade your license.", limits.max_users)
+    } else {
+        format!("{} of {} users", current, limits.max_users)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_users, message })
+}
+
+#[tauri::command]
+async fn check_employee_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_employee_count().await?;
+    
+    if limits.max_employees == 0 {
+        return Ok(LimitCheckResult { allowed: false, current, limit: 0, message: "Employees not available in your tier".to_string() });
+    }
+    
+    if limits.max_employees == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_employees;
+    let message = if !allowed {
+        format!("Employee limit ({}) reached. Please upgrade your license.", limits.max_employees)
+    } else {
+        format!("{} of {} employees", current, limits.max_employees)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_employees, message })
+}
+
+#[tauri::command]
+async fn check_inventory_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_product_count().await?;
+    
+    if limits.max_items == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_items;
+    let message = if !allowed {
+        format!("Inventory limit ({}) reached. Please upgrade your license.", limits.max_items)
+    } else {
+        format!("{} of {} items", current, limits.max_items)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_items, message })
+}
+
+#[tauri::command]
+async fn check_service_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_service_count().await?;
+    
+    if limits.max_services == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_services;
+    let message = if !allowed {
+        format!("Service limit ({}) reached. Please upgrade your license.", limits.max_services)
+    } else {
+        format!("{} of {} services", current, limits.max_services)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_services, message })
+}
+
+#[tauri::command]
+async fn check_tool_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_tool_count().await?;
+    
+    if limits.max_tools == 0 {
+        return Ok(LimitCheckResult { allowed: false, current, limit: 0, message: "Tools not available in your tier".to_string() });
+    }
+    
+    if limits.max_tools == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_tools;
+    let message = if !allowed {
+        format!("Tool limit ({}) reached. Please upgrade your license.", limits.max_tools)
+    } else {
+        format!("{} of {} tools", current, limits.max_tools)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_tools, message })
+}
+
+#[tauri::command]
+async fn check_client_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_client_count().await?;
+    
+    if limits.max_clients == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_clients;
+    let message = if !allowed {
+        format!("Client limit ({}) reached. Please upgrade your license.", limits.max_clients)
+    } else {
+        format!("{} of {} clients", current, limits.max_clients)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_clients, message })
+}
+
+#[tauri::command]
+async fn check_project_limit(state: State<'_, AppState>, token: String) -> Result<LimitCheckResult, String> {
+    check_auth(&state, &token, vec![]).await?;
+    let license_info = state.db.read().await.get_license_info().await?;
+    let limits = LicenseLimits::from_tier(&license_info.tier);
+    let current = state.db.read().await.get_project_count().await?;
+    
+    if limits.max_projects == -1 {
+        return Ok(LimitCheckResult { allowed: true, current, limit: -1, message: "Unlimited".to_string() });
+    }
+    
+    let allowed = current < limits.max_projects;
+    let message = if !allowed {
+        format!("Project limit ({}) reached. Please upgrade your license.", limits.max_projects)
+    } else {
+        format!("{} of {} projects", current, limits.max_projects)
+    };
+    
+    Ok(LimitCheckResult { allowed, current, limit: limits.max_projects, message })
 }
 
 // --- Business Configuration Commands ---
@@ -1914,7 +2235,9 @@ pub fn run() {
             assign_tool, return_tool, get_tool_history,
             get_roles, add_role, get_permissions, get_role_permissions, update_role_permissions,
             get_feature_toggles, set_feature_toggle,
-            get_setup_status, get_company_name, complete_setup, check_username, get_active_db_type,
+            get_setup_status, get_company_name, complete_setup, activate_simple_license, validate_simple_license, check_license_tier, check_username, get_active_db_type,
+            get_license_info, update_license_info, get_license_limits,
+            check_user_limit, check_employee_limit, check_inventory_limit, check_service_limit, check_tool_limit, check_client_limit, check_project_limit,
             get_business_configuration, save_business_configuration, update_business_configuration,
             get_services, add_service, update_service, delete_service,
             get_clients, add_client, update_client, delete_client, get_client_by_id,

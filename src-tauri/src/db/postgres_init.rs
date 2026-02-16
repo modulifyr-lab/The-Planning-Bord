@@ -307,6 +307,10 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
             company_name TEXT,
             company_email TEXT,
             license_key TEXT UNIQUE,
+            license_tier TEXT DEFAULT 'single',
+            license_activation_id TEXT,
+            license_expires_at TIMESTAMP,
+            license_activated_at TIMESTAMP,
             setup_completed BOOLEAN DEFAULT FALSE,
             setup_completed_at TIMESTAMP,
             admin_user_id INTEGER REFERENCES users(id)

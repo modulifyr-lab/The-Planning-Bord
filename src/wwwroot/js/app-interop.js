@@ -73,3 +73,16 @@ window.setSetting = (key, value) => window.appInterop.settings.set(key, value);
 window.saveSetting = (key, value) => window.appInterop.settings.set(key, value);
 window.getUserAgent = () => navigator.userAgent || "";
 window.getSystemTheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+window.getMachineId = () => {
+  const key = 'tpb_machine_id';
+  let id = localStorage.getItem(key);
+  if (!id) {
+    if (window.crypto && window.crypto.randomUUID) {
+      id = window.crypto.randomUUID();
+    } else {
+      id = 'mid-' + Math.random().toString(36).substring(2) + Date.now().toString(36);
+    }
+    localStorage.setItem(key, id);
+  }
+  return id;
+};

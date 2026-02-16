@@ -4,6 +4,7 @@
 @inject IUserService UserService
 @inject NotificationService NotificationService
 @inject IJSRuntime JSRuntime
+@inject ISystemService SystemService
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
 @using Microsoft.JSInterop
@@ -587,6 +588,17 @@
             {
                 NotificationService.ShowError("First Name and Last Name are required.");
                 return;
+            }
+
+            // Check employee limit before adding
+            if (!newEmployee.Id.HasValue)
+            {
+                var limitCheck = await SystemService.CheckEmployeeLimitAsync();
+                if (!limitCheck.Allowed)
+                {
+                    NotificationService.ShowError(limitCheck.Message, "Limit Reached");
+                    return;
+                }
             }
 
             if (newEmployee.Id.HasValue) 

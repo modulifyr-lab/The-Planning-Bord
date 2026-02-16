@@ -2071,7 +2071,7 @@ impl Database for PostgresDatabase {
         Ok(count > 0)
     }
 
-    async fn complete_setup(&self, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String) -> Result<(), String> {
+    async fn complete_setup(&self, company_name: String, admin_name: String, admin_email: String, admin_password: String, admin_username: String, license_key: Option<String>, license_tier: Option<String>) -> Result<(), String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let setup_completed_at = chrono::Local::now().naive_local();
         
@@ -2109,16 +2109,16 @@ impl Database for PostgresDatabase {
             &[&employee_id, &first_name, &last_name, &admin_email, &setup_completed_at, &setup_completed_at]
         ).await.map_err(|e| format!("Failed to create CEO employee record: {}", e))?;
 
-        // 3. Setup config
-        // Use a placeholder or generated license key, don't store password as license key
-        let license_key = "FREE-LICENSE-KEY"; 
+        // 3. Setup config with license info
+        let final_license_key = license_key.unwrap_or_else(|| "FREE-LICENSE-KEY".to_string());
+        let final_license_tier = license_tier.unwrap_or_else(|| "single".to_string());
         
         client.execute(
-            "INSERT INTO setup_config (company_name, company_email, license_key, setup_completed, setup_completed_at, admin_user_id) 
-             VALUES ($1, $2, $3, TRUE, $4, $5)
+            "INSERT INTO setup_config (company_name, company_email, license_key, license_tier, setup_completed, setup_completed_at, admin_user_id) 
+             VALUES ($1, $2, $3, $4, TRUE, $5, $6)
              ON CONFLICT (license_key) DO UPDATE 
-             SET company_name = $1, company_email = $2, setup_completed = TRUE, setup_completed_at = $4, admin_user_id = $5",
-            &[&company_name, &admin_email, &license_key, &setup_completed_at, &admin_user_id]
+             SET company_name = $1, company_email = $2, license_tier = $4, setup_completed = TRUE, setup_completed_at = $5, admin_user_id = $6",
+            &[&company_name, &admin_email, &final_license_key, &final_license_tier, &setup_completed_at, &admin_user_id]
         ).await.map_err(|e| format!("Failed to update setup config: {}", e))?;
         
         Ok(())
@@ -4111,34 +4111,101 @@ impl Database for PostgresDatabase {
     }
 
     async fn receive_purchase_order(&self, id: i32) -> Result<(), String> {
-        let mut client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let tx = client.transaction().await.map_err(|e| format!("Failed to start transaction: {}", e))?;
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE purchase_orders SET status = 'Received' WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
 
-        // 1. Get PO Header
-        let po_row = tx.query_opt("SELECT total_amount, supplier_id FROM purchase_orders WHERE id = $1", &[&id])
-            .await.map_err(|e| format!("Failed to fetch PO: {}", e))?;
-        
-        let (total_amount, _supplier_id) = match po_row {
-            Some(row) => (row.get::<_, f64>(0), row.get::<_, i32>(1)),
-            None => return Err("Purchase Order not found".to_string()),
-        };
+    // --- License Management ---
 
-        // 2. Get PO Lines
-        let lines = tx.query("SELECT product_id, quantity_ordered FROM purchase_order_lines WHERE po_id = $1", &[&id])
-            .await.map_err(|e| format!("Failed to fetch PO lines: {}", e))?;
+    async fn get_license_info(&self) -> Result<LicenseInfo, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt(
+            "SELECT license_key, license_tier, license_activation_id, license_expires_at, license_activated_at FROM setup_config LIMIT 1",
+            &[]
+        ).await.map_err(|e| e.to_string())?;
 
-        // 3. Update Inventory
-        for line in lines {
-            let product_id: i32 = line.get(0);
-            let quantity: f64 = line.get(1);
-            let quantity_int = quantity as i32;
-            
-            // Increment stock
-            tx.execute(
-                "UPDATE products SET current_quantity = COALESCE(current_quantity, 0) + $1 WHERE id = $2",
-                &[&quantity_int, &product_id]
-            ).await.map_err(|e| format!("Failed to update inventory for product {}: {}", product_id, e))?;
+        match row {
+            Some(r) => Ok(LicenseInfo {
+                license_key: r.get(0),
+                tier: r.get::<_, String>(1).unwrap_or_else(|_| "single".to_string()),
+                activation_id: r.get(2),
+                expires_at: r.get(3),
+                activated_at: r.get(4),
+            }),
+            None => Ok(LicenseInfo {
+                license_key: None,
+                tier: "single".to_string(),
+                activation_id: None,
+                expires_at: None,
+                activated_at: None,
+            }),
         }
+    }
+
+    async fn update_license_info(&self, license_info: LicenseInfo) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        if license_info.license_key.is_some() {
+            client.execute(
+                "UPDATE setup_config SET license_key = $1, license_tier = $2, license_activation_id = $3, license_expires_at = $4, license_activated_at = $5",
+                &[&license_info.license_key, &license_info.tier, &license_info.activation_id, &license_info.expires_at, &license_info.activated_at]
+            ).await.map_err(|e| e.to_string())?;
+        } else {
+            client.execute(
+                "UPDATE setup_config SET license_tier = $1",
+                &[&license_info.tier]
+            ).await.map_err(|e| e.to_string())?;
+        }
+        
+        Ok(())
+    }
+
+    async fn get_user_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM users", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_employee_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM employees", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_product_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM products", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_service_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM services", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_tool_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM tools", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_client_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM clients", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+
+    async fn get_project_count(&self) -> Result<i32, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt("SELECT COUNT(*) FROM projects", &[]).await.map_err(|e| e.to_string())?;
+        Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
+    }
+}
 
         // 4. Update PO Status
         tx.execute("UPDATE purchase_orders SET status = 'Received', updated_at = CURRENT_TIMESTAMP WHERE id = $1", &[&id])

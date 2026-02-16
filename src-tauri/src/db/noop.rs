@@ -72,7 +72,7 @@ impl Database for NoOpDatabase {
     // Setup
     async fn get_setup_status(&self) -> Result<bool, String> { Ok(false) } // Return false so Wizard starts
     fn get_type(&self) -> String { "noop".to_string() }
-    async fn complete_setup(&self, _company_name: String, _admin_name: String, _admin_email: String, _admin_password: String, _admin_username: String) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn complete_setup(&self, _company_name: String, _admin_name: String, _admin_email: String, _admin_password: String, _admin_username: String, _license_key: Option<String>, _license_tier: Option<String>) -> Result<(), String> { Err("DB not configured".into()) }
     async fn set_company_name(&self, _company_name: String) -> Result<(), String> { Err("DB not configured".into()) }
     async fn get_company_name(&self) -> Result<Option<String>, String> { Err("DB not configured".into()) }
 
@@ -226,4 +226,15 @@ impl Database for NoOpDatabase {
     async fn add_project_milestone(&self, _milestone: ProjectMilestone) -> Result<i32, String> { Err("DB not configured".into()) }
     async fn update_project_milestone(&self, _milestone: ProjectMilestone) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_project_milestone(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
+
+    // License Management
+    async fn get_license_info(&self) -> Result<LicenseInfo, String> { Ok(LicenseInfo { license_key: None, tier: "single".to_string(), activation_id: None, expires_at: None, activated_at: None }) }
+    async fn update_license_info(&self, _license_info: LicenseInfo) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn get_user_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_employee_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_product_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_service_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_tool_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_client_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_project_count(&self) -> Result<i32, String> { Ok(0) }
 }

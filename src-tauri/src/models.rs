@@ -70,7 +70,7 @@ pub struct Product {
     pub reorder_quantity: i32,
     pub unit_price: f64,
     pub cost_price: Option<f64>, // Added for ERP (COGS)
-    pub item_type: String, // 'goods', 'ingredients', 'assets'
+    pub item_type: String,       // 'goods', 'ingredients', 'assets'
     pub supplier_name: Option<String>,
     pub is_active: bool,
     pub created_at: Option<String>,
@@ -82,7 +82,7 @@ pub struct SalesOrder {
     pub id: Option<i32>,
     pub client_id: Option<i32>,
     pub project_id: Option<i32>, // Added for Project Profitability
-    pub status: String, // 'Draft', 'Confirmed', 'Shipped', 'Invoiced', 'Cancelled'
+    pub status: String,          // 'Draft', 'Confirmed', 'Shipped', 'Invoiced', 'Cancelled'
     pub order_date: Option<String>,
     pub expected_shipment_date: Option<String>,
     pub total_amount: f64,
@@ -693,4 +693,133 @@ pub struct ProjectAssignment {
     pub employee_id: i32,
     pub role: String,
     pub assigned_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum LicenseTier {
+    Single,
+    Professional,
+    Enterprise,
+}
+
+impl LicenseTier {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LicenseTier::Single => "single",
+            LicenseTier::Professional => "professional",
+            LicenseTier::Enterprise => "enterprise",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Self {
+        match s.to_lowercase().as_str() {
+            "professional" => LicenseTier::Professional,
+            "enterprise" => LicenseTier::Enterprise,
+            _ => LicenseTier::Single,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LicenseInfo {
+    pub tier: String,
+    pub license_key: Option<String>,
+    pub activation_id: Option<String>,
+    pub expires_at: Option<String>,
+    pub activated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LicenseLimits {
+    pub max_users: i32,
+    pub max_employees: i32,
+    pub max_items: i32,
+    pub max_services: i32,
+    pub max_tools: i32,
+    pub max_clients: i32,
+    pub max_projects: i32,
+    pub has_dashboard: bool,
+    pub has_audit_logs: bool,
+    pub has_export: bool,
+    pub has_smtp: bool,
+    pub has_finance: bool,
+    pub has_tools: bool,
+    pub has_employees: bool,
+    pub support_included: bool,
+}
+
+impl Default for LicenseLimits {
+    fn default() -> Self {
+        Self::single_limits()
+    }
+}
+
+impl LicenseLimits {
+    pub fn single_limits() -> Self {
+        LicenseLimits {
+            max_users: 1,
+            max_employees: 0,
+            max_items: 75,
+            max_services: 10,
+            max_tools: 0,
+            max_clients: 5,
+            max_projects: 2,
+            has_dashboard: false,
+            has_audit_logs: false,
+            has_export: false,
+            has_smtp: false,
+            has_finance: false,
+            has_tools: false,
+            has_employees: false,
+            support_included: false,
+        }
+    }
+
+    pub fn professional_limits() -> Self {
+        LicenseLimits {
+            max_users: 100,
+            max_employees: 100,
+            max_items: 250,
+            max_services: 50,
+            max_tools: 50,
+            max_clients: 75,
+            max_projects: -1,
+            has_dashboard: false,
+            has_audit_logs: false,
+            has_export: false,
+            has_smtp: true,
+            has_finance: true,
+            has_tools: true,
+            has_employees: true,
+            support_included: true,
+        }
+    }
+
+    pub fn enterprise_limits() -> Self {
+        LicenseLimits {
+            max_users: -1,
+            max_employees: -1,
+            max_items: -1,
+            max_services: -1,
+            max_tools: -1,
+            max_clients: -1,
+            max_projects: -1,
+            has_dashboard: true,
+            has_audit_logs: true,
+            has_export: true,
+            has_smtp: true,
+            has_finance: true,
+            has_tools: true,
+            has_employees: true,
+            support_included: true,
+        }
+    }
+
+    pub fn from_tier(tier: &str) -> Self {
+        match LicenseTier::from_str(tier) {
+            LicenseTier::Single => Self::single_limits(),
+            LicenseTier::Professional => Self::professional_limits(),
+            LicenseTier::Enterprise => Self::enterprise_limits(),
+        }
+    }
 }
