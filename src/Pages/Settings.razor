@@ -515,12 +515,6 @@
     private bool canAccessSmtp => licenseLimits?.HasSmtp == true;
     private bool canAccessAuditLogs => licenseLimits?.HasAuditLogs == true;
     
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadLicenseLimits();
-        await LoadSettings();
-    }
-
     private async Task LoadLicenseLimits()
     {
         try
@@ -556,6 +550,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadLicenseLimits();
         var enabledStr = await JS.InvokeAsync<string>("appInterop.settings.get", "notifications_enabled");
         bool.TryParse(enabledStr, out notificationsEnabled);
 

@@ -8,7 +8,7 @@ use tauri::{State, Manager};
 use tokio::sync::RwLock;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use models::{Product, Employee, Payment, DashboardStats, Task, Attendance, ReportSummary, ChartDataPoint, Complaint, Tool, Role, Permission, FeatureToggle, ToolAssignment, AuditLog, DashboardConfig, Project, ProjectProfitability, ProjectTask, ProjectAssignment, ProjectPhase, ProjectMilestone, ProjectTimeline, Account, Invoice, Integration, User, LoginResponse, Invite, BomHeader, BomLine, InventoryBatch, VelocityReport, BomData, Supplier, SupplierOrder, Sale, BusinessConfiguration, Service, Client, TimeEntry, ServiceContract, Quote, QuoteItem, GlAccount, GlEntry, PurchaseOrder, SalesOrder, FinanceOverview, LicenseInfo, LicenseLimits, LicenseTier};
+use models::{Product, Employee, Payment, DashboardStats, Task, Attendance, ReportSummary, ChartDataPoint, Complaint, Tool, Role, Permission, FeatureToggle, ToolAssignment, AuditLog, DashboardConfig, Project, ProjectProfitability, ProjectTask, ProjectAssignment, ProjectPhase, ProjectMilestone, ProjectTimeline, Account, Invoice, Integration, User, LoginResponse, Invite, BomHeader, BomLine, InventoryBatch, VelocityReport, BomData, Supplier, SupplierOrder, Sale, BusinessConfiguration, Service, Client, TimeEntry, ServiceContract, Quote, QuoteItem, GlAccount, GlEntry, PurchaseOrder, SalesOrder, FinanceOverview, LicenseInfo, LicenseLimits};
 use db::{Database, DbConfig, PostgresDatabase};
 use argon2::{
     password_hash::{
@@ -1065,10 +1065,36 @@ async fn check_license_tier(license_key: String, machine_id: String) -> Result<L
 
     let body = SimpleLicenseRequest {
         license_key: trimmed.to_string(),
-        machine_id,
+        machine_id: machine_id.clone(),
     };
 
-    let res = simple_license_post::<SimpleLicenseValidationResponse>("validate/", &body).await?;
+    let activation_res = simple_license_post::<SimpleLicenseActivationResponse>("activate/", &body).await;
+
+    match activation_res {
+        Ok(act_res) => {
+            if !act_res.success {
+                let error_code = act_res.error_code.clone();
+                if error_code.as_deref() == Some("ALREADY_ACTIVATED") {
+                } else {
+                    return Ok(LicenseCheckResult {
+                        tier: "single".to_string(),
+                        valid: false,
+                        message: act_res.error.or(Some("Activation failed".to_string())),
+                        error_code,
+                    });
+                }
+            }
+        }
+        Err(_) => {
+        }
+    }
+
+    let validate_body = SimpleLicenseRequest {
+        license_key: trimmed.to_string(),
+        machine_id,
+    };
+    
+    let res = simple_license_post::<SimpleLicenseValidationResponse>("validate/", &validate_body).await?;
 
     if res.valid {
         let tier = res

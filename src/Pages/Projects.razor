@@ -809,12 +809,6 @@
     private LicenseLimits? licenseLimits;
     private bool canAccessProfitability => licenseLimits?.MaxUsers == -1;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadLicenseLimits();
-        await LoadData();
-    }
-
     private async Task LoadLicenseLimits()
     {
         try

@@ -197,10 +197,7 @@ pub fn generate_secure_token(length: usize) -> String {
 }
 
 pub fn hash_password(password: &str, salt: &[u8]) -> Result<String, String> {
-    use argon2::{
-        password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
-        Argon2,
-    };
+    use argon2::{password_hash::{PasswordHasher, SaltString}, Argon2};
 
     let salt_string = BASE64.encode(salt);
     let salt =

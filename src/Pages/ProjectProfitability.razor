@@ -18,8 +18,7 @@
 }
 else
 {
-
-<div class="p-6">
+    <div class="p-6">
     <div class="mb-6 flex items-center justify-between">
         <div class="flex items-center space-x-4">
             <button class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors" @onclick="GoBack">
@@ -123,6 +122,7 @@ else
             </div>
         </div>
     }
+    </div>
 }
 
 @code {
@@ -154,7 +154,6 @@ else
         {
             canAccess = false;
         }
-    }
     }
 
     private async Task LoadData()
