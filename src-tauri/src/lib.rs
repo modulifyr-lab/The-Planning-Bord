@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use rand::Rng;
 use serde_json::Value;
 
-const SIMPLE_LICENSE_BASE_URL: &str = "https://simplelicense.app/api/public/";
+const LICENSE_SERVER_URL: &str = "https://your-license-server.onrender.com";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -43,27 +43,27 @@ struct InviteClaims {
 }
 
 #[derive(Debug, Serialize)]
-struct SimpleLicenseRequest {
-    license_key: String,
-    machine_id: String,
+struct LicenseRequest {
+    key: String,
+    device_id: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct SimpleLicenseActivationResponse {
+struct LicenseActivationResponse {
     success: bool,
     message: Option<String>,
-    activation_id: Option<String>,
-    license_data: Option<Value>,
+    activation_count: Option<i32>,
     error: Option<String>,
     error_code: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct SimpleLicenseValidationResponse {
+struct LicenseValidationResponse {
     valid: bool,
-    status: Option<String>,
-    message: Option<String>,
-    license_data: Option<Value>,
+    tier: Option<String>,
+    expires_at: Option<String>,
+    max_activations: Option<i32>,
+    activation_count: Option<i32>,
     error: Option<String>,
     error_code: Option<String>,
 }
@@ -76,12 +76,12 @@ struct LicenseCheckResult {
     error_code: Option<String>,
 }
 
-async fn simple_license_post<TRes>(path: &str, body: &SimpleLicenseRequest) -> Result<TRes, String>
+async fn license_server_post<TRes>(path: &str, body: &LicenseRequest) -> Result<TRes, String>
 where
     TRes: for<'de> serde::Deserialize<'de>,
 {
     let client = reqwest::Client::new();
-    let url = format!("{}{}", SIMPLE_LICENSE_BASE_URL, path);
+    let url = format!("{}{}", LICENSE_SERVER_URL, path);
     let response = client
         .post(url)
         .json(body)
@@ -1021,15 +1021,15 @@ async fn complete_setup(state: State<'_, AppState>, company_name: String, admin_
 }
 
 #[tauri::command]
-async fn activate_simple_license(license_key: String, machine_id: String) -> Result<SimpleLicenseActivationResponse, String> {
-    let body = SimpleLicenseRequest { license_key, machine_id };
-    simple_license_post("activate/", &body).await
+async fn activate_simple_license(license_key: String, machine_id: String) -> Result<LicenseActivationResponse, String> {
+    let body = LicenseRequest { key: license_key, device_id: machine_id };
+    license_server_post("/api/activate", &body).await
 }
 
 #[tauri::command]
-async fn validate_simple_license(license_key: String, machine_id: String) -> Result<SimpleLicenseValidationResponse, String> {
-    let body = SimpleLicenseRequest { license_key, machine_id };
-    simple_license_post("validate/", &body).await
+async fn validate_simple_license(license_key: String, machine_id: String) -> Result<LicenseValidationResponse, String> {
+    let body = LicenseRequest { key: license_key, device_id: machine_id };
+    license_server_post("/api/validate", &body).await
 }
 
 #[tauri::command]
@@ -1063,19 +1063,18 @@ async fn check_license_tier(license_key: String, machine_id: String) -> Result<L
         });
     }
 
-    let body = SimpleLicenseRequest {
-        license_key: trimmed.to_string(),
-        machine_id: machine_id.clone(),
+    let body = LicenseRequest {
+        key: trimmed.to_string(),
+        device_id: machine_id.clone(),
     };
 
-    let activation_res = simple_license_post::<SimpleLicenseActivationResponse>("activate/", &body).await;
+    let activation_res = license_server_post::<LicenseActivationResponse>("/api/activate", &body).await;
 
     match activation_res {
         Ok(act_res) => {
             if !act_res.success {
                 let error_code = act_res.error_code.clone();
-                if error_code.as_deref() == Some("ALREADY_ACTIVATED") {
-                } else {
+                if error_code.as_deref() != Some("ALREADY_ACTIVATED") {
                     return Ok(LicenseCheckResult {
                         tier: "single".to_string(),
                         valid: false,
@@ -1089,40 +1088,27 @@ async fn check_license_tier(license_key: String, machine_id: String) -> Result<L
         }
     }
 
-    let validate_body = SimpleLicenseRequest {
-        license_key: trimmed.to_string(),
-        machine_id,
+    let validate_body = LicenseRequest {
+        key: trimmed.to_string(),
+        device_id: machine_id,
     };
     
-    let res = simple_license_post::<SimpleLicenseValidationResponse>("validate/", &validate_body).await?;
+    let res = license_server_post::<LicenseValidationResponse>("/api/validate", &validate_body).await?;
 
     if res.valid {
-        let tier = res
-            .license_data
-            .as_ref()
-            .and_then(|d| d.get("product_name"))
-            .and_then(|v| v.as_str())
-            .map(|name| {
-                let lower = name.to_lowercase();
-                if lower.contains("enterprise") {
-                    "enterprise".to_string()
-                } else {
-                    "professional".to_string()
-                }
-            })
-            .unwrap_or_else(|| "professional".to_string());
+        let tier = res.tier.unwrap_or_else(|| "professional".to_string());
 
         Ok(LicenseCheckResult {
             tier,
             valid: true,
-            message: res.message.or(Some("License is valid".to_string())),
+            message: Some("License is valid".to_string()),
             error_code: None,
         })
     } else {
         Ok(LicenseCheckResult {
             tier: "single".to_string(),
             valid: false,
-            message: res.message.or(res.error).or(Some("License validation failed".to_string())),
+            message: res.error.or(Some("License validation failed".to_string())),
             error_code: res.error_code,
         })
     }
