@@ -22,8 +22,13 @@ use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey}
 use serde::{Deserialize, Serialize};
 use rand::Rng;
 use serde_json::Value;
+use std::env;
 
-const LICENSE_SERVER_URL: &str = "https://your-license-server.onrender.com";
+fn get_license_server_url() -> String {
+    env::var("LICENSE_SERVER_URL").unwrap_or_else(|_| {
+        "https://your-license-server.onrender.com".to_string()
+    })
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -81,7 +86,7 @@ where
     TRes: for<'de> serde::Deserialize<'de>,
 {
     let client = reqwest::Client::new();
-    let url = format!("{}{}", LICENSE_SERVER_URL, path);
+    let url = format!("{}{}", get_license_server_url(), path);
     let response = client
         .post(url)
         .json(body)
@@ -1041,24 +1046,6 @@ async fn check_license_tier(license_key: String, machine_id: String) -> Result<L
             tier: "single".to_string(),
             valid: true,
             message: Some("Single user mode (no license key required)".to_string()),
-            error_code: None,
-        });
-    }
-
-    if trimmed == "0002" {
-        return Ok(LicenseCheckResult {
-            tier: "professional".to_string(),
-            valid: true,
-            message: Some("Test Professional license key".to_string()),
-            error_code: None,
-        });
-    }
-
-    if trimmed == "0004" {
-        return Ok(LicenseCheckResult {
-            tier: "enterprise".to_string(),
-            valid: true,
-            message: Some("Test Enterprise license key".to_string()),
             error_code: None,
         });
     }
