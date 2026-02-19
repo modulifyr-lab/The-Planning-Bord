@@ -176,6 +176,28 @@
                 </AuthorizeView>
             }
 
+            <!-- Automation - Show for Professional and Enterprise -->
+            @if (CanAccessEmployees())
+            {
+                <AuthorizeView Roles="CEO,Manager">
+                    <div class="px-2 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider mt-4">
+                        Automation
+                    </div>
+                    <NavLink href="workflows" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">⚡</span>
+                        Workflows
+                    </NavLink>
+                    <NavLink href="approvals" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">✓</span>
+                        Approvals
+                    </NavLink>
+                    <NavLink href="scheduled-tasks" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">⏰</span>
+                        Scheduled Tasks
+                    </NavLink>
+                </AuthorizeView>
+            }
+
             <!-- Complaints - Hide for Single User -->
             @if (CanAccessEmployees())
             {
@@ -187,10 +209,33 @@
                 </AuthorizeView>
             }
 
+            <!-- Collaboration - Show for all authenticated users -->
+            <AuthorizeView>
+                <NavLink href="activity-feed" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">📋</span>
+                    Activity Feed
+                </NavLink>
+                <NavLink href="messages" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">✉️</span>
+                    Messages
+                </NavLink>
+                <NavLink href="notifications" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">🔔</span>
+                    Notifications
+                </NavLink>
+            </AuthorizeView>
+
             <AuthorizeView>
                 <NavLink href="help" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
                     <span class="mr-3">❓</span>
                     Help
+                </NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView>
+                <NavLink href="feedback" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">💬</span>
+                    Feedback
                 </NavLink>
             </AuthorizeView>
         </div>

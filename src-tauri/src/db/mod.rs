@@ -241,4 +241,74 @@ pub trait Database: Send + Sync {
     async fn get_tool_count(&self) -> Result<i32, String>;
     async fn get_client_count(&self) -> Result<i32, String>;
     async fn get_project_count(&self) -> Result<i32, String>;
+
+    // Workflows
+    async fn get_workflows(&self) -> Result<Vec<Workflow>, String>;
+    async fn add_workflow(&self, workflow: Workflow) -> Result<i64, String>;
+    async fn update_workflow(&self, workflow: Workflow) -> Result<(), String>;
+    async fn delete_workflow(&self, id: i32) -> Result<(), String>;
+    async fn get_workflow_triggers(&self, workflow_id: i32) -> Result<Vec<WorkflowTrigger>, String>;
+    async fn add_workflow_trigger(&self, trigger: WorkflowTrigger) -> Result<i64, String>;
+    async fn update_workflow_trigger(&self, trigger: WorkflowTrigger) -> Result<(), String>;
+    async fn delete_workflow_trigger(&self, id: i32) -> Result<(), String>;
+    async fn get_workflow_actions(&self, workflow_id: i32) -> Result<Vec<WorkflowAction>, String>;
+    async fn add_workflow_action(&self, action: WorkflowAction) -> Result<i64, String>;
+    async fn update_workflow_action(&self, action: WorkflowAction) -> Result<(), String>;
+    async fn delete_workflow_action(&self, id: i32) -> Result<(), String>;
+    async fn log_workflow_execution(&self, execution: WorkflowExecution) -> Result<i64, String>;
+    async fn get_workflow_executions(&self, workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String>;
+
+    // Approval Chains
+    async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String>;
+    async fn add_approval_chain(&self, chain: ApprovalChain) -> Result<i64, String>;
+    async fn update_approval_chain(&self, chain: ApprovalChain) -> Result<(), String>;
+    async fn delete_approval_chain(&self, id: i32) -> Result<(), String>;
+    async fn get_approval_steps(&self, chain_id: i32) -> Result<Vec<ApprovalStep>, String>;
+    async fn add_approval_step(&self, step: ApprovalStep) -> Result<i64, String>;
+    async fn update_approval_step(&self, step: ApprovalStep) -> Result<(), String>;
+    async fn delete_approval_step(&self, id: i32) -> Result<(), String>;
+    async fn get_approval_requests(&self, entity_type: Option<String>, entity_id: Option<i32>, status: Option<String>) -> Result<Vec<ApprovalRequest>, String>;
+    async fn create_approval_request(&self, request: ApprovalRequest) -> Result<i64, String>;
+    async fn update_approval_request(&self, request: ApprovalRequest) -> Result<(), String>;
+    async fn add_approval_action(&self, action: ApprovalAction) -> Result<i64, String>;
+    async fn get_pending_approvals(&self, user_id: Option<i32>, role: Option<String>) -> Result<Vec<ApprovalRequest>, String>;
+
+    // Scheduled Tasks
+    async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String>;
+    async fn add_scheduled_task(&self, task: ScheduledTask) -> Result<i64, String>;
+    async fn update_scheduled_task(&self, task: ScheduledTask) -> Result<(), String>;
+    async fn delete_scheduled_task(&self, id: i32) -> Result<(), String>;
+    async fn log_scheduled_task_execution(&self, log: ScheduledTaskLog) -> Result<i64, String>;
+    async fn get_scheduled_task_logs(&self, task_id: i32) -> Result<Vec<ScheduledTaskLog>, String>;
+
+    // Notification Templates & Notifications
+    async fn get_notification_templates(&self) -> Result<Vec<NotificationTemplate>, String>;
+    async fn add_notification_template(&self, template: NotificationTemplate) -> Result<i64, String>;
+    async fn update_notification_template(&self, template: NotificationTemplate) -> Result<(), String>;
+    async fn delete_notification_template(&self, id: i32) -> Result<(), String>;
+    async fn get_notifications(&self, user_id: Option<i32>, is_read: Option<bool>) -> Result<Vec<Notification>, String>;
+    async fn add_notification(&self, notification: Notification) -> Result<i64, String>;
+    async fn mark_notification_read(&self, id: i32) -> Result<(), String>;
+    async fn get_notification_preferences(&self, user_id: i32) -> Result<Option<NotificationPreference>, String>;
+    async fn save_notification_preferences(&self, prefs: NotificationPreference) -> Result<i64, String>;
+
+    // Comments
+    async fn get_comments(&self, entity_type: String, entity_id: i32) -> Result<Vec<Comment>, String>;
+    async fn add_comment(&self, comment: Comment) -> Result<i64, String>;
+    async fn update_comment(&self, comment: Comment) -> Result<(), String>;
+    async fn delete_comment(&self, id: i32) -> Result<(), String>;
+
+    // Activity Feed
+    async fn get_activity_feed(&self, limit: Option<i32>) -> Result<Vec<ActivityFeedItem>, String>;
+    async fn add_activity_feed_item(&self, item: ActivityFeedItem) -> Result<i64, String>;
+
+    // Internal Messages
+    async fn get_messages(&self, user_id: Option<i32>, folder: Option<String>) -> Result<Vec<InternalMessage>, String>;
+    async fn send_message(&self, message: InternalMessage) -> Result<i64, String>;
+    async fn mark_message_read(&self, id: i32) -> Result<(), String>;
+    async fn delete_message(&self, id: i32, user_id: i32) -> Result<(), String>;
+
+    // Backup & Restore
+    async fn export_all_data(&self) -> Result<String, String>;
+    async fn import_all_data(&self, data: String) -> Result<(), String>;
 }

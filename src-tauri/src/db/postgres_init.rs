@@ -1041,6 +1041,18 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
     let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON purchase_orders(supplier_id)", &[]).await;
     let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders(status)", &[]).await;
 
+    // Performance Indexes for Common Queries
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_products_name_sku ON products(name, sku)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_employees_email ON employees(email)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_employees_status ON employees(status)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_payments_type_status ON payments(payment_type, status)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id, created_at)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id, check_in)", &[]).await;
+    let _ = client.execute("CREATE INDEX IF NOT EXISTS idx_inventory_logs_product ON inventory_logs(product_id, created_at)", &[]).await;
+
     // Seed Default GL Accounts
     let gl_count: i64 = client.query_one("SELECT COUNT(*) FROM gl_accounts", &[]).await?.get(0);
     if gl_count == 0 {

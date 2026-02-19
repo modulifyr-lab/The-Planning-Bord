@@ -67,8 +67,14 @@ impl PostgresDatabase {
         
         let mgr_config = ManagerConfig { recycling_method: RecyclingMethod::Fast };
         let mgr = Manager::from_config(pg_config, NoTls, mgr_config);
+        
+        let pool_size = std::env::var("DB_POOL_SIZE")
+            .unwrap_or_else(|_| "16".to_string())
+            .parse::<usize>()
+            .unwrap_or(16);
+        
         let pool = Pool::builder(mgr)
-            .max_size(16)
+            .max_size(pool_size)
             .build()
             .map_err(|e| format!("Failed to create pool: {}", e))?;
             
@@ -4205,6 +4211,338 @@ impl Database for PostgresDatabase {
         let row = client.query_opt("SELECT COUNT(*) FROM projects", &[]).await.map_err(|e| e.to_string())?;
         Ok(row.map(|r| r.get::<_, i64>(0) as i32).unwrap_or(0))
     }
+
+    async fn export_all_data(&self) -> Result<String, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let mut backup = serde_json::Map::new();
+        
+        // Export users
+        let rows = client.query("SELECT id, username, email, full_name, role, is_active, format_timestamp(last_login) as last_login, permissions FROM users", &[]).await.map_err(|e| e.to_string())?;
+        let users: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "username": row.get::<_, String>("username"),
+                "email": row.get::<_, String>("email"),
+                "full_name": row.get::<_, Option<String>>("full_name"),
+                "role": row.get::<_, String>("role"),
+                "is_active": row.get::<_, bool>("is_active"),
+                "last_login": row.get::<_, Option<String>>("last_login"),
+                "permissions": row.get::<_, Option<String>>("permissions"),
+            })
+        }).collect();
+        backup.insert("users".to_string(), serde_json::Value::Array(users));
+
+        // Export products
+        let rows = client.query("SELECT id, name, sku, category, description, unit_price, cost_price, current_quantity, minimum_quantity, reorder_quantity, supplier_name, format_timestamp(created_at) as created_at FROM products", &[]).await.map_err(|e| e.to_string())?;
+        let products: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "sku": row.get::<_, Option<String>>("sku"),
+                "category": row.get::<_, Option<String>>("category"),
+                "description": row.get::<_, Option<String>>("description"),
+                "unit_price": row.get::<_, Option<f64>>("unit_price"),
+                "cost_price": row.get::<_, Option<f64>>("cost_price"),
+                "current_quantity": row.get::<_, Option<i32>>("current_quantity"),
+                "minimum_quantity": row.get::<_, Option<i32>>("minimum_quantity"),
+                "reorder_quantity": row.get::<_, Option<i32>>("reorder_quantity"),
+                "supplier_name": row.get::<_, Option<String>>("supplier_name"),
+                "created_at": row.get::<_, Option<String>>("created_at"),
+            })
+        }).collect();
+        backup.insert("products".to_string(), serde_json::Value::Array(products));
+
+        // Export clients
+        let rows = client.query("SELECT id, name, company_name, email, phone, address, industry, contact_name, total_sales, notes, format_timestamp(created_at) as created_at FROM clients", &[]).await.map_err(|e| e.to_string())?;
+        let clients: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "company_name": row.get::<_, Option<String>>("company_name"),
+                "email": row.get::<_, String>("email"),
+                "phone": row.get::<_, Option<String>>("phone"),
+                "address": row.get::<_, Option<String>>("address"),
+                "industry": row.get::<_, Option<String>>("industry"),
+                "contact_name": row.get::<_, Option<String>>("contact_name"),
+                "total_sales": row.get::<_, Option<f64>>("total_sales"),
+                "notes": row.get::<_, Option<String>>("notes"),
+                "created_at": row.get::<_, Option<String>>("created_at"),
+            })
+        }).collect();
+        backup.insert("clients".to_string(), serde_json::Value::Array(clients));
+
+        // Export employees
+        let rows = client.query("SELECT id, full_name, email, phone, position, department, hire_date, hourly_cost, is_active, notes FROM employees", &[]).await.map_err(|e| e.to_string())?;
+        let employees: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "full_name": row.get::<_, String>("name"),
+                "email": row.get::<_, String>("email"),
+                "phone": row.get::<_, Option<String>>("phone"),
+                "position": row.get::<_, Option<String>>("position"),
+                "department": row.get::<_, Option<String>>("department"),
+                "hire_date": row.get::<_, Option<String>>("hire_date"),
+                "hourly_cost": row.get::<_, Option<f64>>("hourly_cost"),
+                "is_active": row.get::<_, bool>("is_active"),
+                "notes": row.get::<_, Option<String>>("notes"),
+            })
+        }).collect();
+        backup.insert("employees".to_string(), serde_json::Value::Array(employees));
+
+        // Export projects
+        let rows = client.query("SELECT id, name, description, format_timestamp(start_date) as start_date, format_timestamp(end_date) as end_date, status, manager_id, client_id FROM projects", &[]).await.map_err(|e| e.to_string())?;
+        let projects: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "description": row.get::<_, Option<String>>("description"),
+                "start_date": row.get::<_, Option<String>>("start_date"),
+                "end_date": row.get::<_, Option<String>>("end_date"),
+                "status": row.get::<_, String>("status"),
+                "manager_id": row.get::<_, Option<i32>>("manager_id"),
+                "client_id": row.get::<_, Option<i32>>("client_id"),
+            })
+        }).collect();
+        backup.insert("projects".to_string(), serde_json::Value::Array(projects));
+
+        // Export services
+        let rows = client.query("SELECT id, name, category, description, default_rate, duration_minutes FROM services", &[]).await.map_err(|e| e.to_string())?;
+        let services: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "category": row.get::<_, String>("category"),
+                "description": row.get::<_, Option<String>>("description"),
+                "default_rate": row.get::<_, Option<f64>>("default_rate"),
+                "duration_minutes": row.get::<_, Option<i32>>("duration_minutes"),
+            })
+        }).collect();
+        backup.insert("services".to_string(), serde_json::Value::Array(services));
+
+        // Export tools
+        let rows = client.query("SELECT id, name, type_name, status, assigned_to_employee_id, purchase_date, condition FROM tools", &[]).await.map_err(|e| e.to_string())?;
+        let tools: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "type_name": row.get::<_, Option<String>>("type_name"),
+                "status": row.get::<_, String>("status"),
+                "assigned_to_employee_id": row.get::<_, Option<i32>>("assigned_to_employee_id"),
+                "purchase_date": row.get::<_, Option<String>>("purchase_date"),
+                "condition": row.get::<_, Option<String>>("condition"),
+            })
+        }).collect();
+        backup.insert("tools".to_string(), serde_json::Value::Array(tools));
+
+        // Export suppliers
+        let rows = client.query("SELECT id, name, contact_name, email, phone, address, notes FROM suppliers", &[]).await.map_err(|e| e.to_string())?;
+        let suppliers: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "name": row.get::<_, String>("name"),
+                "contact_name": row.get::<_, Option<String>>("contact_name"),
+                "email": row.get::<_, String>("email"),
+                "phone": row.get::<_, Option<String>>("phone"),
+                "address": row.get::<_, Option<String>>("address"),
+                "notes": row.get::<_, Option<String>>("notes"),
+            })
+        }).collect();
+        backup.insert("suppliers".to_string(), serde_json::Value::Array(suppliers));
+
+        // Export accounts
+        let rows = client.query("SELECT id, account_number, name, account_type, balance, is_active FROM accounts", &[]).await.map_err(|e| e.to_string())?;
+        let accounts: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "account_number": row.get::<_, String>("account_number"),
+                "name": row.get::<_, String>("name"),
+                "account_type": row.get::<_, String>("account_type"),
+                "balance": row.get::<_, f64>("balance"),
+                "is_active": row.get::<_, bool>("is_active"),
+            })
+        }).collect();
+        backup.insert("accounts".to_string(), serde_json::Value::Array(accounts));
+
+        // Export business configuration
+        let rows = client.query("SELECT id, business_type, company_name, contact_email, contact_phone, address, tax_id, fiscal_year_start, currency, timezone, logo_url, format_timestamp(created_at) as created_at FROM business_configuration", &[]).await.map_err(|e| e.to_string())?;
+        let configs: Vec<serde_json::Value> = rows.iter().map(|row| {
+            serde_json::json!({
+                "id": row.get::<_, Option<i32>>("id"),
+                "business_type": row.get::<_, String>("business_type"),
+                "company_name": row.get::<_, Option<String>>("company_name"),
+                "contact_email": row.get::<_, Option<String>>("contact_email"),
+                "contact_phone": row.get::<_, Option<String>>("contact_phone"),
+                "address": row.get::<_, Option<String>>("address"),
+                "tax_id": row.get::<_, Option<String>>("tax_id"),
+                "fiscal_year_start": row.get::<_, Option<String>>("fiscal_year_start"),
+                "currency": row.get::<_, Option<String>>("currency"),
+                "timezone": row.get::<_, Option<String>>("timezone"),
+                "logo_url": row.get::<_, Option<String>>("logo_url"),
+                "created_at": row.get::<_, Option<String>>("created_at"),
+            })
+        }).collect();
+        backup.insert("business_configuration".to_string(), serde_json::Value::Array(configs));
+
+        // Add metadata
+        backup.insert("exported_at".to_string(), serde_json::Value::String(chrono::Utc::now().to_rfc3339()));
+        backup.insert("version".to_string(), serde_json::Value::String("1.0".to_string()));
+
+        serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())
+    }
+
+    async fn import_all_data(&self, data: String) -> Result<(), String> {
+        let backup: serde_json::Value = serde_json::from_str(&data).map_err(|e| format!("Invalid backup file format: {}", e))?;
+        
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        // Import products
+        if let Some(products) = backup.get("products").and_then(|v| v.as_array()) {
+            for product in products {
+                let name = product.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let sku = product.get("sku").and_then(|v| v.as_str());
+                let category = product.get("category").and_then(|v| v.as_str());
+                let description = product.get("description").and_then(|v| v.as_str());
+                let unit_price = product.get("unit_price").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let cost_price = product.get("cost_price").and_then(|v| v.as_f64());
+                let current_quantity = product.get("current_quantity").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let minimum_quantity = product.get("minimum_quantity").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let reorder_quantity = product.get("reorder_quantity").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let supplier_name = product.get("supplier_name").and_then(|v| v.as_str());
+
+                client.execute(
+                    "INSERT INTO products (name, sku, category, description, unit_price, cost_price, current_quantity, minimum_quantity, reorder_quantity, supplier_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING",
+                    &[&name, &sku, &category, &description, &unit_price, &cost_price, &current_quantity, &minimum_quantity, &reorder_quantity, &supplier_name]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import clients
+        if let Some(clients) = backup.get("clients").and_then(|v| v.as_array()) {
+            for client_data in clients {
+                let name = client_data.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let company_name = client_data.get("company_name").and_then(|v| v.as_str());
+                let email = client_data.get("email").and_then(|v| v.as_str()).unwrap_or("");
+                let phone = client_data.get("phone").and_then(|v| v.as_str());
+                let address = client_data.get("address").and_then(|v| v.as_str());
+                let industry = client_data.get("industry").and_then(|v| v.as_str());
+                let contact_name = client_data.get("contact_name").and_then(|v| v.as_str());
+                let total_sales = client_data.get("total_sales").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let notes = client_data.get("notes").and_then(|v| v.as_str());
+
+                client.execute(
+                    "INSERT INTO clients (name, company_name, email, phone, address, industry, contact_name, total_sales, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING",
+                    &[&name, &company_name, &email, &phone, &address, &industry, &contact_name, &total_sales, &notes]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import employees
+        if let Some(employees) = backup.get("employees").and_then(|v| v.as_array()) {
+            for emp in employees {
+                let full_name = emp.get("full_name").and_then(|v| v.as_str()).unwrap_or("");
+                let email = emp.get("email").and_then(|v| v.as_str()).unwrap_or("");
+                let phone = emp.get("phone").and_then(|v| v.as_str());
+                let position = emp.get("position").and_then(|v| v.as_str());
+                let department = emp.get("department").and_then(|v| v.as_str());
+                let hire_date = emp.get("hire_date").and_then(|v| v.as_str());
+                let hourly_cost = emp.get("hourly_cost").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let is_active = emp.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true);
+                let notes = emp.get("notes").and_then(|v| v.as_str());
+
+                client.execute(
+                    "INSERT INTO employees (full_name, email, phone, position, department, hire_date, hourly_cost, is_active, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING",
+                    &[&full_name, &email, &phone, &position, &department, &hire_date, &hourly_cost, &is_active, &notes]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import projects
+        if let Some(projects) = backup.get("projects").and_then(|v| v.as_array()) {
+            for proj in projects {
+                let name = proj.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let description = proj.get("description").and_then(|v| v.as_str());
+                let start_date = proj.get("start_date").and_then(|v| v.as_str());
+                let end_date = proj.get("end_date").and_then(|v| v.as_str());
+                let status = proj.get("status").and_then(|v| v.as_str()).unwrap_or("planning");
+                let manager_id = proj.get("manager_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let client_id = proj.get("client_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+
+                client.execute(
+                    "INSERT INTO projects (name, description, start_date, end_date, status, manager_id, client_id) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
+                    &[&name, &description, &start_date, &end_date, &status, &manager_id, &client_id]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import services
+        if let Some(services) = backup.get("services").and_then(|v| v.as_array()) {
+            for srv in services {
+                let name = srv.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let category = srv.get("category").and_then(|v| v.as_str()).unwrap_or("");
+                let description = srv.get("description").and_then(|v| v.as_str());
+                let default_rate = srv.get("default_rate").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let duration_minutes = srv.get("duration_minutes").and_then(|v| v.as_i64()).map(|v| v as i32);
+
+                client.execute(
+                    "INSERT INTO services (name, category, description, default_rate, duration_minutes) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+                    &[&name, &category, &description, &default_rate, &duration_minutes]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import tools
+        if let Some(tools) = backup.get("tools").and_then(|v| v.as_array()) {
+            for tool in tools {
+                let name = tool.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let type_name = tool.get("type_name").and_then(|v| v.as_str());
+                let status = tool.get("status").and_then(|v| v.as_str()).unwrap_or("available");
+                let assigned_to_employee_id = tool.get("assigned_to_employee_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let purchase_date = tool.get("purchase_date").and_then(|v| v.as_str());
+                let condition = tool.get("condition").and_then(|v| v.as_str());
+
+                client.execute(
+                    "INSERT INTO tools (name, type_name, status, assigned_to_employee_id, purchase_date, condition) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
+                    &[&name, &type_name, &status, &assigned_to_employee_id, &purchase_date, &condition]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import suppliers
+        if let Some(suppliers) = backup.get("suppliers").and_then(|v| v.as_array()) {
+            for sup in suppliers {
+                let name = sup.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let contact_name = sup.get("contact_name").and_then(|v| v.as_str());
+                let email = sup.get("email").and_then(|v| v.as_str()).unwrap_or("");
+                let phone = sup.get("phone").and_then(|v| v.as_str());
+                let address = sup.get("address").and_then(|v| v.as_str());
+                let notes = sup.get("notes").and_then(|v| v.as_str());
+
+                client.execute(
+                    "INSERT INTO suppliers (name, contact_name, email, phone, address, notes) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
+                    &[&name, &contact_name, &email, &phone, &address, &notes]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Import accounts
+        if let Some(accounts) = backup.get("accounts").and_then(|v| v.as_array()) {
+            for acct in accounts {
+                let account_number = acct.get("account_number").and_then(|v| v.as_str()).unwrap_or("");
+                let name = acct.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let account_type = acct.get("account_type").and_then(|v| v.as_str()).unwrap_or("");
+                let balance = acct.get("balance").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let is_active = acct.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true);
+
+                client.execute(
+                    "INSERT INTO accounts (account_number, name, account_type, balance, is_active) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+                    &[&account_number, &name, &account_type, &balance, &is_active]
+                ).await.map_err(|e| e.to_string())?;
+            }
+        }
+
+        Ok(())
+    }
     
     // ERP - Sales Orders & Clients
 
@@ -4424,6 +4762,855 @@ impl Database for PostgresDatabase {
         }
 
         tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
+        Ok(())
+    }
+
+    // ==================== WORKFLOWS ====================
+
+    async fn get_workflows(&self) -> Result<Vec<Workflow>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, name, description, entity_type, is_active, created_by, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM workflows ORDER BY created_at DESC",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch workflows: {}", e))?;
+
+        let mut workflows = Vec::new();
+        for row in rows {
+            workflows.push(Workflow {
+                id: Some(row.get(0)),
+                name: row.get(1),
+                description: row.get(2),
+                entity_type: row.get(3),
+                is_active: row.get(4),
+                created_by: row.get(5),
+                created_at: row.get(6),
+                updated_at: row.get(7),
+            });
+        }
+        Ok(workflows)
+    }
+
+    async fn add_workflow(&self, workflow: Workflow) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO workflows (name, description, entity_type, is_active, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            &[&workflow.name, &workflow.description, &workflow.entity_type, &workflow.is_active, &workflow.created_by]
+        ).await.map_err(|e| format!("Failed to add workflow: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_workflow(&self, workflow: Workflow) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = workflow.id {
+            client.execute(
+                "UPDATE workflows SET name = $1, description = $2, entity_type = $3, is_active = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5",
+                &[&workflow.name, &workflow.description, &workflow.entity_type, &workflow.is_active, &id]
+            ).await.map_err(|e| format!("Failed to update workflow: {}", e))?;
+            Ok(())
+        } else {
+            Err("Workflow ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_workflow(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM workflows WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete workflow: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_workflow_triggers(&self, workflow_id: i32) -> Result<Vec<WorkflowTrigger>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, workflow_id, trigger_type, event_type, schedule_cron, conditions, is_active FROM workflow_triggers WHERE workflow_id = $1 ORDER BY id",
+            &[&workflow_id]
+        ).await.map_err(|e| format!("Failed to fetch workflow triggers: {}", e))?;
+
+        let mut triggers = Vec::new();
+        for row in rows {
+            triggers.push(WorkflowTrigger {
+                id: Some(row.get(0)),
+                workflow_id: row.get(1),
+                trigger_type: row.get(2),
+                event_type: row.get(3),
+                schedule_cron: row.get(4),
+                conditions: row.get(5),
+                is_active: row.get(6),
+            });
+        }
+        Ok(triggers)
+    }
+
+    async fn add_workflow_trigger(&self, trigger: WorkflowTrigger) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO workflow_triggers (workflow_id, trigger_type, event_type, schedule_cron, conditions, is_active) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            &[&trigger.workflow_id, &trigger.trigger_type, &trigger.event_type, &trigger.schedule_cron, &trigger.conditions, &trigger.is_active]
+        ).await.map_err(|e| format!("Failed to add workflow trigger: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_workflow_trigger(&self, trigger: WorkflowTrigger) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = trigger.id {
+            client.execute(
+                "UPDATE workflow_triggers SET trigger_type = $1, event_type = $2, schedule_cron = $3, conditions = $4, is_active = $5 WHERE id = $6",
+                &[&trigger.trigger_type, &trigger.event_type, &trigger.schedule_cron, &trigger.conditions, &trigger.is_active, &id]
+            ).await.map_err(|e| format!("Failed to update workflow trigger: {}", e))?;
+            Ok(())
+        } else {
+            Err("Trigger ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_workflow_trigger(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM workflow_triggers WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete workflow trigger: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_workflow_actions(&self, workflow_id: i32) -> Result<Vec<WorkflowAction>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, workflow_id, action_order, action_type, config_json, retry_count, timeout_seconds FROM workflow_actions WHERE workflow_id = $1 ORDER BY action_order",
+            &[&workflow_id]
+        ).await.map_err(|e| format!("Failed to fetch workflow actions: {}", e))?;
+
+        let mut actions = Vec::new();
+        for row in rows {
+            actions.push(WorkflowAction {
+                id: Some(row.get(0)),
+                workflow_id: row.get(1),
+                action_order: row.get(2),
+                action_type: row.get(3),
+                config_json: row.get(4),
+                retry_count: row.get(5),
+                timeout_seconds: row.get(6),
+            });
+        }
+        Ok(actions)
+    }
+
+    async fn add_workflow_action(&self, action: WorkflowAction) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO workflow_actions (workflow_id, action_order, action_type, config_json, retry_count, timeout_seconds) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            &[&action.workflow_id, &action.action_order, &action.action_type, &action.config_json, &action.retry_count, &action.timeout_seconds]
+        ).await.map_err(|e| format!("Failed to add workflow action: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_workflow_action(&self, action: WorkflowAction) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = action.id {
+            client.execute(
+                "UPDATE workflow_actions SET action_order = $1, action_type = $2, config_json = $3, retry_count = $4, timeout_seconds = $5 WHERE id = $6",
+                &[&action.action_order, &action.action_type, &action.config_json, &action.retry_count, &action.timeout_seconds, &id]
+            ).await.map_err(|e| format!("Failed to update workflow action: {}", e))?;
+            Ok(())
+        } else {
+            Err("Action ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_workflow_action(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM workflow_actions WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete workflow action: {}", e))?;
+        Ok(())
+    }
+
+    async fn log_workflow_execution(&self, execution: WorkflowExecution) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let started_at = parse_timestamp(Some(execution.started_at.clone()));
+        let completed_at = parse_timestamp(execution.completed_at.clone());
+        
+        let row = client.query_one(
+            "INSERT INTO workflow_executions (workflow_id, trigger_type, entity_id, status, started_at, completed_at, error_message, execution_log) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+            &[&execution.workflow_id, &execution.trigger_type, &execution.entity_id, &execution.status, &started_at, &completed_at, &execution.error_message, &execution.execution_log]
+        ).await.map_err(|e| format!("Failed to log workflow execution: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn get_workflow_executions(&self, workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let query = match workflow_id {
+            Some(_) => "SELECT id, workflow_id, trigger_type, entity_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, error_message, execution_log FROM workflow_executions WHERE workflow_id = $1 ORDER BY started_at DESC LIMIT 100",
+            None => "SELECT id, workflow_id, trigger_type, entity_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, error_message, execution_log FROM workflow_executions ORDER BY started_at DESC LIMIT 100",
+        };
+        
+        let rows = if let Some(wid) = workflow_id {
+            client.query(query, &[&wid]).await.map_err(|e| format!("Failed to fetch workflow executions: {}", e))?
+        } else {
+            client.query(query, &[]).await.map_err(|e| format!("Failed to fetch workflow executions: {}", e))?
+        };
+
+        let mut executions = Vec::new();
+        for row in rows {
+            executions.push(WorkflowExecution {
+                id: Some(row.get(0)),
+                workflow_id: row.get(1),
+                trigger_type: row.get(2),
+                entity_id: row.get(3),
+                status: row.get(4),
+                started_at: row.get(5).unwrap_or_default(),
+                completed_at: row.get(6),
+                error_message: row.get(7),
+                execution_log: row.get(8),
+            });
+        }
+        Ok(executions)
+    }
+
+    // ==================== APPROVAL CHAINS ====================
+
+    async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, name, description, entity_type, is_active, format_timestamp(created_at) as created_at FROM approval_chains ORDER BY created_at DESC",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch approval chains: {}", e))?;
+
+        let mut chains = Vec::new();
+        for row in rows {
+            chains.push(ApprovalChain {
+                id: Some(row.get(0)),
+                name: row.get(1),
+                description: row.get(2),
+                entity_type: row.get(3),
+                is_active: row.get(4),
+                created_at: row.get(5),
+            });
+        }
+        Ok(chains)
+    }
+
+    async fn add_approval_chain(&self, chain: ApprovalChain) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO approval_chains (name, description, entity_type, is_active) VALUES ($1, $2, $3, $4) RETURNING id",
+            &[&chain.name, &chain.description, &chain.entity_type, &chain.is_active]
+        ).await.map_err(|e| format!("Failed to add approval chain: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_approval_chain(&self, chain: ApprovalChain) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = chain.id {
+            client.execute(
+                "UPDATE approval_chains SET name = $1, description = $2, entity_type = $3, is_active = $4 WHERE id = $5",
+                &[&chain.name, &chain.description, &chain.entity_type, &chain.is_active, &id]
+            ).await.map_err(|e| format!("Failed to update approval chain: {}", e))?;
+            Ok(())
+        } else {
+            Err("Approval Chain ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_approval_chain(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM approval_chains WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete approval chain: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_approval_steps(&self, chain_id: i32) -> Result<Vec<ApprovalStep>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, chain_id, step_order, name, approver_role, approver_user_id, condition_json, timeout_hours FROM approval_steps WHERE chain_id = $1 ORDER BY step_order",
+            &[&chain_id]
+        ).await.map_err(|e| format!("Failed to fetch approval steps: {}", e))?;
+
+        let mut steps = Vec::new();
+        for row in rows {
+            steps.push(ApprovalStep {
+                id: Some(row.get(0)),
+                chain_id: row.get(1),
+                step_order: row.get(2),
+                name: row.get(3),
+                approver_role: row.get(4),
+                approver_user_id: row.get(5),
+                condition_json: row.get(6),
+                timeout_hours: row.get(7),
+            });
+        }
+        Ok(steps)
+    }
+
+    async fn add_approval_step(&self, step: ApprovalStep) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO approval_steps (chain_id, step_order, name, approver_role, approver_user_id, condition_json, timeout_hours) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+            &[&step.chain_id, &step.step_order, &step.name, &step.approver_role, &step.approver_user_id, &step.condition_json, &step.timeout_hours]
+        ).await.map_err(|e| format!("Failed to add approval step: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_approval_step(&self, step: ApprovalStep) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = step.id {
+            client.execute(
+                "UPDATE approval_steps SET step_order = $1, name = $2, approver_role = $3, approver_user_id = $4, condition_json = $5, timeout_hours = $6 WHERE id = $7",
+                &[&step.step_order, &step.name, &step.approver_role, &step.approver_user_id, &step.condition_json, &step.timeout_hours, &id]
+            ).await.map_err(|e| format!("Failed to update approval step: {}", e))?;
+            Ok(())
+        } else {
+            Err("Approval Step ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_approval_step(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM approval_steps WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete approval step: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_approval_requests(&self, entity_type: Option<String>, entity_id: Option<i32>, status: Option<String>) -> Result<Vec<ApprovalRequest>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let mut query = "SELECT id, chain_id, entity_type, entity_id, current_step, status, requested_by, format_timestamp(requested_at) as requested_at, format_timestamp(completed_at) as completed_at, notes FROM approval_requests WHERE 1=1".to_string();
+        let mut params: Vec<Box<dyn tokio_postgres::types::ToSql>> = Vec::new();
+        
+        if entity_type.is_some() {
+            query.push_str(" AND entity_type = $");
+            params.push(Box::new(entity_type.clone().unwrap()));
+        }
+        if entity_id.is_some() {
+            query.push_str(" AND entity_id = $");
+            params.push(Box::new(entity_id.unwrap()));
+        }
+        if status.is_some() {
+            query.push_str(" AND status = $");
+            params.push(Box::new(status.clone().unwrap()));
+        }
+        query.push_str(" ORDER BY requested_at DESC LIMIT 100");
+        
+        let param_refs: Vec<&dyn tokio_postgres::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let rows = client.query(&query, param_refs.as_slice()).await.map_err(|e| format!("Failed to fetch approval requests: {}", e))?;
+
+        let mut requests = Vec::new();
+        for row in rows {
+            requests.push(ApprovalRequest {
+                id: Some(row.get(0)),
+                chain_id: row.get(1),
+                entity_type: row.get(2),
+                entity_id: row.get(3),
+                current_step: row.get(4),
+                status: row.get(5),
+                requested_by: row.get(6),
+                requested_at: row.get(7).unwrap_or_default(),
+                completed_at: row.get(8),
+                notes: row.get(9),
+            });
+        }
+        Ok(requests)
+    }
+
+    async fn create_approval_request(&self, request: ApprovalRequest) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let requested_at = parse_timestamp(Some(request.requested_at.clone()));
+        
+        let row = client.query_one(
+            "INSERT INTO approval_requests (chain_id, entity_type, entity_id, current_step, status, requested_by, requested_at, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+            &[&request.chain_id, &request.entity_type, &request.entity_id, &request.current_step, &request.status, &request.requested_by, &requested_at, &request.notes]
+        ).await.map_err(|e| format!("Failed to create approval request: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_approval_request(&self, request: ApprovalRequest) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = request.id {
+            let completed_at = parse_timestamp(request.completed_at.clone());
+            client.execute(
+                "UPDATE approval_requests SET current_step = $1, status = $2, completed_at = $3, notes = $4 WHERE id = $5",
+                &[&request.current_step, &request.status, &completed_at, &request.notes, &id]
+            ).await.map_err(|e| format!("Failed to update approval request: {}", e))?;
+            Ok(())
+        } else {
+            Err("Approval Request ID is required for update".to_string())
+        }
+    }
+
+    async fn add_approval_action(&self, action: ApprovalAction) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let acted_at = parse_timestamp(Some(action.acted_at.clone()));
+        
+        let row = client.query_one(
+            "INSERT INTO approval_actions (request_id, step_id, approver_id, action, comments, acted_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            &[&action.request_id, &action.step_id, &action.approver_id, &action.action, &action.comments, &acted_at]
+        ).await.map_err(|e| format!("Failed to add approval action: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn get_pending_approvals(&self, user_id: Option<i32>, role: Option<String>) -> Result<Vec<ApprovalRequest>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let query = "SELECT ar.id, ar.chain_id, ar.entity_type, ar.entity_id, ar.current_step, ar.status, ar.requested_by, format_timestamp(ar.requested_at) as requested_at, format_timestamp(ar.completed_at) as completed_at, ar.notes 
+                     FROM approval_requests ar
+                     JOIN approval_steps ast ON ar.chain_id = ast.chain_id AND ar.current_step = ast.step_order
+                     WHERE ar.status = 'pending' 
+                     AND (ast.approver_user_id = $1 OR ast.approver_role = $2)
+                     ORDER BY ar.requested_at DESC LIMIT 50";
+        
+        let rows = client.query(query, &[&user_id, &role]).await.map_err(|e| format!("Failed to fetch pending approvals: {}", e))?;
+
+        let mut requests = Vec::new();
+        for row in rows {
+            requests.push(ApprovalRequest {
+                id: Some(row.get(0)),
+                chain_id: row.get(1),
+                entity_type: row.get(2),
+                entity_id: row.get(3),
+                current_step: row.get(4),
+                status: row.get(5),
+                requested_by: row.get(6),
+                requested_at: row.get(7).unwrap_or_default(),
+                completed_at: row.get(8),
+                notes: row.get(9),
+            });
+        }
+        Ok(requests)
+    }
+
+    // ==================== SCHEDULED TASKS ====================
+
+    async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, name, description, task_type, cron_expression, config_json, is_active, format_timestamp(last_run) as last_run, format_timestamp(next_run) as next_run, timezone, created_by, format_timestamp(created_at) as created_at FROM scheduled_tasks ORDER BY created_at DESC",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch scheduled tasks: {}", e))?;
+
+        let mut tasks = Vec::new();
+        for row in rows {
+            tasks.push(ScheduledTask {
+                id: Some(row.get(0)),
+                name: row.get(1),
+                description: row.get(2),
+                task_type: row.get(3),
+                cron_expression: row.get(4),
+                config_json: row.get(5),
+                is_active: row.get(6),
+                last_run: row.get(7),
+                next_run: row.get(8),
+                timezone: row.get(9),
+                created_by: row.get(10),
+                created_at: row.get(11),
+            });
+        }
+        Ok(tasks)
+    }
+
+    async fn add_scheduled_task(&self, task: ScheduledTask) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO scheduled_tasks (name, description, task_type, cron_expression, config_json, is_active, timezone, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+            &[&task.name, &task.description, &task.task_type, &task.cron_expression, &task.config_json, &task.is_active, &task.timezone, &task.created_by]
+        ).await.map_err(|e| format!("Failed to add scheduled task: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_scheduled_task(&self, task: ScheduledTask) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = task.id {
+            let last_run = parse_timestamp(task.last_run.clone());
+            let next_run = parse_timestamp(task.next_run.clone());
+            client.execute(
+                "UPDATE scheduled_tasks SET name = $1, description = $2, task_type = $3, cron_expression = $4, config_json = $5, is_active = $6, last_run = $7, next_run = $8, timezone = $9 WHERE id = $10",
+                &[&task.name, &task.description, &task.task_type, &task.cron_expression, &task.config_json, &task.is_active, &last_run, &next_run, &task.timezone, &id]
+            ).await.map_err(|e| format!("Failed to update scheduled task: {}", e))?;
+            Ok(())
+        } else {
+            Err("Scheduled Task ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_scheduled_task(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM scheduled_tasks WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete scheduled task: {}", e))?;
+        Ok(())
+    }
+
+    async fn log_scheduled_task_execution(&self, log: ScheduledTaskLog) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let started_at = parse_timestamp(Some(log.started_at.clone()));
+        let completed_at = parse_timestamp(log.completed_at.clone());
+        
+        let row = client.query_one(
+            "INSERT INTO scheduled_task_logs (task_id, status, started_at, completed_at, output, error_message) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            &[&log.task_id, &log.status, &started_at, &completed_at, &log.output, &log.error_message]
+        ).await.map_err(|e| format!("Failed to log scheduled task execution: {}", e))?;
+        
+        // Update last_run and next_run on the task
+        client.execute(
+            "UPDATE scheduled_tasks SET last_run = $1, next_run = $2 WHERE id = $3",
+            &[&started_at, &completed_at, &log.task_id]
+        ).await.map_err(|e| format!("Failed to update scheduled task run times: {}", e))?;
+        
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn get_scheduled_task_logs(&self, task_id: i32) -> Result<Vec<ScheduledTaskLog>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, task_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, output, error_message FROM scheduled_task_logs WHERE task_id = $1 ORDER BY started_at DESC LIMIT 100",
+            &[&task_id]
+        ).await.map_err(|e| format!("Failed to fetch scheduled task logs: {}", e))?;
+
+        let mut logs = Vec::new();
+        for row in rows {
+            logs.push(ScheduledTaskLog {
+                id: Some(row.get(0)),
+                task_id: row.get(1),
+                status: row.get(2),
+                started_at: row.get(3).unwrap_or_default(),
+                completed_at: row.get(4),
+                output: row.get(5),
+                error_message: row.get(6),
+            });
+        }
+        Ok(logs)
+    }
+
+    // ==================== NOTIFICATIONS ====================
+
+    async fn get_notification_templates(&self) -> Result<Vec<NotificationTemplate>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, name, template_type, subject, body_template, is_active, format_timestamp(created_at) as created_at FROM notification_templates ORDER BY created_at DESC",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch notification templates: {}", e))?;
+
+        let mut templates = Vec::new();
+        for row in rows {
+            templates.push(NotificationTemplate {
+                id: Some(row.get(0)),
+                name: row.get(1),
+                template_type: row.get(2),
+                subject: row.get(3),
+                body_template: row.get(4),
+                is_active: row.get(5),
+                created_at: row.get(6),
+            });
+        }
+        Ok(templates)
+    }
+
+    async fn add_notification_template(&self, template: NotificationTemplate) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO notification_templates (name, template_type, subject, body_template, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            &[&template.name, &template.template_type, &template.subject, &template.body_template, &template.is_active]
+        ).await.map_err(|e| format!("Failed to add notification template: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_notification_template(&self, template: NotificationTemplate) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = template.id {
+            client.execute(
+                "UPDATE notification_templates SET name = $1, template_type = $2, subject = $3, body_template = $4, is_active = $5 WHERE id = $6",
+                &[&template.name, &template.template_type, &template.subject, &template.body_template, &template.is_active, &id]
+            ).await.map_err(|e| format!("Failed to update notification template: {}", e))?;
+            Ok(())
+        } else {
+            Err("Notification Template ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_notification_template(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM notification_templates WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete notification template: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_notifications(&self, user_id: Option<i32>, is_read: Option<bool>) -> Result<Vec<Notification>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let mut query = "SELECT id, user_id, notification_type, title, message, link, is_read, format_timestamp(sent_at) as sent_at, format_timestamp(read_at) as read_at FROM notifications WHERE 1=1".to_string();
+        let mut params: Vec<Box<dyn tokio_postgres::types::ToSql>> = Vec::new();
+        
+        if user_id.is_some() {
+            query.push_str(" AND user_id = $");
+            params.push(Box::new(user_id.unwrap()));
+        }
+        if is_read.is_some() {
+            query.push_str(" AND is_read = $");
+            params.push(Box::new(is_read.unwrap()));
+        }
+        query.push_str(" ORDER BY sent_at DESC LIMIT 100");
+        
+        let param_refs: Vec<&dyn tokio_postgres::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let rows = client.query(&query, param_refs.as_slice()).await.map_err(|e| format!("Failed to fetch notifications: {}", e))?;
+
+        let mut notifications = Vec::new();
+        for row in rows {
+            notifications.push(Notification {
+                id: Some(row.get(0)),
+                user_id: row.get(1),
+                notification_type: row.get(2),
+                title: row.get(3),
+                message: row.get(4),
+                link: row.get(5),
+                is_read: row.get(6),
+                sent_at: row.get(7),
+                read_at: row.get(8),
+            });
+        }
+        Ok(notifications)
+    }
+
+    async fn add_notification(&self, notification: Notification) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let sent_at = parse_timestamp(notification.sent_at.clone());
+        
+        let row = client.query_one(
+            "INSERT INTO notifications (user_id, notification_type, title, message, link, is_read, sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+            &[&notification.user_id, &notification.notification_type, &notification.title, &notification.message, &notification.link, &notification.is_read, &sent_at]
+        ).await.map_err(|e| format!("Failed to add notification: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn mark_notification_read(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE notifications SET is_read = true, read_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| format!("Failed to mark notification as read: {}", e))?;
+        Ok(())
+    }
+
+    async fn get_notification_preferences(&self, user_id: i32) -> Result<Option<NotificationPreference>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_opt(
+            "SELECT id, user_id, notify_email, notify_sms, notify_push, notify_in_app, email_digest FROM notification_preferences WHERE user_id = $1",
+            &[&user_id]
+        ).await.map_err(|e| format!("Failed to fetch notification preferences: {}", e))?;
+
+        if let Some(row) = row {
+            Ok(Some(NotificationPreference {
+                id: Some(row.get(0)),
+                user_id: row.get(1),
+                notify_email: row.get(2),
+                notify_sms: row.get(3),
+                notify_push: row.get(4),
+                notify_in_app: row.get(5),
+                email_digest: row.get(6),
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn save_notification_preferences(&self, prefs: NotificationPreference) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        // Try to update first
+        let updated = if let Some(id) = prefs.id {
+            let count = client.execute(
+                "UPDATE notification_preferences SET notify_email = $1, notify_sms = $2, notify_push = $3, notify_in_app = $4, email_digest = $5 WHERE id = $6 AND user_id = $7",
+                &[&prefs.notify_email, &prefs.notify_sms, &prefs.notify_push, &prefs.notify_in_app, &prefs.email_digest, &id, &prefs.user_id]
+            ).await.map_err(|e| format!("Failed to update notification preferences: {}", e))?;
+            count > 0
+        } else {
+            false
+        };
+        
+        if updated {
+            Ok(prefs.id.unwrap() as i64)
+        } else {
+            // Insert new
+            let row = client.query_one(
+                "INSERT INTO notification_preferences (user_id, notify_email, notify_sms, notify_push, notify_in_app, email_digest) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+                &[&prefs.user_id, &prefs.notify_email, &prefs.notify_sms, &prefs.notify_push, &prefs.notify_in_app, &prefs.email_digest]
+            ).await.map_err(|e| format!("Failed to insert notification preferences: {}", e))?;
+            Ok(row.get::<_, i32>(0) as i64)
+        }
+    }
+
+    // ==================== COMMENTS ====================
+
+    async fn get_comments(&self, entity_type: String, entity_id: i32) -> Result<Vec<Comment>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, entity_type, entity_id, author_id, content, parent_id, mentions, is_edited, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM comments WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at ASC",
+            &[&entity_type, &entity_id]
+        ).await.map_err(|e| format!("Failed to fetch comments: {}", e))?;
+
+        let mut comments = Vec::new();
+        for row in rows {
+            comments.push(Comment {
+                id: Some(row.get(0)),
+                entity_type: row.get(1),
+                entity_id: row.get(2),
+                author_id: row.get(3),
+                content: row.get(4),
+                parent_id: row.get(5),
+                mentions: row.get(6),
+                is_edited: row.get(7),
+                created_at: row.get(8),
+                updated_at: row.get(9),
+            });
+        }
+        Ok(comments)
+    }
+
+    async fn add_comment(&self, comment: Comment) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO comments (entity_type, entity_id, author_id, content, parent_id, mentions) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            &[&comment.entity_type, &comment.entity_id, &comment.author_id, &comment.content, &comment.parent_id, &comment.mentions]
+        ).await.map_err(|e| format!("Failed to add comment: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_comment(&self, comment: Comment) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        if let Some(id) = comment.id {
+            client.execute(
+                "UPDATE comments SET content = $1, mentions = $2, is_edited = true, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+                &[&comment.content, &comment.mentions, &id]
+            ).await.map_err(|e| format!("Failed to update comment: {}", e))?;
+            Ok(())
+        } else {
+            Err("Comment ID is required for update".to_string())
+        }
+    }
+
+    async fn delete_comment(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("DELETE FROM comments WHERE id = $1", &[&id])
+            .await.map_err(|e| format!("Failed to delete comment: {}", e))?;
+        Ok(())
+    }
+
+    // ==================== ACTIVITY FEED ====================
+
+    async fn get_activity_feed(&self, limit: Option<i32>) -> Result<Vec<ActivityFeedItem>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let limit_val = limit.unwrap_or(50) as i64;
+        let rows = client.query(
+            "SELECT id, user_id, user_name, action, entity_type, entity_id, entity_name, details, ip_address, format_timestamp(created_at) as created_at FROM activity_feed ORDER BY created_at DESC LIMIT $1",
+            &[&limit_val]
+        ).await.map_err(|e| format!("Failed to fetch activity feed: {}", e))?;
+
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(ActivityFeedItem {
+                id: Some(row.get(0)),
+                user_id: row.get(1),
+                user_name: row.get(2),
+                action: row.get(3),
+                entity_type: row.get(4),
+                entity_id: row.get(5),
+                entity_name: row.get(6),
+                details: row.get(7),
+                ip_address: row.get(8),
+                created_at: row.get(9),
+            });
+        }
+        Ok(items)
+    }
+
+    async fn add_activity_feed_item(&self, item: ActivityFeedItem) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO activity_feed (user_id, user_name, action, entity_type, entity_id, entity_name, details, ip_address) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+            &[&item.user_id, &item.user_name, &item.action, &item.entity_type, &item.entity_id, &item.entity_name, &item.details, &item.ip_address]
+        ).await.map_err(|e| format!("Failed to add activity feed item: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    // ==================== INTERNAL MESSAGES ====================
+
+    async fn get_messages(&self, user_id: Option<i32>, folder: Option<String>) -> Result<Vec<InternalMessage>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let query = match (user_id, folder.as_deref()) {
+            (Some(uid), Some("sent")) => {
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages WHERE sender_id = $1 AND sender_deleted = false ORDER BY sent_at DESC LIMIT 100"
+            },
+            (Some(uid), _) => {
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages WHERE recipient_id = $1 AND recipient_deleted = false ORDER BY sent_at DESC LIMIT 100"
+            },
+            _ => {
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages ORDER BY sent_at DESC LIMIT 100"
+            }
+        };
+        
+        let rows = if let Some(uid) = user_id {
+            client.query(query, &[&uid]).await.map_err(|e| format!("Failed to fetch messages: {}", e))?
+        } else {
+            client.query(query, &[]).await.map_err(|e| format!("Failed to fetch messages: {}", e))?
+        };
+
+        let mut messages = Vec::new();
+        for row in rows {
+            messages.push(InternalMessage {
+                id: Some(row.get(0)),
+                sender_id: row.get(1),
+                recipient_id: row.get(2),
+                subject: row.get(3),
+                body: row.get(4),
+                is_read: row.get(5),
+                read_at: row.get(6),
+                sender_deleted: row.get(7),
+                recipient_deleted: row.get(8),
+                sent_at: row.get(9),
+            });
+        }
+        Ok(messages)
+    }
+
+    async fn send_message(&self, message: InternalMessage) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row = client.query_one(
+            "INSERT INTO internal_messages (sender_id, recipient_id, subject, body, is_read, sent_at) VALUES ($1, $2, $3, $4, false, CURRENT_TIMESTAMP) RETURNING id",
+            &[&message.sender_id, &message.recipient_id, &message.subject, &message.body]
+        ).await.map_err(|e| format!("Failed to send message: {}", e))?;
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn mark_message_read(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE internal_messages SET is_read = true, read_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| format!("Failed to mark message as read: {}", e))?;
+        Ok(())
+    }
+
+    async fn delete_message(&self, id: i32, user_id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        // Check if user is sender or recipient and mark accordingly
+        let row = client.query_opt(
+            "SELECT sender_id, recipient_id FROM internal_messages WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| format!("Failed to fetch message: {}", e))?;
+        
+        if let Some(r) = row {
+            let sender_id: Option<i32> = r.get(0);
+            let recipient_id: Option<i32> = r.get(1);
+            
+            if sender_id == Some(user_id) {
+                client.execute("UPDATE internal_messages SET sender_deleted = true WHERE id = $1", &[&id])
+                    .await.map_err(|e| format!("Failed to delete message: {}", e))?;
+            } else if recipient_id == Some(user_id) {
+                client.execute("UPDATE internal_messages SET recipient_deleted = true WHERE id = $1", &[&id])
+                    .await.map_err(|e| format!("Failed to delete message: {}", e))?;
+            } else {
+                return Err("User is not authorized to delete this message".to_string());
+            }
+        } else {
+            return Err("Message not found".to_string());
+        }
+        
         Ok(())
     }
 }

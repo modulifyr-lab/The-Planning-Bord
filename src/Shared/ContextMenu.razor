@@ -1,0 +1,73 @@
+@inject IJSRuntime JSRuntime
+
+<div id="context-menu" class="context-menu hidden fixed z-50">
+    <div class="context-menu-content bg-white dark:bg-gray-800 rounded-md shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[160px]">
+        @foreach (var item in MenuItems)
+        {
+            @if (item.IsDivider)
+            {
+                <div class="border-t border-gray-200 dark:border-gray-700 my-1"></div>
+            }
+            else if (item.IsDisabled)
+            {
+                <div class="px-4 py-2 text-sm text-gray-400 cursor-not-allowed flex items-center">
+                    @if (!string.IsNullOrEmpty(item.Icon))
+                    {
+                        <span class="mr-2">@item.Icon</span>
+                    }
+                    @item.Label
+                </div>
+            }
+            else
+            {
+                <button 
+                    @onclick="() => HandleClick(item)"
+                    class="w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
+                >
+                    @if (!string.IsNullOrEmpty(item.Icon))
+                    {
+                        <span class="mr-2">@item.Icon</span>
+                    }
+                    @item.Label
+                </button>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public List<ContextMenuItem> MenuItems { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<ContextMenuItem> OnItemClick { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await JSRuntime.InvokeVoidAsync("contextMenu.init", DotNetObjectReference.Create(this));
+    }
+
+    private async Task HandleClick(ContextMenuItem item)
+    {
+        if (OnItemClick.HasDelegate)
+        {
+            await OnItemClick.InvokeAsync(item);
+        }
+    }
+
+    [JSInvokable]
+    public void ShowContextMenu(double x, double y)
+    {
+        // This can be used to show custom context menu
+    }
+}
+
+public class ContextMenuItem
+{
+    public string Label { get; set; } = "";
+    public string? Icon { get; set; }
+    public string? Action { get; set; }
+    public object? Data { get; set; }
+    public bool IsDivider { get; set; }
+    public bool IsDisabled { get; set; }
+}

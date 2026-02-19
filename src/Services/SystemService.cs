@@ -57,6 +57,40 @@ namespace ThePlanningBord.Services
         
         // Maintenance
         Task ResetDatabaseAsync();
+        
+        // Backup & Restore
+        Task<BackupResult> CreateBackupAsync();
+        Task<BackupResult> RestoreBackupAsync(string filePath);
+        
+        // Feedback
+        Task SubmitFeedbackAsync(FeedbackSubmission feedback);
+
+        // Mobile Pairing
+        Task<MobilePairingResult?> GenerateMobilePairingCodeAsync();
+    }
+
+    public class FeedbackSubmission
+    {
+        public string Type { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string? StepsToReproduce { get; set; }
+        public bool IncludeScreenshot { get; set; }
+        public bool IncludeEmail { get; set; }
+        public string? UserEmail { get; set; }
+    }
+
+    public class BackupResult
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = "";
+        public string? FilePath { get; set; }
+    }
+
+    public class MobilePairingResult
+    {
+        public string Code { get; set; } = "";
+        public string QrCodeImage { get; set; } = "";
     }
 
     public class SystemService : ISystemService
@@ -295,6 +329,30 @@ namespace ThePlanningBord.Services
         {
             var token = await _userService.GetTokenAsync();
             await _tauri.InvokeVoidAsync("reset_database", new { token });
+        }
+
+        public async Task<BackupResult> CreateBackupAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<BackupResult>("create_backup", new { token });
+        }
+
+        public async Task<BackupResult> RestoreBackupAsync(string filePath)
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<BackupResult>("restore_backup", new { filePath, token });
+        }
+
+        public async Task SubmitFeedbackAsync(FeedbackSubmission feedback)
+        {
+            var token = await _userService.GetTokenAsync();
+            await _tauri.InvokeVoidAsync("submit_feedback", new { feedback, token });
+        }
+
+        public async Task<MobilePairingResult?> GenerateMobilePairingCodeAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<MobilePairingResult?>("generate_mobile_pairing", new { token });
         }
     }
 }

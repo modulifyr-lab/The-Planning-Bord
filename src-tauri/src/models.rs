@@ -746,6 +746,7 @@ pub struct LicenseLimits {
     pub has_tools: bool,
     pub has_employees: bool,
     pub support_included: bool,
+    pub has_mobile: bool,
 }
 
 impl Default for LicenseLimits {
@@ -766,12 +767,13 @@ impl LicenseLimits {
             max_projects: 2,
             has_dashboard: false,
             has_audit_logs: false,
-            has_export: false,
+            has_export: true,
             has_smtp: false,
             has_finance: false,
             has_tools: false,
             has_employees: false,
             support_included: false,
+            has_mobile: false,
         }
     }
 
@@ -785,13 +787,14 @@ impl LicenseLimits {
             max_clients: 75,
             max_projects: -1,
             has_dashboard: false,
-            has_audit_logs: false,
-            has_export: false,
+            has_audit_logs: true,
+            has_export: true,
             has_smtp: true,
             has_finance: true,
             has_tools: true,
             has_employees: true,
             support_included: true,
+            has_mobile: true,
         }
     }
 
@@ -812,6 +815,7 @@ impl LicenseLimits {
             has_tools: true,
             has_employees: true,
             support_included: true,
+            has_mobile: true,
         }
     }
 
@@ -822,4 +826,202 @@ impl LicenseLimits {
             LicenseTier::Enterprise => Self::enterprise_limits(),
         }
     }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WorkflowTrigger {
+    pub id: Option<i32>,
+    pub workflow_id: i32,
+    pub trigger_type: String,
+    pub event_type: Option<String>,
+    pub schedule_cron: Option<String>,
+    pub conditions: Option<String>,
+    pub is_active: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WorkflowAction {
+    pub id: Option<i32>,
+    pub workflow_id: i32,
+    pub action_order: i32,
+    pub action_type: String,
+    pub config_json: String,
+    pub retry_count: i32,
+    pub timeout_seconds: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Workflow {
+    pub id: Option<i32>,
+    pub name: String,
+    pub description: Option<String>,
+    pub entity_type: String,
+    pub is_active: bool,
+    pub created_by: Option<i32>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WorkflowExecution {
+    pub id: Option<i32>,
+    pub workflow_id: i32,
+    pub trigger_type: String,
+    pub entity_id: Option<i32>,
+    pub status: String,
+    pub started_at: String,
+    pub completed_at: Option<String>,
+    pub error_message: Option<String>,
+    pub execution_log: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ApprovalChain {
+    pub id: Option<i32>,
+    pub name: String,
+    pub description: Option<String>,
+    pub entity_type: String,
+    pub is_active: bool,
+    pub created_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ApprovalStep {
+    pub id: Option<i32>,
+    pub chain_id: i32,
+    pub step_order: i32,
+    pub name: String,
+    pub approver_role: String,
+    pub approver_user_id: Option<i32>,
+    pub condition_json: Option<String>,
+    pub timeout_hours: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ApprovalRequest {
+    pub id: Option<i32>,
+    pub chain_id: i32,
+    pub entity_type: String,
+    pub entity_id: i32,
+    pub current_step: i32,
+    pub status: String,
+    pub requested_by: Option<i32>,
+    pub requested_at: String,
+    pub completed_at: Option<String>,
+    pub notes: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ApprovalAction {
+    pub id: Option<i32>,
+    pub request_id: i32,
+    pub step_id: i32,
+    pub approver_id: Option<i32>,
+    pub action: String,
+    pub comments: Option<String>,
+    pub acted_at: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ScheduledTask {
+    pub id: Option<i32>,
+    pub name: String,
+    pub description: Option<String>,
+    pub task_type: String,
+    pub cron_expression: String,
+    pub config_json: Option<String>,
+    pub is_active: bool,
+    pub last_run: Option<String>,
+    pub next_run: Option<String>,
+    pub timezone: String,
+    pub created_by: Option<i32>,
+    pub created_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ScheduledTaskLog {
+    pub id: Option<i32>,
+    pub task_id: i32,
+    pub status: String,
+    pub started_at: String,
+    pub completed_at: Option<String>,
+    pub output: Option<String>,
+    pub error_message: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NotificationTemplate {
+    pub id: Option<i32>,
+    pub name: String,
+    pub template_type: String,
+    pub subject: Option<String>,
+    pub body_template: String,
+    pub is_active: bool,
+    pub created_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Notification {
+    pub id: Option<i32>,
+    pub user_id: Option<i32>,
+    pub notification_type: String,
+    pub title: String,
+    pub message: String,
+    pub link: Option<String>,
+    pub is_read: bool,
+    pub sent_at: Option<String>,
+    pub read_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NotificationPreference {
+    pub id: Option<i32>,
+    pub user_id: i32,
+    pub notify_email: bool,
+    pub notify_sms: bool,
+    pub notify_push: bool,
+    pub notify_in_app: bool,
+    pub email_digest: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Comment {
+    pub id: Option<i32>,
+    pub entity_type: String,
+    pub entity_id: i32,
+    pub author_id: Option<i32>,
+    pub content: String,
+    pub parent_id: Option<i32>,
+    pub mentions: Option<String>,
+    pub is_edited: bool,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ActivityFeedItem {
+    pub id: Option<i32>,
+    pub user_id: Option<i32>,
+    pub user_name: Option<String>,
+    pub action: String,
+    pub entity_type: String,
+    pub entity_id: Option<i32>,
+    pub entity_name: Option<String>,
+    pub details: Option<String>,
+    pub ip_address: Option<String>,
+    pub created_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct InternalMessage {
+    pub id: Option<i32>,
+    pub sender_id: Option<i32>,
+    pub recipient_id: Option<i32>,
+    pub subject: String,
+    pub body: String,
+    pub is_read: bool,
+    pub read_at: Option<String>,
+    pub sender_deleted: bool,
+    pub recipient_deleted: bool,
+    pub sent_at: Option<String>,
 }

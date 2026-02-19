@@ -34,6 +34,12 @@
             <button @onclick='() => ChangeTab("integrations")' class="@GetTabClass("integrations") w-full text-left px-6 py-3 text-sm font-medium transition-colors">
                 Integrations
             </button>
+            @if (canAccessMobile)
+            {
+                <button @onclick='() => ChangeTab("mobile")' class="@GetTabClass("mobile") w-full text-left px-6 py-3 text-sm font-medium transition-colors">
+                    Connect to Mobile
+                </button>
+            }
             @if (canAccessAuditLogs)
             {
                 <button @onclick='() => ChangeTab("audit")' class="@GetTabClass("audit") w-full text-left px-6 py-3 text-sm font-medium transition-colors">
@@ -410,6 +416,67 @@
             </div>
             }
         }
+        else if (activeTab == "mobile")
+        {
+            <div class="max-w-4xl space-y-6">
+                <div class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                        <h4 class="text-lg font-medium text-gray-900 dark:text-white">Connect to Mobile App</h4>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Pair your mobile device with this desktop application.</p>
+                    </div>
+                    <div class="p-6">
+                        <div class="text-center py-8">
+                            @if (!string.IsNullOrEmpty(mobilePairingCode))
+                            {
+                                <div class="mb-6">
+                                    <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Scan this QR code with the Planning Bord Mobile app</p>
+                                    <div class="inline-block p-4 bg-white rounded-lg shadow">
+                                        <img src="@mobileQrCodeImage" alt="QR Code" class="w-48 h-48" />
+                                    </div>
+                                </div>
+                                <div class="mt-4">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Or enter this code in the mobile app:</p>
+                                    <code class="text-lg font-mono bg-gray-100 dark:bg-gray-700 px-4 py-2 rounded">@mobilePairingCode</code>
+                                </div>
+                                <button @onclick="GenerateNewPairingCode" class="mt-6 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">
+                                    Generate New Code
+                                </button>
+                            }
+                            else
+                            {
+                                <button @onclick="GeneratePairingCode" class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                    </svg>
+                                    Generate Pairing Code
+                                </button>
+                            }
+                        </div>
+                        <div class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
+                            <h5 class="text-sm font-medium text-gray-900 dark:text-white mb-2">How it works:</h5>
+                            <ul class="text-sm text-gray-500 dark:text-gray-400 space-y-2">
+                                <li class="flex items-start">
+                                    <span class="mr-2">1.</span>
+                                    Click "Generate Pairing Code" above
+                                </li>
+                                <li class="flex items-start">
+                                    <span class="mr-2">2.</span>
+                                    Open the Planning Bord Mobile app on your phone
+                                </li>
+                                <li class="flex items-start">
+                                    <span class="mr-2">3.</span>
+                                    Scan the QR code or enter the code manually
+                                </li>
+                                <li class="flex items-start">
+                                    <span class="mr-2">4.</span>
+                                    Your mobile app will connect to this desktop application
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
         else if (activeTab == "maintenance")
         {
              <div class="max-w-4xl space-y-6">
@@ -447,6 +514,39 @@
                                     Generate Demo Data
                                 </button>
                             </div>
+                            
+                            <!-- Backup & Restore -->
+                            <div class="mt-6 border-t border-gray-200 dark:border-gray-700 pt-6">
+                                <h5 class="text-sm font-medium text-blue-700 dark:text-blue-400 mb-2">Backup & Restore</h5>
+                                <div class="flex gap-3">
+                                    <button @onclick="CreateBackup" disabled="@isBackupInProgress" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-blue-700 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 hover:bg-blue-200 dark:hover:bg-blue-900/50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50">
+                                        @if (isBackupInProgress)
+                                        {
+                                            <svg class="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                            Creating...
+                                        }
+                                        else
+                                        {
+                                            <svg class="-ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+                                            </svg>
+                                        }
+                                        Create Backup
+                                    </button>
+                                    <button @onclick="TriggerRestore" disabled="@isBackupInProgress" class="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50">
+                                        <svg class="-ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                                        </svg>
+                                        Restore Backup
+                                    </button>
+                                </div>
+                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Export your data to a JSON file or restore from a previous backup.</p>
+                                <input type="file" id="backupFile" class="hidden" accept=".json" @onchange="OnFileSelected" />
+                            </div>
+                            
                             <div class="mt-6 border-t border-gray-200 dark:border-gray-700 pt-6">
                                 <h5 class="text-sm font-medium text-red-700 dark:text-red-400 mb-2">Danger Zone</h5>
                                 <button @onclick="ResetDatabaseAsync" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-red-700 dark:text-red-400 bg-red-100 dark:bg-red-900/30 hover:bg-red-200 dark:hover:bg-red-900/50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500">
@@ -514,6 +614,11 @@
     private LicenseLimits? licenseLimits;
     private bool canAccessSmtp => licenseLimits?.HasSmtp == true;
     private bool canAccessAuditLogs => licenseLimits?.HasAuditLogs == true;
+    private bool canAccessMobile => licenseLimits?.HasMobile == true;
+    
+    // Mobile pairing
+    private string? mobilePairingCode;
+    private string? mobileQrCodeImage;
     
     private async Task LoadLicenseLimits()
     {
@@ -875,6 +980,80 @@
             }
             catch (Exception ex)
             {
+                NotificationService.ShowError("Error resetting database: " + ex.Message);
+            }
+        }
+    }
+
+    private bool isBackupInProgress = false;
+    private string? selectedBackupFile;
+
+    private async Task CreateBackup()
+    {
+        isBackupInProgress = true;
+        try
+        {
+            var result = await SystemService.CreateBackupAsync();
+            if (result.Success)
+            {
+                NotificationService.ShowSuccess("Backup created: " + result.FilePath);
+            }
+            else
+            {
+                NotificationService.ShowError("Backup failed: " + result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error creating backup: " + ex.Message);
+        }
+        finally
+        {
+            isBackupInProgress = false;
+        }
+    }
+
+    private void TriggerRestore()
+    {
+        JS.InvokeVoidAsync("document.getElementById('backupFile').click");
+    }
+
+    private async Task OnFileSelected(ChangeEventArgs e)
+    {
+        var files = e.Value as IEnumerable<object>;
+        if (files != null)
+        {
+            var fileList = files.Cast<IJSObjectReference>().ToList();
+            if (fileList.Any())
+            {
+                var confirm = await JS.InvokeAsync<bool>("confirm", "Are you sure you want to restore from backup? This will merge data with your existing database.");
+                if (confirm)
+                {
+                    isBackupInProgress = true;
+                    try
+                    {
+                        // For now, show a message that file restore requires file path
+                        // In a real implementation, you'd need to read the file content via JS interop
+                        NotificationService.ShowInfo("Please use the file path to restore. File selection will be enhanced in next update.");
+                    }
+                    catch (Exception ex)
+                    {
+                        NotificationService.ShowError("Error restoring backup: " + ex.Message);
+                    }
+                    finally
+                    {
+                        isBackupInProgress = false;
+                    }
+                }
+            }
+        }
+    }
+                
+                await JS.InvokeVoidAsync("notify", "Database reset successful. You will be redirected to the setup wizard.");
+                Navigation.NavigateTo("/setup", true);
+            }
+            catch (Exception ex)
+            {
                 await JS.InvokeVoidAsync("notify", "Error resetting database: " + ex.Message);
             }
         }
@@ -931,5 +1110,27 @@
     {
         auditPage++;
         await LoadAuditLogs();
+    }
+
+    private async Task GeneratePairingCode()
+    {
+        try
+        {
+            var pairingData = await SystemService.GenerateMobilePairingCodeAsync();
+            if (pairingData != null)
+            {
+                mobilePairingCode = pairingData.Value.Code;
+                mobileQrCodeImage = pairingData.Value.QrCodeImage;
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to generate pairing code: " + ex.Message);
+        }
+    }
+
+    private async Task GenerateNewPairingCode()
+    {
+        await GeneratePairingCode();
     }
 }

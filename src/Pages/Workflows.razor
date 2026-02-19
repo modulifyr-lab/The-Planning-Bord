@@ -1,0 +1,414 @@
+@page "/workflows"
+@attribute [Authorize(Roles = "CEO,Manager")]
+@inject IWorkflowService WorkflowService
+@inject NotificationService NotificationService
+@inject IUserService UserService
+@using ThePlanningBord.Models
+@using ThePlanningBord.Services
+
+<PageTitle>Workflows - The Planning Bord</PageTitle>
+
+<div class="flex flex-col h-full">
+    <div class="flex justify-between items-center mb-6">
+        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Workflow Automation</h3>
+        <button @onclick="OpenAddModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 transition-colors">
+            ➕ New Workflow
+        </button>
+    </div>
+
+    <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700">
+        @if (workflows == null)
+        {
+            <div class="p-8 text-center dark:text-gray-400">Loading workflows...</div>
+        }
+        else if (!workflows.Any())
+        {
+            <div class="p-8 text-center">
+                <svg class="mx-auto h-12 w-12 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <p class="mt-2 text-gray-500 dark:text-gray-400">No workflows found. Create your first automation!</p>
+            </div>
+        }
+        else
+        {
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <thead class="bg-gray-50 dark:bg-gray-900">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Entity Type</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Triggers</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                        <th class="relative px-6 py-3"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    @foreach (var wf in workflows)
+                    {
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <div class="text-sm font-medium text-gray-900 dark:text-white">@wf.Name</div>
+                                <div class="text-xs text-gray-500 dark:text-gray-400">@wf.Description</div>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@wf.EntityType</td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <button @onclick="() => ToggleWorkflow(wf)" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 @GetToggleBg(wf.IsActive)">
+                                    <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out @GetToggleTranslate(wf.IsActive)"></span>
+                                </button>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400">
+                                    @GetTriggerCount(wf.Id ?? 0)
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
+                                    @GetActionCount(wf.Id ?? 0)
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                <button @onclick="() => EditWorkflow(wf)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 mr-3">Edit</button>
+                                <button @onclick="() => DeleteWorkflow(wf.Id ?? 0)" class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (showModal)
+{
+    <div class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80 transition-opacity"></div>
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full border border-gray-200 dark:border-gray-700">
+                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white mb-4">@(newWorkflow.Id.HasValue ? "Edit" : "Create New") Workflow</h3>
+                    
+                    <div class="grid grid-cols-1 gap-y-4">
+                        <input type="text" @bind="newWorkflow.Name" placeholder="Workflow Name" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                        <textarea @bind="newWorkflow.Description" placeholder="Description" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"></textarea>
+                        <select @bind="newWorkflow.EntityType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                            <option value="">Select Entity Type</option>
+                            <option value="task">Task</option>
+                            <option value="project">Project</option>
+                            <option value="quote">Quote</option>
+                            <option value="purchase_order">Purchase Order</option>
+                            <option value="sales_order">Sales Order</option>
+                            <option value="employee">Employee</option>
+                        </select>
+                    </div>
+
+                    @if (newWorkflow.Id.HasValue)
+                    {
+                        <div class="mt-6">
+                            <h4 class="text-md font-medium text-gray-900 dark:text-white mb-3">Triggers</h4>
+                            <div class="space-y-3">
+                                @foreach (var trigger in currentTriggers)
+                                {
+                                    <div class="flex items-center gap-2 p-3 bg-gray-50 dark:bg-gray-900 rounded-lg">
+                                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400">@trigger.TriggerType</span>
+                                        <span class="text-sm text-gray-700 dark:text-gray-300 flex-1">@GetTriggerDisplay(trigger)</span>
+                                        <button @onclick="() => DeleteTrigger(trigger.Id ?? 0)" class="text-red-500 hover:text-red-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                    </div>
+                                }
+                                <button @onclick="ShowAddTrigger" class="w-full py-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg text-gray-500 hover:border-blue-500 hover:text-blue-500 transition-colors">+ Add Trigger</button>
+                            </div>
+
+                            <h4 class="text-md font-medium text-gray-900 dark:text-white mb-3 mt-6">Actions</h4>
+                            <div class="space-y-3">
+                                @foreach (var action in currentActions)
+                                {
+                                    <div class="flex items-center gap-2 p-3 bg-gray-50 dark:bg-gray-900 rounded-lg">
+                                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">@action.ActionType</span>
+                                        <span class="text-sm text-gray-700 dark:text-gray-300 flex-1">Order: @action.ActionOrder</span>
+                                        <button @onclick="() => DeleteAction(action.Id ?? 0)" class="text-red-500 hover:text-red-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                    </div>
+                                }
+                                <button @onclick="ShowAddAction" class="w-full py-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg text-gray-500 hover:border-blue-500 hover:text-blue-500 transition-colors">+ Add Action</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
+                    <button type="button" @onclick="SaveWorkflow" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm dark:bg-blue-500 dark:hover:bg-blue-600">Save</button>
+                    <button type="button" @onclick="() => showModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showTriggerModal)
+{
+    <div class="fixed inset-0 z-[60] overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showTriggerModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80"></div>
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Add Trigger</h3>
+                    <select @bind="newTrigger.TriggerType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3">
+                        <option value="event">Event</option>
+                        <option value="schedule">Schedule</option>
+                        <option value="manual">Manual</option>
+                    </select>
+                    @if (newTrigger.TriggerType == "event")
+                    {
+                        <select @bind="newTrigger.EventType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3">
+                            <option value="created">Created</option>
+                            <option value="updated">Updated</option>
+                            <option value="deleted">Deleted</option>
+                            <option value="status_changed">Status Changed</option>
+                        </select>
+                    }
+                    @if (newTrigger.TriggerType == "schedule")
+                    {
+                        <input type="text" @bind="newTrigger.ScheduleCron" placeholder="Cron Expression (e.g., 0 9 * * *)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3" />
+                    }
+                    <input type="text" @bind="newTrigger.Conditions" placeholder="Conditions (JSON)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                    <button @onclick="AddTrigger" class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Add</button>
+                    <button @onclick="() => showTriggerModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showActionModal)
+{
+    <div class="fixed inset-0 z-[60] overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showActionModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80"></div>
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Add Action</h3>
+                    <select @bind="newAction.ActionType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3">
+                        <option value="notification">Notification</option>
+                        <option value="email">Send Email</option>
+                        <option value="webhook">Webhook</option>
+                        <option value="update_record">Update Record</option>
+                    </select>
+                    <input type="number" @bind="newAction.ActionOrder" placeholder="Order" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3" />
+                    <textarea @bind="newAction.ConfigJson" placeholder="Configuration (JSON)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white"></textarea>
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                    <button @onclick="AddAction" class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Add</button>
+                    <button @onclick="() => showActionModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Workflow>? workflows;
+    private List<WorkflowTrigger> currentTriggers = new();
+    private List<WorkflowAction> currentActions = new();
+    private bool showModal = false;
+    private bool showTriggerModal = false;
+    private bool showActionModal = false;
+    private Workflow newWorkflow = new();
+    private WorkflowTrigger newTrigger = new();
+    private WorkflowAction newAction = new();
+    private Dictionary<int, int> triggerCounts = new();
+    private Dictionary<int, int> actionCounts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWorkflows();
+    }
+
+    private async Task LoadWorkflows()
+    {
+        try
+        {
+            workflows = await WorkflowService.GetWorkflowsAsync() ?? new List<Workflow>();
+            foreach (var wf in workflows)
+            {
+                if (wf.Id.HasValue)
+                {
+                    var triggers = await WorkflowService.GetWorkflowTriggersAsync(wf.Id.Value);
+                    var actions = await WorkflowService.GetWorkflowActionsAsync(wf.Id.Value);
+                    triggerCounts[wf.Id.Value] = triggers.Count;
+                    actionCounts[wf.Id.Value] = actions.Count;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to load workflows: " + ex.Message);
+        }
+    }
+
+    private int GetTriggerCount(int workflowId) => triggerCounts.GetValueOrDefault(workflowId);
+    private int GetActionCount(int workflowId) => actionCounts.GetValueOrDefault(workflowId);
+
+    private string GetToggleBg(bool isActive) => isActive ? "bg-blue-600" : "bg-gray-200 dark:bg-gray-700";
+    private string GetToggleTranslate(bool isActive) => isActive ? "translate-x-5" : "translate-x-0";
+
+    private string GetTriggerDisplay(WorkflowTrigger trigger)
+    {
+        return trigger.TriggerType switch
+        {
+            "event" => $"On {trigger.EventType}",
+            "schedule" => $"Cron: {trigger.ScheduleCron}",
+            "manual" => "Manual Trigger",
+            _ => trigger.TriggerType
+        };
+    }
+
+    private void OpenAddModal()
+    {
+        newWorkflow = new Workflow { IsActive = true };
+        currentTriggers = new List<WorkflowTrigger>();
+        currentActions = new List<WorkflowAction>();
+        showModal = true;
+    }
+
+    private async void EditWorkflow(Workflow wf)
+    {
+        newWorkflow = new Workflow { Id = wf.Id, Name = wf.Name, Description = wf.Description, EntityType = wf.EntityType, IsActive = wf.IsActive };
+        if (wf.Id.HasValue)
+        {
+            currentTriggers = await WorkflowService.GetWorkflowTriggersAsync(wf.Id.Value);
+            currentActions = await WorkflowService.GetWorkflowActionsAsync(wf.Id.Value);
+        }
+        showModal = true;
+    }
+
+    private async Task SaveWorkflow()
+    {
+        try
+        {
+            if (newWorkflow.Id.HasValue)
+            {
+                await WorkflowService.UpdateWorkflowAsync(newWorkflow);
+            }
+            else
+            {
+                await WorkflowService.AddWorkflowAsync(newWorkflow);
+            }
+            showModal = false;
+            await LoadWorkflows();
+            NotificationService.ShowSuccess("Workflow saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save workflow: " + ex.Message);
+        }
+    }
+
+    private async Task ToggleWorkflow(Workflow wf)
+    {
+        try
+        {
+            wf.IsActive = !wf.IsActive;
+            await WorkflowService.UpdateWorkflowAsync(wf);
+            await LoadWorkflows();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to toggle workflow: " + ex.Message);
+        }
+    }
+
+    private async Task DeleteWorkflow(int id)
+    {
+        try
+        {
+            await WorkflowService.DeleteWorkflowAsync(id);
+            await LoadWorkflows();
+            NotificationService.ShowSuccess("Workflow deleted.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to delete workflow: " + ex.Message);
+        }
+    }
+
+    private void ShowAddTrigger()
+    {
+        newTrigger = new WorkflowTrigger { WorkflowId = newWorkflow.Id ?? 0, IsActive = true };
+        showTriggerModal = true;
+    }
+
+    private async Task AddTrigger()
+    {
+        try
+        {
+            await WorkflowService.AddWorkflowTriggerAsync(newTrigger);
+            showTriggerModal = false;
+            if (newWorkflow.Id.HasValue)
+            {
+                currentTriggers = await WorkflowService.GetWorkflowTriggersAsync(newWorkflow.Id.Value);
+            }
+            NotificationService.ShowSuccess("Trigger added.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to add trigger: " + ex.Message);
+        }
+    }
+
+    private async Task DeleteTrigger(int id)
+    {
+        try
+        {
+            await WorkflowService.DeleteWorkflowTriggerAsync(id);
+            if (newWorkflow.Id.HasValue)
+            {
+                currentTriggers = await WorkflowService.GetWorkflowTriggersAsync(newWorkflow.Id.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to delete trigger: " + ex.Message);
+        }
+    }
+
+    private void ShowAddAction()
+    {
+        newAction = new WorkflowAction { WorkflowId = newWorkflow.Id ?? 0, ActionOrder = currentActions.Count + 1 };
+        showActionModal = true;
+    }
+
+    private async Task AddAction()
+    {
+        try
+        {
+            await WorkflowService.AddWorkflowActionAsync(newAction);
+            showActionModal = false;
+            if (newWorkflow.Id.HasValue)
+            {
+                currentActions = await WorkflowService.GetWorkflowActionsAsync(newWorkflow.Id.Value);
+            }
+            NotificationService.ShowSuccess("Action added.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to add action: " + ex.Message);
+        }
+    }
+
+    private async Task DeleteAction(int id)
+    {
+        try
+        {
+            await WorkflowService.DeleteWorkflowActionAsync(id);
+            if (newWorkflow.Id.HasValue)
+            {
+                currentActions = await WorkflowService.GetWorkflowActionsAsync(newWorkflow.Id.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to delete action: " + ex.Message);
+        }
+    }
+}

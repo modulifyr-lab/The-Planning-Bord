@@ -81,6 +81,9 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("support_included")]
         public bool SupportIncluded { get; set; }
+
+        [JsonPropertyName("has_mobile")]
+        public bool HasMobile { get; set; }
     }
 
     public class LimitCheckResult

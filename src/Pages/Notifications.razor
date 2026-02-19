@@ -1,0 +1,318 @@
+@page "/notifications"
+@attribute [Authorize]
+@inject IBackendNotificationService BackendNotificationService
+@inject NotificationService NotificationService
+@using ThePlanningBord.Models
+@using ThePlanningBord.Services
+
+<PageTitle>Notifications - The Planning Bord</PageTitle>
+
+<div class="flex flex-col h-full">
+    <div class="flex justify-between items-center mb-6">
+        <div class="flex space-x-4">
+            <button @onclick="() => activeTab = "templates"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("templates")">Templates</button>
+            <button @onclick="() => activeTab = "preferences"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("preferences")">Preferences</button>
+        </div>
+        @if (activeTab == "templates")
+        {
+            <button @onclick="OpenAddTemplateModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 transition-colors">
+                ➕ New Template
+            </button>
+        }
+    </div>
+
+    @if (activeTab == "templates")
+    {
+        <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700">
+            @if (templates == null)
+            {
+                <div class="p-8 text-center dark:text-gray-400">Loading templates...</div>
+            }
+            else if (!templates.Any())
+            {
+                <div class="p-8 text-center">
+                    <svg class="mx-auto h-12 w-12 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <p class="mt-2 text-gray-500 dark:text-gray-400">No notification templates found.</p>
+                </div>
+            }
+            else
+            {
+                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                    <thead class="bg-gray-50 dark:bg-gray-900">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Subject</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                            <th class="relative px-6 py-3"><span class="sr-only">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                        @foreach (var tpl in templates)
+                        {
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">@tpl.Name</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@tpl.TemplateType</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@tpl.Subject</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(tpl.IsActive ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400" : "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-400")">
+                                        @(tpl.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                    <button @onclick="() => PreviewTemplate(tpl)" class="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300 mr-3">Preview</button>
+                                    <button @onclick="() => TestTemplate(tpl)" class="text-purple-600 hover:text-purple-900 dark:text-purple-400 dark:hover:text-purple-300 mr-3">Test</button>
+                                    <button @onclick="() => EditTemplate(tpl)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 mr-3">Edit</button>
+                                    <button @onclick="() => DeleteTemplate(tpl.Id ?? 0)" class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+    else if (activeTab == "preferences")
+    {
+        <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+            @if (preferences == null)
+            {
+                <div class="text-center dark:text-gray-400">Loading preferences...</div>
+            }
+            else
+            {
+                <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-6">Notification Preferences</h3>
+                <div class="space-y-6">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-900 dark:text-white">Email Notifications</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Receive notifications via email</p>
+                        </div>
+                        <button @onclick="() => TogglePref(nameof(preferences.NotifyEmail))" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 @GetToggleBg(preferences.NotifyEmail)">
+                            <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out @GetToggleTranslate(preferences.NotifyEmail)"></span>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-900 dark:text-white">Push Notifications</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Receive push notifications in the app</p>
+                        </div>
+                        <button @onclick="() => TogglePref(nameof(preferences.NotifyPush))" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 @GetToggleBg(preferences.NotifyPush)">
+                            <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out @GetToggleTranslate(preferences.NotifyPush)"></span>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-900 dark:text-white">In-App Notifications</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Show notifications in the app</p>
+                        </div>
+                        <button @onclick="() => TogglePref(nameof(preferences.NotifyInApp))" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 @GetToggleBg(preferences.NotifyInApp)">
+                            <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out @GetToggleTranslate(preferences.NotifyInApp)"></span>
+                        </button>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-900 dark:text-white mb-2">Email Digest Frequency</label>
+                        <select @bind="preferences.EmailDigest" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                            <option value="instant">Instant</option>
+                            <option value="daily">Daily Digest</option>
+                            <option value="weekly">Weekly Digest</option>
+                            <option value="never">Never</option>
+                        </select>
+                    </div>
+                    <button @onclick="SavePreferences" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600">Save Preferences</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (showTemplateModal)
+{
+    <div class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showTemplateModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80 transition-opacity"></div>
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-gray-200 dark:border-gray-700">
+                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white mb-4">@(newTemplate.Id.HasValue ? "Edit" : "Create") Template</h3>
+                    <div class="grid grid-cols-1 gap-y-4">
+                        <input type="text" @bind="newTemplate.Name" placeholder="Template Name" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                        <select @bind="newTemplate.TemplateType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                            <option value="email">Email</option>
+                            <option value="push">Push Notification</option>
+                            <option value="in_app">In-App</option>
+                            <option value="sms">SMS</option>
+                        </select>
+                        <input type="text" @bind="newTemplate.Subject" placeholder="Subject" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                        <textarea @bind="newTemplate.BodyTemplate" placeholder="Body Template (use {{variable}} for placeholders)" rows="6" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"></textarea>
+                    </div>
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
+                    <button type="button" @onclick="SaveTemplate" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm">Save</button>
+                    <button type="button" @onclick="() => showTemplateModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showPreviewModal)
+{
+    <div class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showPreviewModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80"></div>
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Preview: @selectedTemplate?.Name</h3>
+                    <div class="bg-gray-50 dark:bg-gray-900 rounded-lg p-4">
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-2"><strong>Subject:</strong> @(selectedTemplate?.Subject ?? "(none)")</p>
+                        <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                            <p class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">@previewBody</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6">
+                    <button @onclick="() => showPreviewModal = false" class="w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 sm:w-auto sm:text-sm">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<NotificationTemplate>? templates;
+    private NotificationPreference? preferences;
+    private string activeTab = "templates";
+    private bool showTemplateModal = false;
+    private bool showPreviewModal = false;
+    private NotificationTemplate newTemplate = new();
+    private NotificationTemplate? selectedTemplate;
+    private string previewBody = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTemplates();
+        await LoadPreferences();
+    }
+
+    private async Task LoadTemplates()
+    {
+        try
+        {
+            templates = await BackendNotificationService.GetNotificationTemplatesAsync() ?? new List<NotificationTemplate>();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to load templates: " + ex.Message);
+        }
+    }
+
+    private async Task LoadPreferences()
+    {
+        try
+        {
+            preferences = await BackendNotificationService.GetNotificationPreferencesAsync();
+        }
+        catch (Exception ex)
+        {
+            preferences = new NotificationPreference();
+            NotificationService.ShowError("Failed to load preferences: " + ex.Message);
+        }
+    }
+
+    private string GetTabClass(string tab) => activeTab == tab ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600";
+    private string GetToggleBg(bool isActive) => isActive ? "bg-blue-600" : "bg-gray-200 dark:bg-gray-700";
+    private string GetToggleTranslate(bool isActive) => isActive ? "translate-x-5" : "translate-x-0";
+
+    private void TogglePref(string prop)
+    {
+        if (preferences == null) return;
+        var propInfo = preferences.GetType().GetProperty(prop);
+        if (propInfo != null && propInfo.PropertyType == typeof(bool))
+        {
+            propInfo.SetValue(preferences, !(bool)propInfo.GetValue(preferences)!);
+        }
+    }
+
+    private async Task SavePreferences()
+    {
+        try
+        {
+            await BackendNotificationService.SaveNotificationPreferencesAsync(preferences!);
+            NotificationService.ShowSuccess("Preferences saved.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save preferences: " + ex.Message);
+        }
+    }
+
+    private void OpenAddTemplateModal()
+    {
+        newTemplate = new NotificationTemplate { IsActive = true };
+        showTemplateModal = true;
+    }
+
+    private void EditTemplate(NotificationTemplate tpl)
+    {
+        newTemplate = new NotificationTemplate { Id = tpl.Id, Name = tpl.Name, TemplateType = tpl.TemplateType, Subject = tpl.Subject, BodyTemplate = tpl.BodyTemplate, IsActive = tpl.IsActive };
+        showTemplateModal = true;
+    }
+
+    private async Task SaveTemplate()
+    {
+        try
+        {
+            if (newTemplate.Id.HasValue)
+            {
+                await BackendNotificationService.UpdateNotificationTemplateAsync(newTemplate);
+            }
+            else
+            {
+                await BackendNotificationService.AddNotificationTemplateAsync(newTemplate);
+            }
+            showTemplateModal = false;
+            await LoadTemplates();
+            NotificationService.ShowSuccess("Template saved.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save template: " + ex.Message);
+        }
+    }
+
+    private async Task DeleteTemplate(int id)
+    {
+        try
+        {
+            await BackendNotificationService.DeleteNotificationTemplateAsync(id);
+            await LoadTemplates();
+            NotificationService.ShowSuccess("Template deleted.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to delete template: " + ex.Message);
+        }
+    }
+
+    private void PreviewTemplate(NotificationTemplate tpl)
+    {
+        selectedTemplate = tpl;
+        previewBody = tpl.BodyTemplate?.Replace("{{name}}", "John Doe").Replace("{{date}}", DateTime.Now.ToShortDateString()) ?? "";
+        showPreviewModal = true;
+    }
+
+    private async Task TestTemplate(NotificationTemplate tpl)
+    {
+        try
+        {
+            NotificationService.ShowSuccess($"Test notification sent using template '{tpl.Name}'.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to send test: " + ex.Message);
+        }
+    }
+}

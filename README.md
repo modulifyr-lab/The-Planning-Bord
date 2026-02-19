@@ -79,20 +79,38 @@ npm run tauri dev
 5. (Optional) Enter license key
 
 ### Test License Keys
-- **0002** → Professional tier
-- **0004** → Enterprise tier
+- Use your own license server or the hosted service at `https://simplelicense.app`
+- During setup, enter your license key or skip for single-user mode
 
 ### 4. Build Production
 ```bash
 npm run tauri build
 ```
 
+## Testing
+
+### Rust Tests
+```bash
+cd src-tauri
+cargo test
+```
+
+### Blazor Tests
+```bash
+cd src
+dotnet test
+```
+
 ## Documentation
 
+- **Online Documentation**: [theplanningbord-doc-site.vercel.app](https://theplanningbord-doc-site.vercel.app)
 - **User Guide**: `docs/USER_GUIDE.md`
 - **Technical Stack**: `docs/TECHNICAL_STACK.md`
 - **Installation**: `docs/INSTALL.md`
-- **Developer Docs**: `PROGRAMMING_DOCUMENTATION.ipynb`
+
+## Support
+
+For support inquiries: **support@theplanningbord.com**
 
 ## License
 

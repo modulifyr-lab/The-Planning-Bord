@@ -32,6 +32,9 @@
                     </h1>
                 </div>
                 <div class="flex items-center space-x-4">
+                    <!-- Global Search -->
+                    <GlobalSearch />
+                    
                     <!-- Network Indicator -->
                     <div class="flex items-center px-3 py-1 rounded-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600" title="@(isOnline ? "Online - Connected" : "Offline - Check Connection")">
                         <span class="connection-status-dot @(isOnline ? "online" : "offline")"></span>
@@ -77,6 +80,9 @@
     {
         ThemeService.ThemeChanged += HandleThemeChanged;
         ThemeService.SystemThemeChanged += HandleSystemThemeChanged;
+
+        // Initialize keyboard shortcuts
+        await JS.InvokeVoidAsync("appInterop.shortcuts.init", DotNetObjectReference.Create(this));
 
         // Avoid running setup check if we are already on the setup page
         var uri = Navigation.Uri;

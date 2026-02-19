@@ -1156,4 +1156,85 @@ impl Database for InMemoryDatabase {
     async fn delete_project_milestone(&self, _id: i32) -> Result<(), String> {
         Err("Not implemented for InMemory DB".into())
     }
+
+    // License Management
+    async fn get_license_info(&self) -> Result<LicenseInfo, String> { Ok(LicenseInfo { license_key: None, tier: "single".to_string(), activation_id: None, expires_at: None, activated_at: None }) }
+    async fn update_license_info(&self, _license_info: LicenseInfo) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_user_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_employee_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_product_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_service_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_tool_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_client_count(&self) -> Result<i32, String> { Ok(0) }
+    async fn get_project_count(&self) -> Result<i32, String> { Ok(0) }
+
+    // Workflows
+    async fn get_workflows(&self) -> Result<Vec<Workflow>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_workflow(&self, _workflow: Workflow) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_workflow(&self, _workflow: Workflow) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_workflow(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_workflow_triggers(&self, _workflow_id: i32) -> Result<Vec<WorkflowTrigger>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_workflow_trigger(&self, _trigger: WorkflowTrigger) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_workflow_trigger(&self, _trigger: WorkflowTrigger) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_workflow_trigger(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_workflow_actions(&self, _workflow_id: i32) -> Result<Vec<WorkflowAction>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_workflow_action(&self, _action: WorkflowAction) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_workflow_action(&self, _action: WorkflowAction) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_workflow_action(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn log_workflow_execution(&self, _execution: WorkflowExecution) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_workflow_executions(&self, _workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Approval Chains
+    async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_approval_chain(&self, _chain: ApprovalChain) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_approval_chain(&self, _chain: ApprovalChain) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_approval_chain(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_approval_steps(&self, _chain_id: i32) -> Result<Vec<ApprovalStep>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_approval_step(&self, _step: ApprovalStep) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_approval_step(&self, _step: ApprovalStep) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_approval_step(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_approval_requests(&self, _entity_type: Option<String>, _entity_id: Option<i32>, _status: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn create_approval_request(&self, _request: ApprovalRequest) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_approval_request(&self, _request: ApprovalRequest) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_approval_action(&self, _action: ApprovalAction) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_pending_approvals(&self, _user_id: Option<i32>, _role: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Scheduled Tasks
+    async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_scheduled_task(&self, _task: ScheduledTask) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_scheduled_task(&self, _task: ScheduledTask) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_scheduled_task(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn log_scheduled_task_execution(&self, _log: ScheduledTaskLog) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_scheduled_task_logs(&self, _task_id: i32) -> Result<Vec<ScheduledTaskLog>, String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Notification Templates & Notifications
+    async fn get_notification_templates(&self) -> Result<Vec<NotificationTemplate>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_notification_template(&self, _template: NotificationTemplate) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_notification_template(&self, _template: NotificationTemplate) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_notification_template(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_notifications(&self, _user_id: Option<i32>, _is_read: Option<bool>) -> Result<Vec<Notification>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_notification(&self, _notification: Notification) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn mark_notification_read(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn get_notification_preferences(&self, _user_id: i32) -> Result<Option<NotificationPreference>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn save_notification_preferences(&self, _prefs: NotificationPreference) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Comments
+    async fn get_comments(&self, _entity_type: String, _entity_id: i32) -> Result<Vec<Comment>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_comment(&self, _comment: Comment) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn update_comment(&self, _comment: Comment) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_comment(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Activity Feed
+    async fn get_activity_feed(&self, _limit: Option<i32>) -> Result<Vec<ActivityFeedItem>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn add_activity_feed_item(&self, _item: ActivityFeedItem) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Internal Messages
+    async fn get_messages(&self, _user_id: Option<i32>, _folder: Option<String>) -> Result<Vec<InternalMessage>, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn send_message(&self, _message: InternalMessage) -> Result<i64, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn mark_message_read(&self, _id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+    async fn delete_message(&self, _id: i32, _user_id: i32) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+
+    // Backup & Restore
+    async fn export_all_data(&self) -> Result<String, String> { Err("Not implemented for InMemory DB".into()) }
+    async fn import_all_data(&self, _data: String) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
 }

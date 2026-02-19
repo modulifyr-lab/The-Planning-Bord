@@ -38,9 +38,15 @@ builder.Services.AddScoped<MicrosoftGraphService>();
 builder.Services.AddScoped<SmtpEmailService>();
 builder.Services.AddScoped<ISlackService, SlackService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IBackendNotificationService, BackendNotificationService>();
+builder.Services.AddScoped<IWorkflowService, WorkflowService>();
+builder.Services.AddScoped<IApprovalService, ApprovalService>();
+builder.Services.AddScoped<IScheduledTaskService, ScheduledTaskService>();
+builder.Services.AddScoped<ICollaborationService, CollaborationService>();
 builder.Services.AddScoped<ITauriInterop, TauriInterop>();
 builder.Services.AddScoped<BackgroundJobService>();
 builder.Services.AddScoped<IThemeService, ThemeService>();
 builder.Services.AddScoped<INetworkService, NetworkService>();
+builder.Services.AddScoped<ISearchService, SearchService>();
 
 await builder.Build().RunAsync();
