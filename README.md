@@ -118,3 +118,156 @@ This software is proprietary. See the [LICENSE](LICENSE) file for details.
 
 ---
 © 2024 The Planning Bord. All Rights Reserved.
+
+---
+
+## Architecture and Diagrams
+
+### System Architecture
+
+```mermaid
+flowchart LR
+    User[User]
+    Tauri[Tauri Shell\nRust + Tauri]
+    Blazor[Blazor WebAssembly UI\nC#]
+    Api[Embedded REST API\nAxum]
+    DB[(PostgreSQL)]
+
+    User -->|Desktop window| Tauri
+    Tauri -->|WebView| Blazor
+    Blazor -->|Tauri commands / HTTP| Tauri
+    Tauri -->|Commands + HTTP| Api
+    Api --> DB
+```
+
+### Project Layout
+
+```mermaid
+graph TD
+    Root[The-Planning-Bord]
+    Root --> src_tauri[src-tauri\nRust backend + shell]
+    Root --> src[src\nBlazor WASM]
+    Root --> docs[docs]
+    Root --> seed[seed data]
+
+    src_tauri --> tauriMain[main.rs]
+    src_tauri --> tauriLib[lib.rs]
+    src_tauri --> commands[commands/*]
+    src_tauri --> db[db/*]
+    src_tauri --> api_mod[api.rs]
+
+    src --> Pages[Pages/*.razor]
+    src --> Services[Services/*.cs]
+    src --> Models[Models/*.cs]
+    src --> Shared[Shared/*.razor]
+```
+
+- src-tauri: Rust Tauri application, security, DB setup, REST API and commands.
+- src: Blazor WebAssembly frontend, pages and C# services.
+- seed: CSV seed data for products, services, clients, employees.
+- docs: Additional documentation (user guide, technical stack, installation).
+
+### Frontend Architecture (Blazor)
+
+```mermaid
+graph LR
+    UI[Blazor Pages\n*.razor]
+    Services[Domain Services\n*.cs]
+    Auth[CustomAuthenticationStateProvider]
+    Interop[TauriInterop\nITauriInterop]
+
+    UI --> Services
+    UI --> Auth
+    Services --> Interop
+    Interop --> Backend[Tauri + API]
+```
+
+Frontend entry point: src/Program.cs
+
+- Registers Blazor root components.
+- Configures CustomAuthenticationStateProvider.
+- Registers domain services such as InventoryService, FinanceService, TimeTrackingService, ProjectService, TaskService and more.
+- Registers TauriInterop, notification and background job services.
+
+Example feature pages:
+
+- Dashboard.razor: executive overview and KPIs.
+- Inventory.razor: products, tools, velocity reports.
+- Projects.razor and ProjectProfitability.razor: project management and profitability.
+- TimeTracking.razor: time and attendance.
+- Finance.razor, GeneralLedger.razor, SalesOrders.razor: finance and sales workflows.
+
+### Backend Architecture (Tauri + Rust)
+
+```mermaid
+graph TD
+    Main[main.rs] --> Lib[lib.rs]
+    Lib --> Db[db module]
+    Lib --> Models[models module]
+    Lib --> Setup[setup module]
+    Lib --> Security[security module]
+    Lib --> Api[api module\nAxum router]
+    Lib --> Commands[commands module]
+
+    Commands --> AuthCmd[auth.rs]
+    Commands --> HrCmd[hr.rs]
+    Commands --> InvCmd[inventory.rs]
+    Commands --> ProjCmd[projects.rs]
+    Commands --> FinanceCmd[finance.rs]
+    Commands --> TasksCmd[tasks.rs]
+    Commands --> ServicesCmd[services.rs]
+    Commands --> ReportsCmd[reports.rs]
+```
+
+Highlights:
+
+- run in lib.rs bootstraps Tauri, initializes security and DB, and registers app state.
+- DbConfig and PostgresDatabase decide between embedded Postgres (managed by the app) and external Postgres via DATABASE_URL.
+- api.rs builds an Axum router used for the embedded REST API, which can be enabled via the start_api_server Tauri command.
+- commands/* contains Tauri commands grouped by domain (auth, HR, inventory, projects, services, tasks, finance, reports and more).
+
+### Data Flow Example: Inventory
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI as Blazor Inventory.razor
+    participant Svc as InventoryService (C#)
+    participant Interop as TauriInterop
+    participant Cmd as inventory.rs
+    participant DB as PostgreSQL
+
+    User->>UI: Open Inventory page
+    UI->>Svc: LoadProductsAsync()
+    Svc->>Interop: Invoke inventory_get_products
+    Interop->>Cmd: Tauri command
+    Cmd->>DB: SELECT products
+    DB-->>Cmd: Rows
+    Cmd-->>Interop: Product list
+    Interop-->>Svc: Product DTOs
+    Svc-->>UI: Bind products
+    UI-->>User: Render table and charts
+```
+
+Similar flows exist for:
+
+- Projects and project profitability.
+- Time tracking and attendance.
+- Finance, sales and purchasing.
+
+### Embedded REST API and Mobile
+
+```mermaid
+flowchart LR
+    Desktop[Planning Bord Desktop]
+    ApiServer[Embedded API Server\nAxum]
+    Mobile[Planning Bord Mobile\nMAUI]
+
+    Desktop --> start_api_server
+    start_api_server --> ApiServer
+    Mobile -->|HTTPS JSON| ApiServer
+    ApiServer --> DB[(PostgreSQL)]
+```
+
+- start_api_server in Rust spins up an Axum server on the configured port (default 5000).
+- The API exposes endpoints for auth, inventory, HR and time tracking, tasks, projects, services, clients and more.
