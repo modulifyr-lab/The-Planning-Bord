@@ -9,32 +9,53 @@ namespace ThePlanningBord.Services
         private readonly ITauriInterop _tauriInterop;
         private readonly IJSRuntime _jsRuntime;
         private readonly NotificationService _notificationService;
+        private readonly IUserService _userService;
 
-        public SmtpEmailService(ITauriInterop tauriInterop, IJSRuntime jsRuntime, NotificationService notificationService)
+        public SmtpEmailService(ITauriInterop tauriInterop, IJSRuntime jsRuntime, NotificationService notificationService, IUserService userService)
         {
             _tauriInterop = tauriInterop;
             _jsRuntime = jsRuntime;
             _notificationService = notificationService;
+            _userService = userService;
         }
 
         public async Task<SmtpConfig?> GetConfigAsync()
         {
             try
             {
-                var json = await _jsRuntime.InvokeAsync<string>("getSetting", "smtp_config");
-                if (string.IsNullOrEmpty(json)) return null;
-                return JsonSerializer.Deserialize<SmtpConfig>(json);
+                var token = await _userService.GetTokenAsync();
+                if (string.IsNullOrEmpty(token))
+                {
+                    // If no token, we can't fetch settings (RBAC protected)
+                    return null;
+                }
+                var settings = await _tauriInterop.InvokeAsync<SystemSettings>("get_system_settings", new { token = token });
+                return settings?.SmtpConfig;
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"Error fetching SMTP config: {ex.Message}");
                 return null;
             }
         }
 
         public async Task SaveConfigAsync(SmtpConfig config)
         {
-            var json = JsonSerializer.Serialize(config);
-            await _jsRuntime.InvokeVoidAsync("saveSetting", "smtp_config", json);
+            var token = await _userService.GetTokenAsync();
+            if (string.IsNullOrEmpty(token))
+            {
+                _notificationService.ShowError("You must be logged in to save settings.");
+                return;
+            }
+
+            var settings = new SystemSettings
+            {
+                SmtpConfig = config
+            };
+            
+            // Invoke Tauri command
+            // Command: save_system_settings(token: String, settings: SystemSettings)
+            await _tauriInterop.InvokeAsync<object>("save_system_settings", new { token = token, settings = settings });
         }
 
         public async Task<bool> SendEmailAsync(string to, string subject, string body)

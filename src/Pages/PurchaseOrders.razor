@@ -60,7 +60,11 @@
                                 }
                                 @if (po.Status == "Sent")
                                 {
-                                    <button @onclick="() => ReceiveOrder(po)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300">Receive</button>
+                                    <button @onclick="() => ReceiveOrder(po)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 mr-3">Receive</button>
+                                }
+                                @if (po.Status == "Received")
+                                {
+                                    <button @onclick="() => ReturnOrder(po)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Return</button>
                                 }
                             </td>
                         </tr>
@@ -375,6 +379,22 @@
          {
              NotificationService.ShowError($"Error receiving order: {ex.Message}");
          }
+    }
+
+    private async Task ReturnOrder(PurchaseOrder po)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Create a purchase return for this order? This will remove items from inventory and record a refund.")) return;
+        
+        try
+        {
+            await PurchaseOrderService.CreatePurchaseReturnAsync(po.Id ?? 0);
+            await LoadData();
+            NotificationService.ShowSuccess("Purchase return created successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Error creating return: {ex.Message}");
+        }
     }
 
     private string GetStatusClass(string status)

@@ -6,14 +6,15 @@
 @inject IHrService HrService
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
+@using System.Text.Json
 
 <PageTitle>Approvals - The Planning Bord</PageTitle>
 
 <div class="flex flex-col h-full">
     <div class="flex justify-between items-center mb-6">
         <div class="flex space-x-4">
-            <button @onclick="() => activeTab = "chains"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("chains")">Approval Chains</button>
-            <button @onclick="() => activeTab = "requests"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("requests")">Pending Requests</button>
+            <button @onclick='() => activeTab = "chains"' class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("chains")">Approval Chains</button>
+            <button @onclick='() => activeTab = "requests"' class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("requests")">Pending Requests</button>
         </div>
         @if (activeTab == "chains")
         {
@@ -191,12 +192,79 @@
                     <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Add Approval Step</h3>
                     <input type="text" @bind="newStep.Name" placeholder="Step Name" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3" />
                     <input type="number" @bind="newStep.StepOrder" placeholder="Step Order" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3" />
-                    <select @bind="newStep.ApproverRole" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-3">
-                        <option value="Manager">Manager</option>
-                        <option value="CEO">CEO</option>
-                        <option value="Finance">Finance</option>
-                        <option value="HR">HR</option>
-                    </select>
+                    
+                    <div class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Approver Type</label>
+                        <div class="flex gap-4 mb-2">
+                            <label class="flex items-center">
+                                <input type="radio" name="approverType" checked="@(approverType == "Role")" @onchange='() => approverType = "Role"' class="mr-2" />
+                                Role
+                            </label>
+                            <label class="flex items-center">
+                                <input type="radio" name="approverType" checked="@(approverType == "User")" @onchange='() => approverType = "User"' class="mr-2" />
+                                Specific User
+                            </label>
+                        </div>
+
+                        @if (approverType == "Role")
+                        {
+                            <select @bind="newStep.ApproverRole" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                <option value="">Select Role</option>
+                                <option value="Manager">Manager</option>
+                                <option value="CEO">CEO</option>
+                                <option value="Finance">Finance</option>
+                                <option value="HR">HR</option>
+                            </select>
+                        }
+                        else
+                        {
+                            <select @bind="newStep.ApproverUserId" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                <option value="">Select User</option>
+                                @foreach (var user in users)
+                                {
+                                    <option value="@user.Id">@user.FullName (@user.Email)</option>
+                                }
+                            </select>
+                        }
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Conditions (Optional)</label>
+                        <div class="space-y-2 mb-2">
+                            @foreach (var cond in conditionItems)
+                            {
+                                <div class="flex gap-2">
+                                    @if (!string.IsNullOrEmpty(newChain.EntityType) && entityFields.ContainsKey(newChain.EntityType))
+                                    {
+                                        <select @bind="cond.Field" class="block w-1/3 px-2 py-1 text-sm border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                            <option value="">Select Field</option>
+                                            @foreach (var field in entityFields[newChain.EntityType])
+                                            {
+                                                <option value="@field">@field</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <input type="text" @bind="cond.Field" placeholder="Field" class="block w-1/3 px-2 py-1 text-sm border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    }
+                                    <select @bind="cond.Operator" class="block w-1/4 px-2 py-1 text-sm border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                        <option value="==">Equals</option>
+                                        <option value="!=">Not Equals</option>
+                                        <option value=">">Greater Than</option>
+                                        <option value="<">Less Than</option>
+                                        <option value="contains">Contains</option>
+                                    </select>
+                                    <input type="text" @bind="cond.Value" placeholder="Value" class="block w-1/3 px-2 py-1 text-sm border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <button @onclick="() => conditionItems.Remove(cond)" class="text-red-500 hover:text-red-700">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                        <button @onclick="AddCondition" type="button" class="text-sm text-blue-600 hover:text-blue-500">+ Add Condition</button>
+                    </div>
+
                     <input type="number" @bind="newStep.TimeoutHours" placeholder="Timeout (hours)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
                 </div>
                 <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
@@ -220,12 +288,22 @@
                         <p class="text-sm text-gray-700 dark:text-gray-300"><strong>Entity:</strong> @selectedRequest?.EntityType</p>
                         <p class="text-sm text-gray-700 dark:text-gray-300"><strong>ID:</strong> @selectedRequest?.EntityId</p>
                         <p class="text-sm text-gray-700 dark:text-gray-300"><strong>Current Step:</strong> @selectedRequest?.CurrentStep</p>
+                        
+                        @if (selectedRequest != null)
+                        {
+                            <div class="mt-2">
+                                <a href="@GetEntityUrl(selectedRequest.EntityType, selectedRequest.EntityId)" target="_blank" class="text-blue-600 hover:underline text-sm flex items-center">
+                                    <span>View @GetEntityLabel(selectedRequest.EntityType)</span>
+                                    <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+                                </a>
+                            </div>
+                        }
                     </div>
                     <textarea @bind="approvalComments" placeholder="Comments (optional)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white h-24"></textarea>
                 </div>
                 <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse gap-2">
-                    <button @onclick="() => ProcessApproval("approved")" class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 sm:w-auto sm:text-sm">Approve</button>
-                    <button @onclick="() => ProcessApproval("rejected")" class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 sm:w-auto sm:text-sm">Reject</button>
+                    <button @onclick='() => ProcessApproval("approved")' class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 sm:w-auto sm:text-sm">Approve</button>
+                    <button @onclick='() => ProcessApproval("rejected")' class="w-full inline-flex justify-center rounded-md border border-transparent px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 sm:w-auto sm:text-sm">Reject</button>
                     <button @onclick="() => showApprovalModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 sm:mt-0 sm:w-auto sm:text-sm">Cancel</button>
                 </div>
             </div>
@@ -237,6 +315,7 @@
     private List<ApprovalChain>? approvalChains;
     private List<ApprovalRequest>? approvalRequests;
     private List<ApprovalStep> currentSteps = new();
+    private List<User> users = new();
     private string activeTab = "chains";
     private bool showChainModal = false;
     private bool showStepModal = false;
@@ -246,48 +325,102 @@
     private ApprovalRequest? selectedRequest;
     private string approvalComments = "";
     private Dictionary<int, int> stepCounts = new();
-
-    protected override async Task OnInitializedAsync()
+    private string approverType = "Role";
+    
+    private Dictionary<string, List<string>> entityFields = new()
     {
-        await LoadChains();
-        await LoadRequests();
+        { "task", new List<string> { "status", "priority", "due_date", "assigned_to", "title" } },
+        { "project", new List<string> { "status", "budget", "start_date", "end_date", "name" } },
+        { "quote", new List<string> { "status", "total_amount", "customer_id", "created_at", "valid_until" } },
+        { "purchase_order", new List<string> { "status", "total_amount", "vendor_id", "created_at", "delivery_date" } },
+        { "sales_order", new List<string> { "status", "total_amount", "customer_id", "created_at", "shipping_date" } },
+        { "employee", new List<string> { "department", "position", "salary", "hire_date", "is_active" } },
+        { "expense", new List<string> { "status", "amount", "employee_id", "date", "category" } },
+        { "leave", new List<string> { "status", "days", "employee_id", "start_date", "type" } }
+    };
+
+    private ConditionItem newCondition = new();
+    private List<ConditionItem> conditionItems = new();
+    
+    // Condition Builder
+    public class ConditionItem
+    {
+        public string Field { get; set; } = "";
+        public string Operator { get; set; } = "==";
+        public string Value { get; set; } = "";
     }
 
-    private async Task LoadChains()
+    private async Task LoadRequests()
+    {
+        approvalRequests = await ApprovalService.GetPendingRequestsAsync() ?? new List<ApprovalRequest>();
+    }
+
+    protected override async Task OnInitializedAsync()
     {
         try
         {
             approvalChains = await ApprovalService.GetApprovalChainsAsync() ?? new List<ApprovalChain>();
-            foreach (var chain in approvalChains)
+            await LoadRequests();
+            users = await UserService.GetUsersAsync() ?? new List<User>();
+            
+            // Calculate step counts
+            if (approvalChains != null)
             {
-                if (chain.Id.HasValue)
+                foreach (var chain in approvalChains)
                 {
-                    var steps = await ApprovalService.GetApprovalStepsAsync(chain.Id.Value);
-                    stepCounts[chain.Id.Value] = steps.Count;
+                    if (chain.Id.HasValue)
+                    {
+                        var steps = await ApprovalService.GetApprovalStepsAsync(chain.Id.Value);
+                        stepCounts[chain.Id.Value] = steps?.Count ?? 0;
+                    }
                 }
             }
         }
         catch (Exception ex)
         {
-            NotificationService.ShowError("Failed to load approval chains: " + ex.Message);
+            NotificationService.ShowError("Failed to load data: " + ex.Message);
         }
     }
 
-    private async Task LoadRequests()
+    private void AddCondition()
     {
-        try
+        conditionItems.Add(new ConditionItem());
+    }
+
+    private string GetEntityUrl(string type, int id)
+    {
+        return type.ToLower() switch
         {
-            approvalRequests = await ApprovalService.GetApprovalRequestsAsync(null, "pending") ?? new List<ApprovalRequest>();
-        }
-        catch (Exception ex)
+            "quote" => $"/sales/quotes/{id}", // Assuming route
+            "purchase_order" => $"/inventory/purchase-orders/{id}", // Assuming route
+            "sales_order" => $"/sales/orders/{id}", // Assuming route
+            "expense" => $"/finance/expenses/{id}", // Assuming route
+            "leave" => $"/hr/leave-requests/{id}", // Assuming route
+            _ => "#"
+        };
+    }
+
+    private string GetEntityLabel(string type)
+    {
+        return type.ToLower() switch
         {
-            NotificationService.ShowError("Failed to load approval requests: " + ex.Message);
-        }
+            "quote" => "Quote",
+            "purchase_order" => "Purchase Order",
+            "sales_order" => "Sales Order",
+            "expense" => "Expense",
+            "leave" => "Leave Request",
+            _ => "Document"
+        };
     }
 
     private int GetStepCount(int chainId) => stepCounts.GetValueOrDefault(chainId);
 
-    private string GetTabClass(string tab) => activeTab == tab ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600";
+    private string GetTabClass(string tab)
+    {
+        return activeTab == tab 
+            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" 
+            : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300";
+    }
 
     private string GetStatusBadge(string status)
     {
@@ -307,13 +440,22 @@
         showChainModal = true;
     }
 
-    private async void EditChain(ApprovalChain chain)
+    private async Task EditChain(ApprovalChain chain)
     {
-        newChain = new ApprovalChain { Id = chain.Id, Name = chain.Name, Description = chain.Description, EntityType = chain.EntityType, IsActive = chain.IsActive };
+        newChain = new ApprovalChain 
+        { 
+            Id = chain.Id,
+            Name = chain.Name,
+            Description = chain.Description,
+            EntityType = chain.EntityType,
+            IsActive = chain.IsActive
+        };
+        
         if (chain.Id.HasValue)
         {
-            currentSteps = await ApprovalService.GetApprovalStepsAsync(chain.Id.Value);
+            currentSteps = await ApprovalService.GetApprovalStepsAsync(chain.Id.Value) ?? new List<ApprovalStep>();
         }
+        
         showChainModal = true;
     }
 
@@ -329,9 +471,10 @@
             {
                 await ApprovalService.AddApprovalChainAsync(newChain);
             }
+            
             showChainModal = false;
-            await LoadChains();
-            NotificationService.ShowSuccess("Approval chain saved.");
+            await OnInitializedAsync(); // Reload
+            NotificationService.ShowSuccess("Approval chain saved successfully.");
         }
         catch (Exception ex)
         {
@@ -344,8 +487,8 @@
         try
         {
             await ApprovalService.DeleteApprovalChainAsync(id);
-            await LoadChains();
-            NotificationService.ShowSuccess("Chain deleted.");
+            await OnInitializedAsync();
+            NotificationService.ShowSuccess("Approval chain deleted.");
         }
         catch (Exception ex)
         {
@@ -355,25 +498,59 @@
 
     private void ShowAddStep()
     {
-        newStep = new ApprovalStep { ChainId = newChain.Id ?? 0, StepOrder = currentSteps.Count + 1 };
+        newStep = new ApprovalStep { StepOrder = currentSteps.Count + 1, TimeoutHours = 24, ApproverRole = "Manager" };
+        approverType = "Role";
+        conditionItems = new List<ConditionItem>();
         showStepModal = true;
     }
 
     private async Task AddStep()
     {
-        try
+        if (newChain.Id.HasValue)
         {
-            await ApprovalService.AddApprovalStepAsync(newStep);
-            showStepModal = false;
-            if (newChain.Id.HasValue)
+            newStep.ChainId = newChain.Id.Value;
+            
+            // Serialize conditions
+            if (conditionItems.Any())
             {
-                currentSteps = await ApprovalService.GetApprovalStepsAsync(newChain.Id.Value);
+                newStep.ConditionJson = JsonSerializer.Serialize(conditionItems);
             }
-            NotificationService.ShowSuccess("Step added.");
-        }
-        catch (Exception ex)
-        {
-            NotificationService.ShowError("Failed to add step: " + ex.Message);
+            else
+            {
+                newStep.ConditionJson = null;
+            }
+
+            // Handle approver type
+            if (approverType == "User")
+            {
+                newStep.ApproverRole = ""; // Clear role if user is selected
+                if (!newStep.ApproverUserId.HasValue)
+                {
+                     NotificationService.ShowError("Please select a user.");
+                     return;
+                }
+            }
+            else
+            {
+                newStep.ApproverUserId = null;
+                if (string.IsNullOrEmpty(newStep.ApproverRole))
+                {
+                    NotificationService.ShowError("Please select a role.");
+                    return;
+                }
+            }
+
+            try 
+            {
+                await ApprovalService.AddApprovalStepAsync(newStep);
+                currentSteps = await ApprovalService.GetApprovalStepsAsync(newChain.Id.Value) ?? new List<ApprovalStep>();
+                showStepModal = false;
+                NotificationService.ShowSuccess("Step added.");
+            }
+            catch (Exception ex)
+            {
+                NotificationService.ShowError("Failed to add step: " + ex.Message);
+            }
         }
     }
 
@@ -384,8 +561,9 @@
             await ApprovalService.DeleteApprovalStepAsync(id);
             if (newChain.Id.HasValue)
             {
-                currentSteps = await ApprovalService.GetApprovalStepsAsync(newChain.Id.Value);
+                currentSteps = await ApprovalService.GetApprovalStepsAsync(newChain.Id.Value) ?? new List<ApprovalStep>();
             }
+            NotificationService.ShowSuccess("Step deleted.");
         }
         catch (Exception ex)
         {

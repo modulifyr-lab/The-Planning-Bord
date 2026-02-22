@@ -1,8 +1,17 @@
 @inject NavigationManager Navigation
+@inject ISystemService SystemService
 
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        Navigation.NavigateTo("login", true);
+        var isSetup = await SystemService.GetSetupStatusAsync();
+        if (!isSetup)
+        {
+            Navigation.NavigateTo("setup", true);
+        }
+        else
+        {
+            Navigation.NavigateTo("login", true);
+        }
     }
 }

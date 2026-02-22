@@ -6,14 +6,9 @@ use super::auth::check_auth;
 pub async fn get_dashboard_stats(state: State<'_, AppState>, token: String) -> Result<DashboardStats, String> {
     let user = check_auth(&state, &token, vec![]).await?;
     
-    let cache_key = format!("dashboard_{}", user.id);
+    let cache_key = format!("dashboard_{}", user.id.unwrap_or(0));
     if let Some(cached) = state.cache.get_dashboard_stats(&cache_key).await {
         return Ok(serde_json::from_value(cached).unwrap_or_else(|_| {
-            let cache = state.cache.dashboard_stats.clone();
-            tokio::spawn(async move {
-                let mut c = cache.write().await;
-                c.clear();
-            });
             DashboardStats::default()
         }));
     }

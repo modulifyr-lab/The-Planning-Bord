@@ -5,6 +5,7 @@
 @inject NotificationService NotificationService
 @inject IJSRuntime JSRuntime
 @inject ISystemService SystemService
+@inject IInventoryService InventoryService
 
 <PageTitle>Clients - Planning Bord</PageTitle>
 
@@ -151,7 +152,25 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Primary Products Purchased</label>
-                            <input @bind="currentClient.PrimaryProductsPurchased" class="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                            <div class="mt-2 space-y-2 max-h-40 overflow-y-auto border border-gray-300 dark:border-gray-600 rounded-md p-2 bg-white dark:bg-gray-700">
+                                @if (availableProducts != null)
+                                {
+                                    @foreach (var product in availableProducts)
+                                    {
+                                        <div class="flex items-center">
+                                            <input type="checkbox" id="product-@product.Id" 
+                                                   checked="@(currentClient.PrimaryProductIds?.Contains(product.Id ?? 0) ?? false)"
+                                                   @onchange="@(e => ToggleProduct(product.Id ?? 0, e.Value is bool b && b))"
+                                                   class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700" />
+                                            <label for="product-@product.Id" class="ml-2 block text-sm text-gray-900 dark:text-gray-300">@product.Name (@product.Sku)</label>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">Loading products...</p>
+                                }
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Subscribed Services</label>
@@ -193,6 +212,7 @@
 @code {
     private List<Client> clients = new();
     private List<Service>? availableServices;
+    private List<Product>? availableProducts;
     private bool isLoading = true;
     private bool showModal = false;
     private bool isEditing = false;
@@ -228,11 +248,13 @@
         {
             var clientsTask = ClientService.GetClientsAsync();
             var servicesTask = BusinessConfigurationService.GetServicesAsync();
+            var productsTask = InventoryService.GetProductsAsync(null, 1, 1000);
             
-            await Task.WhenAll(clientsTask, servicesTask);
+            await Task.WhenAll(clientsTask, servicesTask, productsTask);
             
             clients = await clientsTask;
             availableServices = await servicesTask;
+            availableProducts = (await productsTask).Items;
         }
         catch (Exception ex)
         {
@@ -259,6 +281,22 @@
             currentClient.SubscribedServiceIds.Remove(serviceId);
         }
         CalculateAnnualContractValue();
+    }
+
+    private void ToggleProduct(int productId, bool isChecked)
+    {
+        currentClient.PrimaryProductIds ??= new List<int>();
+        if (isChecked)
+        {
+            if (!currentClient.PrimaryProductIds.Contains(productId))
+            {
+                currentClient.PrimaryProductIds.Add(productId);
+            }
+        }
+        else
+        {
+            currentClient.PrimaryProductIds.Remove(productId);
+        }
     }
 
     private void CalculateAnnualContractValue()
@@ -315,6 +353,7 @@
             CreditLimit = client.CreditLimit,
             AnnualContractValue = client.AnnualContractValue,
             PrimaryProductsPurchased = client.PrimaryProductsPurchased,
+            PrimaryProductIds = client.PrimaryProductIds != null ? new List<int>(client.PrimaryProductIds) : new List<int>(),
             SubscribedServiceIds = client.SubscribedServiceIds != null ? new List<int>(client.SubscribedServiceIds) : new List<int>()
         };
         isEditing = true;

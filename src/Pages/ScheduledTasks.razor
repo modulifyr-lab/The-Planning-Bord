@@ -1,6 +1,7 @@
 @page "/scheduled-tasks"
 @attribute [Authorize(Roles = "CEO,Manager")]
 @inject IScheduledTaskService ScheduledTaskService
+@inject IWorkflowService WorkflowService
 @inject NotificationService NotificationService
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
@@ -87,6 +88,7 @@
                         <textarea @bind="newTask.Description" placeholder="Description" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"></textarea>
                         <select @bind="newTask.TaskType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                             <option value="email_reminder">Email Reminder</option>
+                            <option value="workflow">Workflow Execution</option>
                             <option value="data_sync">Data Sync</option>
                             <option value="report_generation">Report Generation</option>
                             <option value="cleanup">Cleanup Task</option>
@@ -106,7 +108,81 @@
                         </div>
                         
                         <input type="text" @bind="newTask.CronExpression" placeholder="Cron Expression" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono" />
-                        <input type="text" @bind="newTask.ConfigJson" placeholder="Configuration (JSON)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                        
+                        <!-- Task Specific Configuration -->
+                        <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-2">
+                            <h4 class="text-sm font-medium text-gray-900 dark:text-white mb-3">Task Configuration</h4>
+                            
+                            @if (newTask.TaskType == "email_reminder")
+                            {
+                                <div class="space-y-3">
+                                    <input type="text" @bind="emailConfig.To" placeholder="To (e.g. user@example.com)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <input type="text" @bind="emailConfig.Subject" placeholder="Subject" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <textarea @bind="emailConfig.Body" placeholder="Body" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white h-24"></textarea>
+                                </div>
+                            }
+                            else if (newTask.TaskType == "data_sync")
+                            {
+                                <div class="space-y-3">
+                                    <input type="text" @bind="dataSyncConfig.Source" placeholder="Source Connection/Path" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <input type="text" @bind="dataSyncConfig.Destination" placeholder="Destination Connection/Path" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <label class="flex items-center space-x-2">
+                                        <input type="checkbox" @bind="dataSyncConfig.Overwrite" class="form-checkbox text-blue-600" />
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">Overwrite existing data</span>
+                                    </label>
+                                </div>
+                            }
+                            else if (newTask.TaskType == "report_generation")
+                            {
+                                <div class="space-y-3">
+                                    <select @bind="reportConfig.ReportType" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                        <option value="">Select Report Type</option>
+                                        <option value="sales_summary">Sales Summary</option>
+                                        <option value="inventory_status">Inventory Status</option>
+                                        <option value="user_activity">User Activity</option>
+                                        <option value="financial_overview">Financial Overview</option>
+                                    </select>
+                                    <input type="text" @bind="reportConfig.Recipients" placeholder="Recipients (comma separated)" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <select @bind="reportConfig.DateRange" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                        <option value="today">Today</option>
+                                        <option value="yesterday">Yesterday</option>
+                                        <option value="last_week">Last Week</option>
+                                        <option value="last_month">Last Month</option>
+                                        <option value="this_quarter">This Quarter</option>
+                                    </select>
+                                </div>
+                            }
+                            else if (newTask.TaskType == "cleanup")
+                            {
+                                <div class="space-y-3">
+                                    <input type="text" @bind="cleanupConfig.TargetDirectory" placeholder="Target Directory" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <div class="flex space-x-4">
+                                        <div class="flex-1">
+                                            <label class="block text-xs text-gray-500 mb-1">Days to Keep</label>
+                                            <input type="number" @bind="cleanupConfig.DaysToKeep" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                        </div>
+                                        <div class="flex-1">
+                                            <label class="block text-xs text-gray-500 mb-1">File Pattern</label>
+                                            <input type="text" @bind="cleanupConfig.FilePattern" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            else if (newTask.TaskType == "webhook")
+                            {
+                                <div class="space-y-3">
+                                    <input type="text" @bind="webhookConfig.Url" placeholder="Webhook URL" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                                    <select @bind="webhookConfig.Method" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                        <option value="GET">GET</option>
+                                        <option value="POST">POST</option>
+                                        <option value="PUT">PUT</option>
+                                        <option value="DELETE">DELETE</option>
+                                    </select>
+                                    <textarea @bind="webhookConfig.Payload" placeholder="JSON Payload" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white h-24 font-mono"></textarea>
+                                </div>
+                            }
+                        </div>
+
                         <select @bind="newTask.Timezone" class="block w-full px-3 py-2 border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                             <option value="UTC">UTC</option>
                             <option value="America/New_York">Eastern Time</option>
@@ -189,6 +265,57 @@
     private bool showLogsModal = false;
     private ScheduledTask newTask = new();
     
+    // Task Config Models
+    public class EmailConfig
+    {
+        public string To { get; set; } = "";
+        public string Subject { get; set; } = "";
+        public string Body { get; set; } = "";
+    }
+    
+    public class DataSyncConfig
+    {
+        public string Source { get; set; } = "";
+        public string Destination { get; set; } = "";
+        public bool Overwrite { get; set; } = false;
+    }
+    
+    public class ReportConfig
+    {
+        public string ReportType { get; set; } = "";
+        public string Recipients { get; set; } = ""; // Comma separated
+        public string DateRange { get; set; } = "last_month";
+    }
+    
+    public class CleanupConfig
+    {
+        public string TargetDirectory { get; set; } = "";
+        public int DaysToKeep { get; set; } = 30;
+        public string FilePattern { get; set; } = "*.*";
+    }
+    
+    public class WebhookConfig
+    {
+        public string Url { get; set; } = "";
+        public string Method { get; set; } = "POST";
+        public string Payload { get; set; } = "{}";
+        public Dictionary<string, string> Headers { get; set; } = new();
+    }
+    
+    public class WorkflowTaskConfig
+    {
+        public int WorkflowId { get; set; }
+    }
+
+    private EmailConfig emailConfig = new();
+    private DataSyncConfig dataSyncConfig = new();
+    private ReportConfig reportConfig = new();
+    private CleanupConfig cleanupConfig = new();
+    private WebhookConfig webhookConfig = new();
+    private WorkflowTaskConfig workflowTaskConfig = new();
+
+    private List<Workflow> workflows = new();
+    
     private Dictionary<string, string> cronPresets = new()
     {
         { "Every hour", "0 * * * *" },
@@ -204,6 +331,14 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadTasks();
+        try
+        {
+            workflows = await WorkflowService.GetWorkflowsAsync() ?? new List<Workflow>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Failed to load workflows: " + ex.Message);
+        }
     }
 
     private async Task LoadTasks()
@@ -239,9 +374,78 @@
         newTask.CronExpression = cron;
     }
 
+    private void LoadConfigFromJson()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(newTask.ConfigJson)) return;
+
+            var options = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+            switch (newTask.TaskType)
+            {
+                case "email_reminder":
+                    emailConfig = System.Text.Json.JsonSerializer.Deserialize<EmailConfig>(newTask.ConfigJson, options) ?? new EmailConfig();
+                    break;
+                case "data_sync":
+                    dataSyncConfig = System.Text.Json.JsonSerializer.Deserialize<DataSyncConfig>(newTask.ConfigJson, options) ?? new DataSyncConfig();
+                    break;
+                case "report_generation":
+                    reportConfig = System.Text.Json.JsonSerializer.Deserialize<ReportConfig>(newTask.ConfigJson, options) ?? new ReportConfig();
+                    break;
+                case "cleanup":
+                    cleanupConfig = System.Text.Json.JsonSerializer.Deserialize<CleanupConfig>(newTask.ConfigJson, options) ?? new CleanupConfig();
+                    break;
+                case "webhook":
+                    webhookConfig = System.Text.Json.JsonSerializer.Deserialize<WebhookConfig>(newTask.ConfigJson, options) ?? new WebhookConfig();
+                    break;
+                case "workflow":
+                    workflowTaskConfig = System.Text.Json.JsonSerializer.Deserialize<WorkflowTaskConfig>(newTask.ConfigJson, options) ?? new WorkflowTaskConfig();
+                    break;
+            }
+        }
+        catch
+        {
+            // Ignore errors, start with empty config
+        }
+    }
+
+    private void UpdateConfigJson()
+    {
+        switch (newTask.TaskType)
+        {
+            case "email_reminder":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(emailConfig);
+                break;
+            case "data_sync":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(dataSyncConfig);
+                break;
+            case "report_generation":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(reportConfig);
+                break;
+            case "cleanup":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(cleanupConfig);
+                break;
+            case "webhook":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(webhookConfig);
+                break;
+            case "workflow":
+                newTask.ConfigJson = System.Text.Json.JsonSerializer.Serialize(workflowTaskConfig);
+                break;
+        }
+    }
+
     private void OpenAddModal()
     {
-        newTask = new ScheduledTask { IsActive = true, Timezone = "UTC" };
+        newTask = new ScheduledTask { IsActive = true, Timezone = "UTC", TaskType = "email_reminder" };
+        // Reset configs
+        emailConfig = new EmailConfig();
+        dataSyncConfig = new DataSyncConfig();
+        reportConfig = new ReportConfig();
+        cleanupConfig = new CleanupConfig();
+        webhookConfig = new WebhookConfig();
+        workflowTaskConfig = new WorkflowTaskConfig();
+        
         showModal = true;
     }
 
@@ -258,6 +462,7 @@
             IsActive = task.IsActive,
             Timezone = task.Timezone
         };
+        LoadConfigFromJson();
         showModal = true;
     }
 
@@ -265,6 +470,7 @@
     {
         try
         {
+            UpdateConfigJson();
             if (newTask.Id.HasValue)
             {
                 await ScheduledTaskService.UpdateScheduledTaskAsync(newTask);

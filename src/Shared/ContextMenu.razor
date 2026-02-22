@@ -36,6 +36,16 @@
 </div>
 
 @code {
+    public class ContextMenuItem
+    {
+        public string Label { get; set; } = "";
+        public string? Icon { get; set; }
+        public string? Action { get; set; }
+        public object? Data { get; set; }
+        public bool IsDivider { get; set; }
+        public bool IsDisabled { get; set; }
+    }
+
     [Parameter]
     public List<ContextMenuItem> MenuItems { get; set; } = new();
 
@@ -60,14 +70,4 @@
     {
         // This can be used to show custom context menu
     }
-}
-
-public class ContextMenuItem
-{
-    public string Label { get; set; } = "";
-    public string? Icon { get; set; }
-    public string? Action { get; set; }
-    public object? Data { get; set; }
-    public bool IsDivider { get; set; }
-    public bool IsDisabled { get; set; }
 }

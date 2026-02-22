@@ -48,7 +48,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                     </button>
-                    <span class="text-sm text-gray-500 dark:text-gray-400 hidden md:inline">License: Active</span>
+                    <span class="text-sm text-gray-500 dark:text-gray-400 hidden md:inline">License: @(string.IsNullOrEmpty(licenseTier) ? "Active" : System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(licenseTier))</span>
                     <button @onclick="Logout" class="text-sm text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-medium border border-red-200 dark:border-red-900 rounded px-3 py-1 hover:bg-red-50 dark:hover:bg-red-900/20">
                         Logout
                     </button>
@@ -75,11 +75,13 @@
     private bool sidebarOpen = false;
     private string companyName = "The Planning Bord™";
     private bool isOnline = true;
+    private string licenseTier = "Active";
 
     protected override async Task OnInitializedAsync()
     {
         ThemeService.ThemeChanged += HandleThemeChanged;
         ThemeService.SystemThemeChanged += HandleSystemThemeChanged;
+        AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
 
         // Initialize keyboard shortcuts
         await JS.InvokeVoidAsync("appInterop.shortcuts.init", DotNetObjectReference.Create(this));
@@ -109,6 +111,16 @@
                 companyName = name;
             }
 
+            try
+            {
+                var state = await AuthStateProvider.GetAuthenticationStateAsync();
+                if (state.User.Identity?.IsAuthenticated == true)
+                {
+                    await LoadLicenseInfo();
+                }
+            }
+            catch { }
+
             // Update client info for audit logs
             await UpdateClientInfo();
         }
@@ -118,6 +130,36 @@
         }
 
         BackgroundService.Start();
+    }
+
+    private async void OnAuthStateChanged(Task<AuthenticationState> task)
+    {
+        try
+        {
+            var state = await task;
+            if (state.User.Identity?.IsAuthenticated == true)
+            {
+                await LoadLicenseInfo();
+                StateHasChanged();
+            }
+        }
+        catch { }
+    }
+
+    private async Task LoadLicenseInfo()
+    {
+        try
+        {
+            var licenseInfo = await SystemService.GetLicenseInfoAsync();
+            if (licenseInfo != null && !string.IsNullOrEmpty(licenseInfo.Tier))
+            {
+                licenseTier = licenseInfo.Tier;
+            }
+        }
+        catch
+        {
+            // Ignore license fetch error
+        }
     }
 
     private void HandleThemeChanged(string theme)
@@ -183,5 +225,6 @@
         ThemeService.ThemeChanged -= HandleThemeChanged;
         ThemeService.SystemThemeChanged -= HandleSystemThemeChanged;
         NetworkService.OnStatusChanged -= HandleStatusChanged;
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
     }
 }

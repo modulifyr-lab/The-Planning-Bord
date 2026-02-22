@@ -56,8 +56,8 @@
                 </AuthorizeView>
             }
 
-            <!-- Service-Only Block - Hide for Single User -->
-            @if ((businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both) && CanAccessEmployees())
+            <!-- Service-Only Block -->
+            @if (businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both)
             {
                 <AuthorizeView Roles="CEO,Manager">
                     <NavLink href="services" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
@@ -66,31 +66,34 @@
                     </NavLink>
                 </AuthorizeView>
 
-                <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="contracts" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                        <span class="mr-3">📜</span>
-                        Contracts
-                    </NavLink>
-                </AuthorizeView>
+                @if (CanAccessEmployees())
+                {
+                    <AuthorizeView Roles="CEO,Manager">
+                        <NavLink href="contracts" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                            <span class="mr-3">📜</span>
+                            Contracts
+                        </NavLink>
+                    </AuthorizeView>
 
-                <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="quotes" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                        <span class="mr-3">💬</span>
-                        Quotes
-                    </NavLink>
-                </AuthorizeView>
+                    <AuthorizeView Roles="CEO,Manager">
+                        <NavLink href="quotes" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                            <span class="mr-3">💬</span>
+                            Quotes
+                        </NavLink>
+                    </AuthorizeView>
 
-                <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="resource-planning" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                        <span class="mr-3">🗓️</span>
-                        Resource Planning
-                    </NavLink>
-                </AuthorizeView>
+                    <AuthorizeView Roles="CEO,Manager">
+                        <NavLink href="resource-planning" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                            <span class="mr-3">🗓️</span>
+                            Resource Planning
+                        </NavLink>
+                    </AuthorizeView>
 
-                <NavLink href="time-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">⏱️</span>
-                    Time Tracking
-                </NavLink>
+                    <NavLink href="time-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">⏱️</span>
+                        Time Tracking
+                    </NavLink>
+                }
             }
  
             <!-- Tools - Hide for Single User -->

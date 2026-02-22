@@ -36,7 +36,6 @@ window.appInterop = {
         checkConnection: async () => {
             if (!navigator.onLine) return false;
             try {
-                // Fetch a small resource with cache busting
                 const response = await fetch('css/app.css?_=' + new Date().getTime(), { method: 'HEAD' });
                 return response.ok;
             } catch (e) {
@@ -52,18 +51,66 @@ window.appInterop = {
             window.addEventListener('online', updateStatus);
             window.addEventListener('offline', () => dotNetHelper.invokeMethodAsync('OnConnectionStatusChanged', false));
             
-            // Polling every 30s
             setInterval(updateStatus, 30000);
             
-            // Initial check
             updateStatus();
         }
     },
 
-// Settings (LocalStorage Wrapper)
-window.appInterop.settings = {
-    get: (key) => localStorage.getItem(key),
-    set: (key, value) => localStorage.setItem(key, value)
+    // Settings (LocalStorage Wrapper)
+    settings: {
+        get: (key) => localStorage.getItem(key),
+        set: (key, value) => localStorage.setItem(key, value)
+    },
+
+    // Global keyboard shortcuts
+    shortcuts: {
+        init: (dotNetHelper) => {
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                    e.preventDefault();
+                    const searchInput = document.querySelector('input[placeholder*="Search"]');
+                    if (searchInput) {
+                        searchInput.focus();
+                    }
+                }
+                
+                if (e.altKey && !e.ctrlKey && !e.metaKey) {
+                    const target = e.target;
+                    const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+                    
+                    if (!isInput) {
+                        switch(e.key.toLowerCase()) {
+                            case 'p':
+                                e.preventDefault();
+                                window.location.href = '/projects';
+                                break;
+                            case 'd':
+                                e.preventDefault();
+                                window.location.href = '/';
+                                break;
+                            case 'i':
+                                e.preventDefault();
+                                window.location.href = '/inventory';
+                                break;
+                            case 'e':
+                                e.preventDefault();
+                                window.location.href = '/employees';
+                                break;
+                            case 'c':
+                                e.preventDefault();
+                                window.location.href = '/clients';
+                                break;
+                            case 's':
+                                e.preventDefault();
+                                window.location.href = '/services';
+                                break;
+                        }
+                    }
+                }
+            });
+        }
+    }
 };
 
 // File Download / Export
@@ -120,55 +167,19 @@ window.getMachineId = () => {
   return id;
 };
 
-// Global keyboard shortcuts
-window.appInterop.shortcuts = {
-    init: (dotNetHelper) => {
-        document.addEventListener('keydown', (e) => {
-            // Ctrl+K or Cmd+K to focus search
-            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-                e.preventDefault();
-                const searchInput = document.querySelector('input[placeholder*="Search"]');
-                if (searchInput) {
-                    searchInput.focus();
-                }
-            }
-            
-            // Alt+key navigation (only when not typing in input)
-            if (e.altKey && !e.ctrlKey && !e.metaKey) {
-                const target = e.target;
-                const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-                
-                if (!isInput) {
-                    switch(e.key.toLowerCase()) {
-                        case 'p':
-                            e.preventDefault();
-                            window.location.href = '/projects';
-                            break;
-                        case 'd':
-                            e.preventDefault();
-                            window.location.href = '/';
-                            break;
-                        case 'i':
-                            e.preventDefault();
-                            window.location.href = '/inventory';
-                            break;
-                        case 'e':
-                            e.preventDefault();
-                            window.location.href = '/employees';
-                            break;
-                        case 'c':
-                            e.preventDefault();
-                            window.location.href = '/clients';
-                            break;
-                        case 's':
-                            e.preventDefault();
-                            window.location.href = '/services';
-                            break;
-                    }
-                }
-            }
-        });
-    }
+// App Reset
+window.resetApp = () => {
+    // Preserve critical device settings
+    const theme = localStorage.getItem('theme_preference');
+    const machineId = localStorage.getItem('tpb_machine_id');
+    
+    // Clear all storage
+    localStorage.clear();
+    sessionStorage.clear();
+    
+    // Restore device settings
+    if (theme) localStorage.setItem('theme_preference', theme);
+    if (machineId) localStorage.setItem('tpb_machine_id', machineId);
 };
 
 // Context Menu
@@ -198,3 +209,14 @@ window.contextMenu = {
 document.addEventListener('click', () => {
     window.contextMenu.hide();
 });
+
+// Reset App State
+window.resetApp = () => {
+    try {
+        localStorage.clear();
+        sessionStorage.clear();
+        console.log('App state cleared');
+    } catch (e) {
+        console.error('Failed to clear app state', e);
+    }
+};

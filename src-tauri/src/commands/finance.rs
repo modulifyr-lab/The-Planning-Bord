@@ -1,6 +1,7 @@
 use tauri::State;
-use crate::{AppState, models::{Payment, Account, Invoice, FinanceOverview, GlAccount, GlEntry, PurchaseOrder}};
+use crate::{AppState, models::{Payment, Account, Invoice, FinanceOverview, GlAccount, GlEntry, PurchaseOrder, ApprovalRequest}};
 use super::auth::check_auth;
+use serde_json::json;
 
 #[tauri::command]
 pub async fn get_finance_overview(state: State<'_, AppState>, token: String) -> Result<FinanceOverview, String> {
@@ -22,6 +23,12 @@ pub async fn add_payment(state: State<'_, AppState>, payment: Payment, token: St
     let _ = db.log_activity(user.id, "create".to_string(), "Finance".to_string(), Some("Payment".to_string()), Some(id as i32), Some(format!("Added payment amount: {}", payment.amount)), None, None).await;
     drop(db);
     state.cache.invalidate_dashboard_cache().await;
+
+    // Trigger automation
+    if let Err(e) = state.automation.process_event("payment_received", "payment", id as i32, &json!(payment)).await {
+        println!("Automation error: {}", e);
+    }
+
     Ok(id)
 }
 
@@ -45,12 +52,6 @@ pub async fn delete_payment(state: State<'_, AppState>, id: i32, token: String) 
     drop(db);
     state.cache.invalidate_dashboard_cache().await;
     Ok(())
-}
-
-#[tauri::command]
-pub async fn get_finance_overview(state: State<'_, AppState>, token: String) -> Result<FinanceOverview, String> {
-    check_auth(&state, &token, vec!["CEO", "Manager", "Finance"]).await?;
-    state.db.read().await.get_finance_overview().await
 }
 
 #[tauri::command]
@@ -80,6 +81,12 @@ pub async fn create_invoice(state: State<'_, AppState>, invoice: Invoice, token:
     let db = state.db.read().await;
     let id = db.create_invoice(invoice.clone()).await?;
     let _ = db.log_activity(user.id, "create".to_string(), "Finance".to_string(), Some("Invoice".to_string()), Some(id as i32), Some(format!("Created invoice for: {}", invoice.customer_name)), None, None).await;
+    
+    // Trigger automation
+    if let Err(e) = state.automation.process_event("invoice_created", "invoice", id as i32, &json!(invoice)).await {
+        println!("Automation error: {}", e);
+    }
+
     Ok(id)
 }
 
@@ -130,9 +137,43 @@ pub async fn create_purchase_order(state: State<'_, AppState>, po: PurchaseOrder
     let user = check_auth(&state, &token, vec!["CEO", "Finance", "Inventory"]).await?;
     let mut po = po;
     po.created_by_user_id = user.id;
+
     let db = state.db.read().await;
+
+    // Check for active approval chain for PurchaseOrder
+    let chains = db.get_approval_chains().await?;
+    let po_chain = chains.iter().find(|c| c.entity_type == "PurchaseOrder" && c.is_active);
+
+    if let Some(_) = po_chain {
+        po.status = "Pending Approval".to_string();
+    }
+
     let id = db.create_purchase_order(po.clone()).await?;
     let _ = db.log_activity(user.id, "create".to_string(), "SupplyChain".to_string(), Some("PurchaseOrder".to_string()), Some(id as i32), Some(format!("Created PO for Supplier: {:?}", po.supplier_id)), None, None).await;
+
+    if let Some(chain) = po_chain {
+        let request = ApprovalRequest {
+            id: None,
+            chain_id: chain.id.unwrap_or(0),
+            entity_type: "PurchaseOrder".to_string(),
+            entity_id: id as i32,
+            current_step: 1,
+            status: "pending".to_string(),
+            requested_by: user.id,
+            requested_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            completed_at: None,
+            notes: None,
+        };
+        db.create_approval_request(request).await?;
+        
+        let _ = db.log_activity(user.id, "create".to_string(), "Approval".to_string(), Some("ApprovalRequest".to_string()), None, Some(format!("Created approval request for PurchaseOrder #{}", id)), None, None).await;
+    }
+
+    // Trigger automation
+    if let Err(e) = state.automation.process_event("purchase_order_created", "purchase_order", id as i32, &json!(po)).await {
+        println!("Automation error: {}", e);
+    }
+
     Ok(id)
 }
 
@@ -142,6 +183,14 @@ pub async fn update_purchase_order_status(state: State<'_, AppState>, id: i32, s
     let db = state.db.read().await;
     db.update_purchase_order_status(id, status.clone()).await?;
     let _ = db.log_activity(user.id, "update".to_string(), "SupplyChain".to_string(), Some("PurchaseOrder".to_string()), Some(id), Some(format!("Updated Status: {}", status)), None, None).await;
+    
+    // Trigger automation
+    if let Ok(Some(po)) = db.get_purchase_order(id).await {
+         if let Err(e) = state.automation.process_event("purchase_order_updated", "purchase_order", id, &json!(po)).await {
+            println!("Automation error: {}", e);
+        }
+    }
+
     Ok(())
 }
 
@@ -151,5 +200,14 @@ pub async fn receive_purchase_order(state: State<'_, AppState>, id: i32, token: 
     let db = state.db.read().await;
     db.receive_purchase_order(id).await?;
     let _ = db.log_activity(user.id, "receive".to_string(), "SupplyChain".to_string(), Some("PurchaseOrder".to_string()), Some(id), Some("Received PO (Goods Receipt)".to_string()), None, None).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn create_purchase_return(state: State<'_, AppState>, id: i32, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO", "Inventory"]).await?;
+    let db = state.db.read().await;
+    db.create_purchase_return(id).await?;
+    let _ = db.log_activity(user.id, "return".to_string(), "SupplyChain".to_string(), Some("PurchaseOrder".to_string()), Some(id), Some("Purchase Return Created".to_string()), None, None).await;
     Ok(())
 }

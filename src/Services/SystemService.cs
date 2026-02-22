@@ -138,66 +138,82 @@ namespace ThePlanningBord.Services
 
         public async Task<LicenseCheckResult> CheckLicenseTierAsync(string licenseKey, string machineId)
         {
-            return await _tauri.InvokeAsync<LicenseCheckResult>("check_license_tier", new { licenseKey, machineId });
+            // Use camelCase argument names as enforced by Tauri 2.0
+            return await _tauri.InvokeAsync<LicenseCheckResult>("check_license_tier", new { 
+                licenseKey, 
+                machineId 
+            });
         }
 
         public async Task<LicenseInfo> GetLicenseInfoAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LicenseInfo>("get_license_info", new { token });
         }
 
         public async Task UpdateLicenseInfoAsync(LicenseInfo licenseInfo)
         {
-            var token = await _userService.GetTokenAsync();
-            await _tauri.InvokeVoidAsync("update_license_info", new { licenseInfo, token });
+            var token = await _userService.GetTokenAsync() ?? "";
+            
+            // Explicitly map properties to ensure correct serialization
+            // and use camelCase argument name as enforced by Tauri 2.0
+            await _tauri.InvokeVoidAsync("update_license_info", new { 
+                licenseInfo = new {
+                    tier = licenseInfo.Tier,
+                    license_key = licenseInfo.LicenseKey,
+                    activation_id = licenseInfo.ActivationId,
+                    expires_at = licenseInfo.ExpiresAt,
+                    activated_at = licenseInfo.ActivatedAt
+                },
+                token
+            });
         }
 
         public async Task<LicenseLimits> GetLicenseLimitsAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LicenseLimits>("get_license_limits", new { token });
         }
 
         public async Task<LimitCheckResult> CheckUserLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_user_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckEmployeeLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_employee_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckInventoryLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_inventory_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckServiceLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_service_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckToolLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_tool_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckClientLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_client_limit", new { token });
         }
 
         public async Task<LimitCheckResult> CheckProjectLimitAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<LimitCheckResult>("check_project_limit", new { token });
         }
 
@@ -245,61 +261,61 @@ namespace ThePlanningBord.Services
 
         public async Task<List<Role>> GetRolesAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<Role>>("get_roles", new { token });
         }
 
         public async Task<long> AddRoleAsync(string name, string? description)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<long>("add_role", new { name, description, token });
         }
 
         public async Task<List<Permission>> GetPermissionsAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<Permission>>("get_permissions", new { token });
         }
 
         public async Task<List<int>> GetRolePermissionsAsync(int roleId)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<int>>("get_role_permissions", new { roleId, token });
         }
 
         public async Task UpdateRolePermissionsAsync(int roleId, List<int> permissionIds)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             await _tauri.InvokeVoidAsync("update_role_permissions", new { roleId, permissionIds, token });
         }
 
         public async Task<List<FeatureToggle>> GetFeatureTogglesAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<FeatureToggle>>("get_feature_toggles", new { token });
         }
 
         public async Task SetFeatureToggleAsync(string key, bool isEnabled)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";           
             await _tauri.InvokeVoidAsync("set_feature_toggle", new { key, isEnabled, token });
         }
 
         public async Task<List<AuditLog>> GetAuditLogsAsync(int page = 1, int pageSize = 50, int? userId = null, string? action = null, string? category = null, string? dateFrom = null, string? dateTo = null)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<AuditLog>>("get_audit_logs", new { page, pageSize, userId, action, category, dateFrom, dateTo, token });
         }
 
         public async Task<string> ExportAuditLogsAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<string>("export_audit_logs", new { token });
         }
 
         public async Task UpdateClientInfoAsync(string ipAddress, string userAgent)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             // This might fail if user is not logged in (token is empty), so check token
             if (!string.IsNullOrEmpty(token))
             {
@@ -309,49 +325,49 @@ namespace ThePlanningBord.Services
 
         public async Task<List<DashboardConfig>> GetDashboardConfigsAsync(int userId)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<List<DashboardConfig>>("get_dashboard_configs", new { userId, token });
         }
 
         public async Task<long> SaveDashboardConfigAsync(DashboardConfig config)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<long>("save_dashboard_config", new { config, token });
         }
 
         public async Task SeedDemoDataAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             await _tauri.InvokeVoidAsync("seed_demo_data", new { token });
         }
 
         public async Task ResetDatabaseAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             await _tauri.InvokeVoidAsync("reset_database", new { token });
         }
 
         public async Task<BackupResult> CreateBackupAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<BackupResult>("create_backup", new { token });
         }
 
         public async Task<BackupResult> RestoreBackupAsync(string filePath)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<BackupResult>("restore_backup", new { filePath, token });
         }
 
         public async Task SubmitFeedbackAsync(FeedbackSubmission feedback)
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             await _tauri.InvokeVoidAsync("submit_feedback", new { feedback, token });
         }
 
         public async Task<MobilePairingResult?> GenerateMobilePairingCodeAsync()
         {
-            var token = await _userService.GetTokenAsync();
+            var token = await _userService.GetTokenAsync() ?? "";
             return await _tauri.InvokeAsync<MobilePairingResult?>("generate_mobile_pairing", new { token });
         }
     }

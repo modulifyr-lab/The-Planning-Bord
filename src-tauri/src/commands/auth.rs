@@ -10,6 +10,7 @@ use uuid::Uuid;
 use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey};
 use serde::{Deserialize, Serialize};
 use crate::{AppState, models::{User, LoginResponse, Invite}};
+use crate::db::postgres_init;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct InviteClaims {
@@ -112,7 +113,7 @@ pub async fn register_user(state: State<'_, AppState>, mut user: User, password_
 #[tauri::command]
 pub async fn verify_connection(connection_string: String) -> Result<bool, String> {
     let conn = crate::add_connect_timeout(&connection_string);
-    db::postgres_init::init_db(&conn).await
+    postgres_init::init_db(&conn).await
     .map_err(|e| format!("Connection failed: {:?}", e))?;
     Ok(true)
 }
@@ -247,6 +248,13 @@ pub async fn get_all_invites(state: State<'_, AppState>, token: String) -> Resul
     let _ = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
     let db = state.db.read().await;
     db.get_invites().await
+}
+
+#[tauri::command]
+pub async fn get_users(state: State<'_, AppState>, token: String) -> Result<Vec<User>, String> {
+    let _ = check_auth(&state, &token, vec!["CEO", "Manager", "HR"]).await?;
+    let db = state.db.read().await;
+    db.get_users().await
 }
 
 #[tauri::command]

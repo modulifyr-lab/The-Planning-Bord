@@ -194,4 +194,19 @@ namespace ThePlanningBord.Models
         [JsonPropertyName("connection_string")]
         public string ConnectionString { get; set; } = string.Empty;
     }
+
+    public class SystemSettings
+    {
+        [JsonPropertyName("id")]
+        public int? Id { get; set; }
+
+        [JsonPropertyName("smtp_config")]
+        public SmtpConfig? SmtpConfig { get; set; }
+
+        [JsonPropertyName("updated_at")]
+        public string? UpdatedAt { get; set; }
+
+        [JsonPropertyName("updated_by_user_id")]
+        public int? UpdatedByUserId { get; set; }
+    }
 }

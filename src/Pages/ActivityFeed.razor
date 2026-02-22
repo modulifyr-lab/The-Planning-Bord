@@ -11,7 +11,7 @@
     <div class="flex justify-between items-center mb-6">
         <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Activity Feed</h3>
         <div class="flex items-center space-x-2">
-            <select @bind="selectedEntityType" @onchange="LoadFeed" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm">
+            <select @bind="selectedEntityType" @bind:after="LoadFeed" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm">
                 <option value="">All Entities</option>
                 <option value="task">Task</option>
                 <option value="project">Project</option>

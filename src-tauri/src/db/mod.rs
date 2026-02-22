@@ -23,6 +23,7 @@ pub trait Database: Send + Sync {
 
     // Users & Auth
     async fn check_username_exists(&self, username: String) -> Result<bool, String>;
+    async fn get_users(&self) -> Result<Vec<User>, String>;
     async fn get_user_by_username(&self, username: String) -> Result<Option<User>, String>;
     async fn create_user(&self, user: User) -> Result<i64, String>;
     async fn update_user(&self, user: User) -> Result<(), String>;
@@ -64,6 +65,7 @@ pub trait Database: Send + Sync {
     async fn get_tasks_by_employee(&self, employee_id: i32) -> Result<Vec<Task>, String>;
     async fn add_task(&self, task: Task) -> Result<i64, String>;
     async fn update_task(&self, task: Task) -> Result<(), String>;
+    async fn update_task_status(&self, id: i32, status: String) -> Result<(), String>;
     async fn delete_task(&self, id: i32) -> Result<(), String>;
 
     // Attendance
@@ -177,6 +179,10 @@ pub trait Database: Send + Sync {
     async fn save_business_configuration(&self, config: BusinessConfiguration) -> Result<i64, String>;
     async fn update_business_configuration(&self, config: BusinessConfiguration) -> Result<(), String>;
 
+    // System Settings (e.g. SMTP)
+    async fn get_system_settings(&self) -> Result<Option<SystemSettings>, String>;
+    async fn save_system_settings(&self, settings: SystemSettings, user_id: i32) -> Result<(), String>;
+
     // Services
     async fn get_services(&self) -> Result<Vec<Service>, String>;
     async fn add_service(&self, service: Service) -> Result<i64, String>;
@@ -194,7 +200,9 @@ pub trait Database: Send + Sync {
     async fn get_sales_orders(&self) -> Result<Vec<SalesOrder>, String>;
     async fn get_sales_order(&self, id: i32) -> Result<Option<SalesOrder>, String>;
     async fn create_sales_order(&self, order: SalesOrder) -> Result<i64, String>;
+    async fn update_sales_order_status(&self, id: i32, status: String) -> Result<(), String>;
     async fn ship_sales_order(&self, id: i32) -> Result<(), String>;
+    async fn create_sales_return(&self, id: i32) -> Result<(), String>;
 
     // Time Entries
     async fn get_time_entries(&self, employee_id: Option<i32>, client_id: Option<i32>, project_id: Option<i32>) -> Result<Vec<TimeEntry>, String>;
@@ -230,6 +238,7 @@ pub trait Database: Send + Sync {
     async fn create_purchase_order(&self, po: PurchaseOrder) -> Result<i64, String>;
     async fn update_purchase_order_status(&self, id: i32, status: String) -> Result<(), String>;
     async fn receive_purchase_order(&self, id: i32) -> Result<(), String>;
+    async fn create_purchase_return(&self, id: i32) -> Result<(), String>;
 
     // License Management
     async fn get_license_info(&self) -> Result<LicenseInfo, String>;

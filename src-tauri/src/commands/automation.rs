@@ -12,8 +12,9 @@ pub async fn get_workflows(state: State<'_, AppState>, token: String) -> Result<
 pub async fn add_workflow(state: State<'_, AppState>, workflow: Workflow, token: String) -> Result<i64, String> {
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
     let db = state.db.read().await;
+    let workflow_name = workflow.name.clone();
     let id = db.add_workflow(workflow).await?;
-    let _ = db.log_activity(user.id, "create".to_string(), "Workflow".to_string(), Some("Workflow".to_string()), Some(id as i32), Some(format!("Created workflow: {}", workflow.name)), None, None).await;
+    let _ = db.log_activity(user.id, "create".to_string(), "Workflow".to_string(), Some("Workflow".to_string()), Some(id as i32), Some(format!("Created workflow: {}", workflow_name)), None, None).await;
     Ok(id)
 }
 
@@ -86,7 +87,7 @@ pub async fn delete_workflow_action(state: State<'_, AppState>, id: i32, token: 
 #[tauri::command]
 pub async fn get_workflow_executions(state: State<'_, AppState>, workflow_id: i32, token: String) -> Result<Vec<WorkflowExecution>, String> {
     check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    state.db.read().await.get_workflow_executions(workflow_id).await
+    state.db.read().await.get_workflow_executions(Some(workflow_id)).await
 }
 
 #[tauri::command]
@@ -144,7 +145,7 @@ pub async fn delete_approval_step(state: State<'_, AppState>, id: i32, token: St
 pub async fn get_approval_requests(state: State<'_, AppState>, entity_type: Option<String>, status: Option<String>, token: String) -> Result<Vec<ApprovalRequest>, String> {
     let user = check_auth(&state, &token, vec![]).await?;
     let db = state.db.read().await;
-    let requests = db.get_approval_requests(entity_type.clone(), status.clone()).await?;
+    let requests = db.get_approval_requests(entity_type.clone(), None, status.clone()).await?;
     
     if user.role == "CEO" || user.role == "Manager" {
         Ok(requests)
@@ -167,7 +168,7 @@ pub async fn approve_request(state: State<'_, AppState>, request_id: i32, action
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
     let db = state.db.read().await;
     
-    let requests = db.get_approval_requests(None, Some("pending".to_string())).await?;
+    let requests = db.get_approval_requests(None, None, Some("pending".to_string())).await?;
     let request = requests.into_iter().find(|r| r.id == Some(request_id))
         .ok_or("Approval request not found")?;
     
@@ -184,10 +185,11 @@ pub async fn approve_request(state: State<'_, AppState>, request_id: i32, action
     };
     
     db.add_approval_action(approval_action).await?;
+    let entity_type = request.entity_type.clone();
     db.update_approval_request(ApprovalRequest { 
         id: Some(request_id), 
         chain_id: request.chain_id, 
-        entity_type: request.entity_type, 
+        entity_type, 
         entity_id: request.entity_id, 
         current_step: request.current_step, 
         status: new_status.to_string(), 

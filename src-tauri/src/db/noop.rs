@@ -31,6 +31,7 @@ impl Database for NoOpDatabase {
     async fn get_tasks_by_employee(&self, _employee_id: i32) -> Result<Vec<Task>, String> { Err("DB not configured".into()) }
     async fn add_task(&self, _task: Task) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_task(&self, _task: Task) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn update_task_status(&self, _id: i32, _status: String) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_task(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
 
     // Attendance
@@ -77,8 +78,9 @@ impl Database for NoOpDatabase {
     async fn get_company_name(&self) -> Result<Option<String>, String> { Err("DB not configured".into()) }
 
     // Users & Auth
-    async fn check_username_exists(&self, _username: String) -> Result<bool, String> { Err("DB not configured".into()) }
-    async fn get_user_by_username(&self, _username: String) -> Result<Option<User>, String> { Err("DB not configured".into()) }
+    async fn check_username_exists(&self, _username: String) -> Result<bool, String> { Ok(false) }
+    async fn get_users(&self) -> Result<Vec<User>, String> { Ok(Vec::new()) }
+    async fn get_user_by_username(&self, _username: String) -> Result<Option<User>, String> { Ok(None) }
     async fn create_user(&self, _user: User) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_user(&self, _user: User) -> Result<(), String> { Err("DB not configured".into()) }
     async fn update_user_last_login(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
@@ -161,6 +163,10 @@ impl Database for NoOpDatabase {
     async fn save_business_configuration(&self, _config: BusinessConfiguration) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_business_configuration(&self, _config: BusinessConfiguration) -> Result<(), String> { Err("DB not configured".into()) }
 
+    // System Settings
+    async fn get_system_settings(&self) -> Result<Option<SystemSettings>, String> { Err("DB not configured".into()) }
+    async fn save_system_settings(&self, _settings: SystemSettings, _user_id: i32) -> Result<(), String> { Err("DB not configured".into()) }
+
     // Services
     async fn get_services(&self) -> Result<Vec<Service>, String> { Err("DB not configured".into()) }
     async fn add_service(&self, _service: Service) -> Result<i64, String> { Err("DB not configured".into()) }
@@ -178,7 +184,9 @@ impl Database for NoOpDatabase {
     async fn get_sales_orders(&self) -> Result<Vec<SalesOrder>, String> { Err("DB not configured".into()) }
     async fn get_sales_order(&self, _id: i32) -> Result<Option<SalesOrder>, String> { Err("DB not configured".into()) }
     async fn create_sales_order(&self, _order: SalesOrder) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn update_sales_order_status(&self, _id: i32, _status: String) -> Result<(), String> { Err("DB not configured".into()) }
     async fn ship_sales_order(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn create_sales_return(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
 
     // Time Entries
     async fn get_time_entries(&self, _employee_id: Option<i32>, _client_id: Option<i32>, _project_id: Option<i32>) -> Result<Vec<TimeEntry>, String> { Err("DB not configured".into()) }
@@ -217,6 +225,7 @@ impl Database for NoOpDatabase {
     async fn create_purchase_order(&self, _po: PurchaseOrder) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_purchase_order_status(&self, _id: i32, _status: String) -> Result<(), String> { Err("DB not configured".into()) }
     async fn receive_purchase_order(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn create_purchase_return(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
 
     // Project Timeline
     async fn get_project_timeline(&self, _project_id: i32) -> Result<ProjectTimeline, String> { Err("DB not configured".into()) }
@@ -239,43 +248,43 @@ impl Database for NoOpDatabase {
     async fn get_project_count(&self) -> Result<i32, String> { Ok(0) }
 
     // Workflows
-    async fn get_workflows(&self) -> Result<Vec<Workflow>, String> { Err("DB not configured".into()) }
+    async fn get_workflows(&self) -> Result<Vec<Workflow>, String> { Ok(Vec::new()) }
     async fn add_workflow(&self, _workflow: Workflow) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_workflow(&self, _workflow: Workflow) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_workflow(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
-    async fn get_workflow_triggers(&self, _workflow_id: i32) -> Result<Vec<WorkflowTrigger>, String> { Err("DB not configured".into()) }
+    async fn get_workflow_triggers(&self, _workflow_id: i32) -> Result<Vec<WorkflowTrigger>, String> { Ok(Vec::new()) }
     async fn add_workflow_trigger(&self, _trigger: WorkflowTrigger) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_workflow_trigger(&self, _trigger: WorkflowTrigger) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_workflow_trigger(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
-    async fn get_workflow_actions(&self, _workflow_id: i32) -> Result<Vec<WorkflowAction>, String> { Err("DB not configured".into()) }
+    async fn get_workflow_actions(&self, _workflow_id: i32) -> Result<Vec<WorkflowAction>, String> { Ok(Vec::new()) }
     async fn add_workflow_action(&self, _action: WorkflowAction) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_workflow_action(&self, _action: WorkflowAction) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_workflow_action(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
     async fn log_workflow_execution(&self, _execution: WorkflowExecution) -> Result<i64, String> { Err("DB not configured".into()) }
-    async fn get_workflow_executions(&self, _workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String> { Err("DB not configured".into()) }
+    async fn get_workflow_executions(&self, _workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String> { Ok(Vec::new()) }
 
     // Approval Chains
-    async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String> { Err("DB not configured".into()) }
+    async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String> { Ok(Vec::new()) }
     async fn add_approval_chain(&self, _chain: ApprovalChain) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_approval_chain(&self, _chain: ApprovalChain) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_approval_chain(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
-    async fn get_approval_steps(&self, _chain_id: i32) -> Result<Vec<ApprovalStep>, String> { Err("DB not configured".into()) }
+    async fn get_approval_steps(&self, _chain_id: i32) -> Result<Vec<ApprovalStep>, String> { Ok(Vec::new()) }
     async fn add_approval_step(&self, _step: ApprovalStep) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_approval_step(&self, _step: ApprovalStep) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_approval_step(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
-    async fn get_approval_requests(&self, _entity_type: Option<String>, _entity_id: Option<i32>, _status: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Err("DB not configured".into()) }
+    async fn get_approval_requests(&self, _entity_type: Option<String>, _entity_id: Option<i32>, _status: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Ok(Vec::new()) }
     async fn create_approval_request(&self, _request: ApprovalRequest) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_approval_request(&self, _request: ApprovalRequest) -> Result<(), String> { Err("DB not configured".into()) }
     async fn add_approval_action(&self, _action: ApprovalAction) -> Result<i64, String> { Err("DB not configured".into()) }
-    async fn get_pending_approvals(&self, _user_id: Option<i32>, _role: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Err("DB not configured".into()) }
+    async fn get_pending_approvals(&self, _user_id: Option<i32>, _role: Option<String>) -> Result<Vec<ApprovalRequest>, String> { Ok(Vec::new()) }
 
     // Scheduled Tasks
-    async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String> { Err("DB not configured".into()) }
+    async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String> { Ok(Vec::new()) }
     async fn add_scheduled_task(&self, _task: ScheduledTask) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn update_scheduled_task(&self, _task: ScheduledTask) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_scheduled_task(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
     async fn log_scheduled_task_execution(&self, _log: ScheduledTaskLog) -> Result<i64, String> { Err("DB not configured".into()) }
-    async fn get_scheduled_task_logs(&self, _task_id: i32) -> Result<Vec<ScheduledTaskLog>, String> { Err("DB not configured".into()) }
+    async fn get_scheduled_task_logs(&self, _task_id: i32) -> Result<Vec<ScheduledTaskLog>, String> { Ok(Vec::new()) }
 
     // Notification Templates & Notifications
     async fn get_notification_templates(&self) -> Result<Vec<NotificationTemplate>, String> { Err("DB not configured".into()) }

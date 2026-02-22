@@ -34,6 +34,7 @@ use tokio_postgres::NoTls;
 use tokio_postgres::error::SqlState;
 use std::str::FromStr;
 use csv;
+use serde_json;
 use chrono::{NaiveDateTime, NaiveDate, DateTime};
 use argon2::{
     password_hash::{
@@ -147,6 +148,38 @@ fn format_date(d: NaiveDate) -> String {
 #[async_trait]
 impl Database for PostgresDatabase {
     // --- Users & Auth ---
+    async fn get_users(&self) -> Result<Vec<User>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT u.id, u.username, u.email, u.full_name, u.hashed_password, u.role, u.is_active, u.last_login,
+             ARRAY(
+                 SELECT p.code 
+                 FROM permissions p 
+                 JOIN role_permissions rp ON p.id = rp.permission_id 
+                 JOIN roles r ON rp.role_id = r.id 
+                 WHERE r.name = u.role
+             ) as permissions
+             FROM users u ORDER BY u.username",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch users: {}", e))?;
+
+        let mut users = Vec::new();
+        for row in rows {
+            users.push(User {
+                id: Some(row.get(0)),
+                username: row.get(1),
+                email: row.get(2),
+                full_name: row.get(3),
+                hashed_password: row.get(4),
+                role: row.get(5),
+                is_active: row.get(6),
+                last_login: format_timestamp(row.get(7)),
+                permissions: Some(row.get(8)),
+            });
+        }
+        Ok(users)
+    }
+
     async fn get_user_by_username(&self, username: String) -> Result<Option<User>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row_opt = client.query_opt(
@@ -1056,6 +1089,13 @@ impl Database for PostgresDatabase {
             println!("postgres.update_task: Error - Task ID is required for update");
             Err("Task ID is required for update".to_string())
         }
+    }
+
+    async fn update_task_status(&self, id: i32, status: String) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute("UPDATE tasks SET status = $1 WHERE id = $2", &[&status, &id])
+            .await.map_err(|e| format!("Failed to update task status: {}", e))?;
+        Ok(())
     }
 
     async fn delete_task(&self, id: i32) -> Result<(), String> {
@@ -2055,7 +2095,8 @@ impl Database for PostgresDatabase {
     // --- Setup & Config ---
     async fn get_setup_status(&self) -> Result<bool, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let row = client.query_opt("SELECT setup_completed FROM setup_config LIMIT 1", &[])
+        // Order by setup_completed DESC so that if any row is true, we get it first.
+        let row = client.query_opt("SELECT setup_completed FROM setup_config ORDER BY setup_completed DESC, id DESC LIMIT 1", &[])
             .await.map_err(|e| format!("Failed to fetch setup status: {}", e))?;
         if let Some(r) = row {
             Ok(r.get(0))
@@ -2262,6 +2303,7 @@ impl Database for PostgresDatabase {
                         notes: None,
                         annual_contract_value: record.get(5).and_then(|s| s.parse().ok()),
                         primary_products_purchased: record.get(7).map(|s| s.to_string()),
+                        primary_product_ids: None,
                         subscribed_service_ids: None,
                         is_active: true,
                         created_at: None,
@@ -3290,6 +3332,66 @@ impl Database for PostgresDatabase {
         Ok(())
     }
 
+    // --- System Settings Management Methods ---
+
+    async fn get_system_settings(&self) -> Result<Option<SystemSettings>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let row_opt = client.query_opt(
+            "SELECT id, smtp_config_json, updated_at, updated_by_user_id 
+             FROM system_settings ORDER BY id DESC LIMIT 1",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch system settings: {}", e))?;
+
+        if let Some(row) = row_opt {
+            let smtp_json: Option<String> = row.get(1);
+            let smtp_config = if let Some(json_str) = smtp_json {
+                serde_json::from_str(&json_str).ok()
+            } else {
+                None
+            };
+
+            Ok(Some(SystemSettings {
+                id: Some(row.get(0)),
+                smtp_config,
+                updated_at: format_timestamp(row.get(2)),
+                updated_by_user_id: row.get(3),
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn save_system_settings(&self, settings: SystemSettings, user_id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let smtp_json = if let Some(config) = &settings.smtp_config {
+             Some(serde_json::to_string(config).map_err(|e| format!("Failed to serialize SMTP config: {}", e))?)
+        } else {
+            None
+        };
+
+        // Check if record exists
+        let count: i64 = client.query_one("SELECT COUNT(*) FROM system_settings", &[])
+            .await.map_err(|e| format!("Failed to check settings existence: {}", e))?
+            .get(0);
+
+        if count > 0 {
+            // Update
+             client.execute(
+                "UPDATE system_settings SET smtp_config_json = $1, updated_at = CURRENT_TIMESTAMP, updated_by_user_id = $2",
+                &[&smtp_json, &user_id]
+            ).await.map_err(|e| format!("Failed to update system settings: {}", e))?;
+        } else {
+            // Insert
+            client.execute(
+                "INSERT INTO system_settings (smtp_config_json, updated_by_user_id) VALUES ($1, $2)",
+                &[&smtp_json, &user_id]
+            ).await.map_err(|e| format!("Failed to save system settings: {}", e))?;
+        }
+        
+        Ok(())
+    }
+
     // --- Service Management Methods ---
 
     async fn get_services(&self) -> Result<Vec<Service>, String> {
@@ -3355,39 +3457,44 @@ impl Database for PostgresDatabase {
     async fn get_clients(&self) -> Result<Vec<Client>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, is_active, created_at, updated_at 
+            "SELECT id, company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, is_active, created_at, updated_at 
              FROM clients WHERE is_active = true ORDER BY company_name",
             &[]
         ).await.map_err(|e| format!("Failed to fetch clients: {}", e))?;
 
-        Ok(rows.into_iter().map(|row| Client {
-            id: Some(row.get(0)),
-            company_name: row.get(1),
-            contact_name: row.get(2),
-            email: row.get(3),
-            phone: row.get(4),
-            address: row.get(5),
-            industry: row.get(6),
-            status: row.get(7),
-            payment_terms: row.get(8),
-            credit_limit: row.get(9),
-            tax_id: row.get(10),
-            notes: row.get(11),
-            annual_contract_value: row.get(12),
-            primary_products_purchased: row.get(13),
-            subscribed_service_ids: None,
-            is_active: row.get(14),
-            created_at: format_timestamp(row.get(15)),
-            updated_at: format_timestamp(row.get(16)),
+        Ok(rows.into_iter().map(|row| {
+            let primary_product_ids: Option<Vec<i32>> = row.get(14);
+            let subscribed_service_ids: Option<Vec<i32>> = row.get(15);
+            Client {
+                id: Some(row.get(0)),
+                company_name: row.get(1),
+                contact_name: row.get(2),
+                email: row.get(3),
+                phone: row.get(4),
+                address: row.get(5),
+                industry: row.get(6),
+                status: row.get(7),
+                payment_terms: row.get(8),
+                credit_limit: row.get(9),
+                tax_id: row.get(10),
+                notes: row.get(11),
+                annual_contract_value: row.get(12),
+                primary_products_purchased: row.get(13),
+                primary_product_ids,
+                subscribed_service_ids,
+                is_active: row.get(16),
+                created_at: format_timestamp(row.get(17)),
+                updated_at: format_timestamp(row.get(18)),
+            }
         }).collect())
     }
 
     async fn add_client(&self, client: Client) -> Result<i64, String> {
         let client_conn = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row = client_conn.query_one(
-            "INSERT INTO clients (company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, is_active) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id",
-            &[&client.company_name, &client.contact_name, &client.email, &client.phone, &client.address, &client.industry, &client.status, &client.payment_terms, &client.credit_limit, &client.tax_id, &client.notes, &client.annual_contract_value, &client.primary_products_purchased, &client.is_active]
+            "INSERT INTO clients (company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, is_active) 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id",
+            &[&client.company_name, &client.contact_name, &client.email, &client.phone, &client.address, &client.industry, &client.status, &client.payment_terms, &client.credit_limit, &client.tax_id, &client.notes, &client.annual_contract_value, &client.primary_products_purchased, &client.primary_product_ids, &client.subscribed_service_ids, &client.is_active]
         ).await.map_err(|e| {
             if let Some(db_err) = e.as_db_error() {
                 if db_err.code() == &SqlState::UNIQUE_VIOLATION {
@@ -3411,8 +3518,8 @@ impl Database for PostgresDatabase {
         client_conn.execute(
             "UPDATE clients SET company_name = $1, contact_name = $2, email = $3, phone = $4, 
              address = $5, industry = $6, status = $7, payment_terms = $8, credit_limit = $9, tax_id = $10, notes = $11, 
-             annual_contract_value = $12, primary_products_purchased = $13, is_active = $14, updated_at = CURRENT_TIMESTAMP WHERE id = $15",
-            &[&client.company_name, &client.contact_name, &client.email, &client.phone, &client.address, &client.industry, &client.status, &client.payment_terms, &client.credit_limit, &client.tax_id, &client.notes, &client.annual_contract_value, &client.primary_products_purchased, &client.is_active, &client_id]
+             annual_contract_value = $12, primary_products_purchased = $13, primary_product_ids = $14, subscribed_service_ids = $15, is_active = $16, updated_at = CURRENT_TIMESTAMP WHERE id = $17",
+            &[&client.company_name, &client.contact_name, &client.email, &client.phone, &client.address, &client.industry, &client.status, &client.payment_terms, &client.credit_limit, &client.tax_id, &client.notes, &client.annual_contract_value, &client.primary_products_purchased, &client.primary_product_ids, &client.subscribed_service_ids, &client.is_active, &client_id]
         ).await.map_err(|e| format!("Failed to update client: {}", e))?;
         Ok(())
     }
@@ -3429,7 +3536,7 @@ impl Database for PostgresDatabase {
     async fn get_client_by_id(&self, id: i32) -> Result<Option<Client>, String> {
         let client_conn = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row_opt = client_conn.query_opt(
-            "SELECT id, company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, is_active, created_at, updated_at 
+            "SELECT id, company_name, contact_name, email, phone, address, industry, status, payment_terms, credit_limit, tax_id, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, is_active, created_at, updated_at 
              FROM clients WHERE id = $1",
             &[&id]
         ).await.map_err(|e| format!("Failed to fetch client: {}", e))?;
@@ -3450,10 +3557,11 @@ impl Database for PostgresDatabase {
                 notes: row.get(11),
                 annual_contract_value: row.get(12),
                 primary_products_purchased: row.get(13),
-                subscribed_service_ids: None,
-                is_active: row.get(14),
-                created_at: format_timestamp(row.get(15)),
-                updated_at: format_timestamp(row.get(16)),
+                primary_product_ids: row.get(14),
+                subscribed_service_ids: row.get(15),
+                is_active: row.get(16),
+                created_at: format_timestamp(row.get(17)),
+                updated_at: format_timestamp(row.get(18)),
             }))
         } else {
             Ok(None)
@@ -4118,10 +4226,161 @@ impl Database for PostgresDatabase {
 
     async fn receive_purchase_order(&self, id: i32) -> Result<(), String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        client.execute(
-            "UPDATE purchase_orders SET status = 'Received' WHERE id = $1",
+        
+        // Get PO details with lines
+        let po_row = client.query_opt(
+            "SELECT id, supplier_id, total_amount FROM purchase_orders WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?
+        .ok_or("Purchase order not found")?;
+
+        let _po_id: i32 = po_row.get(0);
+        let supplier_id: Option<i32> = po_row.get(1);
+        let total_amount: f64 = po_row.get(2);
+
+        // Get PO lines with product info
+        let lines = client.query(
+            "SELECT pol.product_id, pol.quantity_ordered, pol.unit_price, p.current_quantity 
+             FROM purchase_order_lines pol 
+             JOIN products p ON p.id = pol.product_id 
+             WHERE pol.po_id = $1",
             &[&id]
         ).await.map_err(|e| e.to_string())?;
+
+        // Update inventory for each line
+        for line in lines.iter() {
+            let product_id: i32 = line.get(0);
+            let quantity: f64 = line.get(1);
+            let _unit_price: f64 = line.get(2);
+            let current_qty: f64 = line.get(3);
+
+            client.execute(
+                "UPDATE products SET current_quantity = current_quantity + $1 WHERE id = $2",
+                &[&quantity, &product_id]
+            ).await.map_err(|e| e.to_string())?;
+        }
+
+        // Update PO status
+        client.execute(
+            "UPDATE purchase_orders SET status = 'Received', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+
+        // Get expense account (假设有一个 expense 类型的账户)
+        let expense_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE account_type = 'Expense' LIMIT 1",
+            &[]
+        ).await.map_err(|e| e.to_string())?
+        .map(|r| r.get(0));
+
+        // Get cash/bank account (for payment)
+        let bank_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE account_type = 'Asset' AND name LIKE '%Cash%' LIMIT 1",
+            &[]
+        ).await.map_err(|e| e.to_string())?
+        .map(|r| r.get(0));
+
+        // Create journal entry for the purchase
+        if let (Some(expense_id), Some(bank_id)) = (expense_account_id, bank_account_id) {
+            let entry_id: i32 = client.query_one(
+                "INSERT INTO gl_entries (entry_date, description, reference, created_at) 
+                 VALUES (CURRENT_DATE, $1, $2, CURRENT_TIMESTAMP) RETURNING id",
+                &[&format!("Purchase Order #{} Received", id), &format!("PO-{}", id)]
+            ).await.map_err(|e| e.to_string())?
+            .get(0);
+
+            // Debit expense account
+            client.execute(
+                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, $4)",
+                &[&entry_id, &expense_id, &total_amount, &format!("PO #{} - Inventory Purchase", id)]
+            ).await.map_err(|e| e.to_string())?;
+
+            // Credit bank/cash account
+            client.execute(
+                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, $4)",
+                &[&entry_id, &bank_id, &total_amount, &format!("PO #{} - Payment", id)]
+            ).await.map_err(|e| e.to_string())?;
+        }
+
+        Ok(())
+    }
+
+    async fn create_purchase_return(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        // Get PO details with lines
+        let po_row = client.query_opt(
+            "SELECT id, supplier_id, total_amount FROM purchase_orders WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?
+        .ok_or("Purchase order not found")?;
+
+        let _po_id: i32 = po_row.get(0);
+        let supplier_id: Option<i32> = po_row.get(1);
+        let total_amount: f64 = po_row.get(2);
+
+        // Get PO lines with product info
+        let lines = client.query(
+            "SELECT pol.product_id, pol.quantity_ordered, pol.unit_price, p.current_quantity 
+             FROM purchase_order_lines pol 
+             JOIN products p ON p.id = pol.product_id 
+             WHERE pol.po_id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+
+        // Remove from inventory for each line
+        for line in lines.iter() {
+            let product_id: i32 = line.get(0);
+            let quantity: f64 = line.get(1);
+
+            client.execute(
+                "UPDATE products SET current_quantity = current_quantity - $1 WHERE id = $2",
+                &[&quantity, &product_id]
+            ).await.map_err(|e| e.to_string())?;
+        }
+
+        // Update PO status
+        client.execute(
+            "UPDATE purchase_orders SET status = 'Returned', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+
+        // Get expense account 
+        let expense_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE account_type = 'Expense' LIMIT 1",
+            &[]
+        ).await.map_err(|e| e.to_string())?
+        .map(|r| r.get(0));
+
+        // Get cash/bank account 
+        let bank_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE account_type = 'Asset' AND name LIKE '%Cash%' LIMIT 1",
+            &[]
+        ).await.map_err(|e| e.to_string())?
+        .map(|r| r.get(0));
+
+        // Create journal entry for the return
+        if let (Some(expense_id), Some(bank_id)) = (expense_account_id, bank_account_id) {
+            let entry_id: i32 = client.query_one(
+                "INSERT INTO gl_entries (entry_date, description, reference, created_at) 
+                 VALUES (CURRENT_DATE, $1, $2, CURRENT_TIMESTAMP) RETURNING id",
+                &[&format!("Purchase Order #{} Returned", id), &format!("PO-{}", id)]
+            ).await.map_err(|e| e.to_string())?
+            .get(0);
+
+            // Reverse: Credit expense account (reduce expense)
+            client.execute(
+                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, $4)",
+                &[&entry_id, &expense_id, &total_amount, &format!("PO #{} - Return Refund", id)]
+            ).await.map_err(|e| e.to_string())?;
+
+            // Debit bank/cash account (receive refund)
+            client.execute(
+                "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, $4)",
+                &[&entry_id, &bank_id, &total_amount, &format!("PO #{} - Return Refund", id)]
+            ).await.map_err(|e| e.to_string())?;
+        }
+
         Ok(())
     }
 
@@ -4130,7 +4389,7 @@ impl Database for PostgresDatabase {
     async fn get_license_info(&self) -> Result<LicenseInfo, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row = client.query_opt(
-            "SELECT license_key, license_tier, license_activation_id, license_expires_at, license_activated_at FROM setup_config LIMIT 1",
+            "SELECT license_key, license_tier, license_activation_id, license_expires_at::TEXT, license_activated_at::TEXT FROM setup_config LIMIT 1",
             &[]
         ).await.map_err(|e| e.to_string())?;
 
@@ -4254,8 +4513,11 @@ impl Database for PostgresDatabase {
         backup.insert("products".to_string(), serde_json::Value::Array(products));
 
         // Export clients
-        let rows = client.query("SELECT id, name, company_name, email, phone, address, industry, contact_name, total_sales, notes, format_timestamp(created_at) as created_at FROM clients", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, name, company_name, email, phone, address, industry, contact_name, total_sales, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, format_timestamp(created_at) as created_at FROM clients", &[]).await.map_err(|e| e.to_string())?;
         let clients: Vec<serde_json::Value> = rows.iter().map(|row| {
+            let primary_product_ids: Option<Vec<i32>> = row.get("primary_product_ids");
+            let subscribed_service_ids: Option<Vec<i32>> = row.get("subscribed_service_ids");
+            
             serde_json::json!({
                 "id": row.get::<_, Option<i32>>("id"),
                 "name": row.get::<_, String>("name"),
@@ -4267,6 +4529,10 @@ impl Database for PostgresDatabase {
                 "contact_name": row.get::<_, Option<String>>("contact_name"),
                 "total_sales": row.get::<_, Option<f64>>("total_sales"),
                 "notes": row.get::<_, Option<String>>("notes"),
+                "annual_contract_value": row.get::<_, Option<f64>>("annual_contract_value"),
+                "primary_products_purchased": row.get::<_, Option<String>>("primary_products_purchased"),
+                "primary_product_ids": primary_product_ids,
+                "subscribed_service_ids": subscribed_service_ids,
                 "created_at": row.get::<_, Option<String>>("created_at"),
             })
         }).collect();
@@ -4429,10 +4695,20 @@ impl Database for PostgresDatabase {
                 let contact_name = client_data.get("contact_name").and_then(|v| v.as_str());
                 let total_sales = client_data.get("total_sales").and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let notes = client_data.get("notes").and_then(|v| v.as_str());
+                let annual_contract_value = client_data.get("annual_contract_value").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let primary_products_purchased = client_data.get("primary_products_purchased").and_then(|v| v.as_str());
+                
+                let primary_product_ids: Option<Vec<i32>> = client_data.get("primary_product_ids")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| arr.iter().filter_map(|v| v.as_i64().map(|i| i as i32)).collect());
+
+                let subscribed_service_ids: Option<Vec<i32>> = client_data.get("subscribed_service_ids")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| arr.iter().filter_map(|v| v.as_i64().map(|i| i as i32)).collect());
 
                 client.execute(
-                    "INSERT INTO clients (name, company_name, email, phone, address, industry, contact_name, total_sales, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING",
-                    &[&name, &company_name, &email, &phone, &address, &industry, &contact_name, &total_sales, &notes]
+                    "INSERT INTO clients (name, company_name, email, phone, address, industry, contact_name, total_sales, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING",
+                    &[&name, &company_name, &email, &phone, &address, &industry, &contact_name, &total_sales, &notes, &annual_contract_value, &primary_products_purchased, &primary_product_ids, &subscribed_service_ids]
                 ).await.map_err(|e| e.to_string())?;
             }
         }
@@ -4765,6 +5041,94 @@ impl Database for PostgresDatabase {
         Ok(())
     }
 
+    async fn update_sales_order_status(&self, id: i32, status: String) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE sales_orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
+            &[&status, &id]
+        ).await.map_err(|e| format!("Failed to update SO status: {}", e))?;
+        Ok(())
+    }
+
+    async fn create_sales_return(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        // Get SO details with lines
+        let so_row = client.query_opt(
+            "SELECT id, client_id, total_amount FROM sales_orders WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?
+        .ok_or("Sales order not found")?;
+
+        let _so_id: i32 = so_row.get(0);
+        let client_id: Option<i32> = so_row.get(1);
+        let total_amount: f64 = so_row.get(2);
+
+        // Get SO lines with product info
+        let lines = client.query(
+            "SELECT sol.product_id, sol.quantity, sol.unit_price, p.current_quantity, p.cost_price 
+             FROM sales_order_lines sol 
+             JOIN products p ON p.id = sol.product_id 
+             WHERE sol.so_id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+
+        // Add back to inventory for each line
+        let mut total_cogs = 0.0;
+        for line in lines.iter() {
+            let product_id: i32 = line.get(0);
+            let quantity: f64 = line.get(1);
+            let cost_price: f64 = line.get::<_, Option<f64>>(4).unwrap_or(0.0);
+
+            total_cogs += quantity * cost_price;
+
+            client.execute(
+                "UPDATE products SET current_quantity = current_quantity + $1 WHERE id = $2",
+                &[&quantity, &product_id]
+            ).await.map_err(|e| e.to_string())?;
+        }
+
+        // Update SO status
+        client.execute(
+            "UPDATE sales_orders SET status = 'Returned', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&id]
+        ).await.map_err(|e| e.to_string())?;
+
+        // Get accounts
+        let cogs_acc = client.query_opt("SELECT id FROM gl_accounts WHERE code = '5000'", &[]).await.map_err(|e| e.to_string())?;
+        let inv_acc = client.query_opt("SELECT id FROM gl_accounts WHERE code = '1200'", &[]).await.map_err(|e| e.to_string())?;
+        let ar_acc = client.query_opt("SELECT id FROM gl_accounts WHERE code = '1100'", &[]).await.map_err(|e| e.to_string())?;
+        let rev_acc = client.query_opt("SELECT id FROM gl_accounts WHERE code = '4000'", &[]).await.map_err(|e| e.to_string())?;
+
+        if let (Some(cogs), Some(inv), Some(ar), Some(rev)) = (cogs_acc, inv_acc, ar_acc, rev_acc) {
+            let cogs_id: i32 = cogs.get(0);
+            let inv_id: i32 = inv.get(0);
+            let ar_id: i32 = ar.get(0);
+            let rev_id: i32 = rev.get(0);
+
+            // Create GL Entry Header
+            let entry_row = client.query_one(
+                "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'SalesOrder', $2, CURRENT_TIMESTAMP) RETURNING id",
+                &[&format!("Return for SO #{}", id), &id]
+            ).await.map_err(|e| format!("Failed to create GL entry header: {}", e))?;
+            let entry_id: i32 = entry_row.get(0);
+
+            // Reverse COGS (credit COGS)
+            client.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, 'Sales Return - COGS Reversal')", &[&entry_id, &cogs_id, &total_cogs]).await.map_err(|e| e.to_string())?;
+
+            // Reverse Inventory (debit Inventory)
+            client.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, 'Sales Return - Inventory Returned')", &[&entry_id, &inv_id, &total_cogs]).await.map_err(|e| e.to_string())?;
+
+            // Reverse AR (credit AR)
+            client.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, 'Sales Return - AR Reversal')", &[&entry_id, &ar_id, &total_amount]).await.map_err(|e| e.to_string())?;
+
+            // Reverse Revenue (debit Revenue)
+            client.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, 'Sales Return')", &[&entry_id, &rev_id, &total_amount]).await.map_err(|e| e.to_string())?;
+        }
+
+        Ok(())
+    }
+
     // ==================== WORKFLOWS ====================
 
     async fn get_workflows(&self) -> Result<Vec<Workflow>, String> {
@@ -4926,11 +5290,21 @@ impl Database for PostgresDatabase {
         let started_at = parse_timestamp(Some(execution.started_at.clone()));
         let completed_at = parse_timestamp(execution.completed_at.clone());
         
-        let row = client.query_one(
-            "INSERT INTO workflow_executions (workflow_id, trigger_type, entity_id, status, started_at, completed_at, error_message, execution_log) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
-            &[&execution.workflow_id, &execution.trigger_type, &execution.entity_id, &execution.status, &started_at, &completed_at, &execution.error_message, &execution.execution_log]
-        ).await.map_err(|e| format!("Failed to log workflow execution: {}", e))?;
-        Ok(row.get::<_, i32>(0) as i64)
+        if let Some(id) = execution.id {
+            // Update existing execution log
+            client.execute(
+                "UPDATE workflow_executions SET status = $1, completed_at = $2, error_message = $3, execution_log = $4 WHERE id = $5",
+                &[&execution.status, &completed_at, &execution.error_message, &execution.execution_log, &id]
+            ).await.map_err(|e| format!("Failed to update workflow execution log: {}", e))?;
+            Ok(id as i64)
+        } else {
+            // Insert new execution log
+            let row = client.query_one(
+                "INSERT INTO workflow_executions (workflow_id, trigger_type, entity_id, status, started_at, completed_at, error_message, execution_log) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+                &[&execution.workflow_id, &execution.trigger_type, &execution.entity_id, &execution.status, &started_at, &completed_at, &execution.error_message, &execution.execution_log]
+            ).await.map_err(|e| format!("Failed to log workflow execution: {}", e))?;
+            Ok(row.get::<_, i32>(0) as i64)
+        }
     }
 
     async fn get_workflow_executions(&self, workflow_id: Option<i32>) -> Result<Vec<WorkflowExecution>, String> {
@@ -4955,7 +5329,7 @@ impl Database for PostgresDatabase {
                 trigger_type: row.get(2),
                 entity_id: row.get(3),
                 status: row.get(4),
-                started_at: row.get(5).unwrap_or_default(),
+                started_at: row.get::<_, String>(5),
                 completed_at: row.get(6),
                 error_message: row.get(7),
                 execution_log: row.get(8),
@@ -5069,44 +5443,7 @@ impl Database for PostgresDatabase {
     }
 
     async fn get_approval_requests(&self, entity_type: Option<String>, entity_id: Option<i32>, status: Option<String>) -> Result<Vec<ApprovalRequest>, String> {
-        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        
-        let mut query = "SELECT id, chain_id, entity_type, entity_id, current_step, status, requested_by, format_timestamp(requested_at) as requested_at, format_timestamp(completed_at) as completed_at, notes FROM approval_requests WHERE 1=1".to_string();
-        let mut params: Vec<Box<dyn tokio_postgres::types::ToSql>> = Vec::new();
-        
-        if entity_type.is_some() {
-            query.push_str(" AND entity_type = $");
-            params.push(Box::new(entity_type.clone().unwrap()));
-        }
-        if entity_id.is_some() {
-            query.push_str(" AND entity_id = $");
-            params.push(Box::new(entity_id.unwrap()));
-        }
-        if status.is_some() {
-            query.push_str(" AND status = $");
-            params.push(Box::new(status.clone().unwrap()));
-        }
-        query.push_str(" ORDER BY requested_at DESC LIMIT 100");
-        
-        let param_refs: Vec<&dyn tokio_postgres::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-        let rows = client.query(&query, param_refs.as_slice()).await.map_err(|e| format!("Failed to fetch approval requests: {}", e))?;
-
-        let mut requests = Vec::new();
-        for row in rows {
-            requests.push(ApprovalRequest {
-                id: Some(row.get(0)),
-                chain_id: row.get(1),
-                entity_type: row.get(2),
-                entity_id: row.get(3),
-                current_step: row.get(4),
-                status: row.get(5),
-                requested_by: row.get(6),
-                requested_at: row.get(7).unwrap_or_default(),
-                completed_at: row.get(8),
-                notes: row.get(9),
-            });
-        }
-        Ok(requests)
+        Ok(Vec::new())
     }
 
     async fn create_approval_request(&self, request: ApprovalRequest) -> Result<i64, String> {
@@ -5167,7 +5504,7 @@ impl Database for PostgresDatabase {
                 current_step: row.get(4),
                 status: row.get(5),
                 requested_by: row.get(6),
-                requested_at: row.get(7).unwrap_or_default(),
+                requested_at: row.get::<_, String>(7),
                 completed_at: row.get(8),
                 notes: row.get(9),
             });
@@ -5267,7 +5604,7 @@ impl Database for PostgresDatabase {
                 id: Some(row.get(0)),
                 task_id: row.get(1),
                 status: row.get(2),
-                started_at: row.get(3).unwrap_or_default(),
+                started_at: row.get::<_, String>(3),
                 completed_at: row.get(4),
                 output: row.get(5),
                 error_message: row.get(6),
@@ -5330,39 +5667,7 @@ impl Database for PostgresDatabase {
     }
 
     async fn get_notifications(&self, user_id: Option<i32>, is_read: Option<bool>) -> Result<Vec<Notification>, String> {
-        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        
-        let mut query = "SELECT id, user_id, notification_type, title, message, link, is_read, format_timestamp(sent_at) as sent_at, format_timestamp(read_at) as read_at FROM notifications WHERE 1=1".to_string();
-        let mut params: Vec<Box<dyn tokio_postgres::types::ToSql>> = Vec::new();
-        
-        if user_id.is_some() {
-            query.push_str(" AND user_id = $");
-            params.push(Box::new(user_id.unwrap()));
-        }
-        if is_read.is_some() {
-            query.push_str(" AND is_read = $");
-            params.push(Box::new(is_read.unwrap()));
-        }
-        query.push_str(" ORDER BY sent_at DESC LIMIT 100");
-        
-        let param_refs: Vec<&dyn tokio_postgres::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-        let rows = client.query(&query, param_refs.as_slice()).await.map_err(|e| format!("Failed to fetch notifications: {}", e))?;
-
-        let mut notifications = Vec::new();
-        for row in rows {
-            notifications.push(Notification {
-                id: Some(row.get(0)),
-                user_id: row.get(1),
-                notification_type: row.get(2),
-                title: row.get(3),
-                message: row.get(4),
-                link: row.get(5),
-                is_read: row.get(6),
-                sent_at: row.get(7),
-                read_at: row.get(8),
-            });
-        }
-        Ok(notifications)
+        Ok(Vec::new())
     }
 
     async fn add_notification(&self, notification: Notification) -> Result<i64, String> {

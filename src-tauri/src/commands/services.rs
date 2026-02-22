@@ -1,6 +1,7 @@
 use tauri::State;
-use crate::{AppState, models::{Service, ServiceContract, Quote, QuoteItem, SalesOrder, TimeEntry}};
+use crate::{AppState, models::{Service, ServiceContract, Quote, QuoteItem, SalesOrder, TimeEntry, ApprovalRequest}};
 use super::auth::check_auth;
+use serde_json::json;
 
 #[tauri::command]
 pub async fn get_services(state: State<'_, AppState>, token: String) -> Result<Vec<Service>, String> {
@@ -152,8 +153,41 @@ pub async fn create_sales_order(state: State<'_, AppState>, mut order: SalesOrde
     order.created_by_user_id = user.id;
 
     let db = state.db.read().await;
+
+    // Check for active approval chain for SalesOrder
+    let chains = db.get_approval_chains().await?;
+    let so_chain = chains.iter().find(|c| c.entity_type == "SalesOrder" && c.is_active);
+
+    if let Some(_) = so_chain {
+        order.status = "Pending Approval".to_string();
+    }
+
     let id = db.create_sales_order(order.clone()).await?;
     let _ = db.log_activity(user.id, "create".to_string(), "Sales".to_string(), Some("SalesOrder".to_string()), Some(id as i32), Some(format!("Created Sales Order for Client: {:?}", order.client_id)), None, None).await;
+
+    if let Some(chain) = so_chain {
+        let request = ApprovalRequest {
+            id: None,
+            chain_id: chain.id.unwrap_or(0),
+            entity_type: "SalesOrder".to_string(),
+            entity_id: id as i32,
+            current_step: 1,
+            status: "pending".to_string(),
+            requested_by: user.id,
+            requested_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            completed_at: None,
+            notes: None,
+        };
+        db.create_approval_request(request).await?;
+        
+        let _ = db.log_activity(user.id, "create".to_string(), "Approval".to_string(), Some("ApprovalRequest".to_string()), None, Some(format!("Created approval request for SalesOrder #{}", id)), None, None).await;
+    }
+
+    // Trigger automation
+    if let Err(e) = state.automation.process_event("sales_order_created", "sales_order", id as i32, &json!(order)).await {
+        println!("Automation error: {}", e);
+    }
+
     Ok(id)
 }
 
@@ -163,6 +197,33 @@ pub async fn ship_sales_order(state: State<'_, AppState>, id: i32, token: String
     let db = state.db.read().await;
     db.ship_sales_order(id).await?;
     let _ = db.log_activity(user.id, "ship".to_string(), "Sales".to_string(), Some("SalesOrder".to_string()), Some(id), Some("Shipped Sales Order".to_string()), None, None).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_sales_order_status(state: State<'_, AppState>, id: i32, status: String, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
+    let db = state.db.read().await;
+    db.update_sales_order_status(id, status.clone()).await?;
+    let _ = db.log_activity(user.id, "update".to_string(), "Sales".to_string(), Some("SalesOrder".to_string()), Some(id), Some(format!("Updated Sales Order status to {}", status)), None, None).await;
+    
+    // Trigger automation
+    // Construct minimal object or fetch fresh? Fetching is safer for conditions.
+    if let Ok(Some(order)) = db.get_sales_order(id).await {
+         if let Err(e) = state.automation.process_event("sales_order_updated", "sales_order", id, &json!(order)).await {
+            println!("Automation error: {}", e);
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn create_sales_return(state: State<'_, AppState>, id: i32, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO", "Manager", "Inventory"]).await?;
+    let db = state.db.read().await;
+    db.create_sales_return(id).await?;
+    let _ = db.log_activity(user.id, "return".to_string(), "Sales".to_string(), Some("SalesOrder".to_string()), Some(id), Some("Created Sales Return".to_string()), None, None).await;
     Ok(())
 }
 

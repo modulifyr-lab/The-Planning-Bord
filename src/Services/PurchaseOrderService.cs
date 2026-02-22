@@ -12,6 +12,7 @@ namespace ThePlanningBord.Services
         Task<long> CreatePurchaseOrderAsync(PurchaseOrder po);
         Task UpdatePurchaseOrderStatusAsync(int id, string status);
         Task ReceivePurchaseOrderAsync(int id);
+        Task CreatePurchaseReturnAsync(int id);
     }
 
     public class PurchaseOrderService : IPurchaseOrderService
@@ -101,6 +102,21 @@ namespace ThePlanningBord.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"PurchaseOrderService.ReceivePurchaseOrderAsync: Error - {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task CreatePurchaseReturnAsync(int id)
+        {
+            Console.WriteLine($"PurchaseOrderService.CreatePurchaseReturnAsync: Creating return for PO #{id}");
+            var token = await _userService.GetTokenAsync();
+            try
+            {
+                await _tauri.InvokeVoidAsync("create_purchase_return", new { id, token });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"PurchaseOrderService.CreatePurchaseReturnAsync: Error - {ex.Message}");
                 throw;
             }
         }

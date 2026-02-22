@@ -1,5 +1,6 @@
 use tauri::{State, Manager};
-use crate::{AppState, models::{BusinessConfiguration, LicenseInfo, LicenseLimits, Role, Permission, FeatureToggle, Integration, DbConfig}, db::Database};
+use crate::{AppState, models::{BusinessConfiguration, LicenseInfo, LicenseLimits, Role, Permission, FeatureToggle, Integration, DbConfig, SystemSettings}, db::Database};
+use crate::db;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct LicenseRequest {
@@ -44,7 +45,7 @@ pub struct LimitCheckResult {
 }
 
 fn get_license_server_url() -> String {
-    "https://simplelicense.app/api/public".to_string()
+    "https://theplanningbord-license-server.onrender.com".to_string()
 }
 
 async fn license_server_post<TRes>(path: &str, body: &LicenseRequest) -> Result<TRes, String>
@@ -90,7 +91,7 @@ pub async fn complete_setup(state: State<'_, AppState>, company_name: String, ad
 }
 
 #[tauri::command]
-pub async fn activate_simple_license(license_key: String, machine_id: String) -> Result<LicenseActivationResponse, String> {
+pub async fn activate_license(license_key: String, machine_id: String) -> Result<LicenseActivationResponse, String> {
     let body = LicenseRequest {
         key: license_key,
         device_id: machine_id,
@@ -99,7 +100,7 @@ pub async fn activate_simple_license(license_key: String, machine_id: String) ->
 }
 
 #[tauri::command]
-pub async fn validate_simple_license(license_key: String, machine_id: String) -> Result<LicenseValidationResponse, String> {
+pub async fn validate_license(license_key: String, machine_id: String) -> Result<LicenseValidationResponse, String> {
     let body = LicenseRequest { key: license_key, device_id: machine_id };
     license_server_post("/api/validate", &body).await
 }
@@ -349,6 +350,18 @@ pub async fn check_project_limit(state: State<'_, AppState>, token: String) -> R
     Ok(LimitCheckResult { allowed, current, limit: limits.max_projects, message })
 }
 
+#[tauri::command]
+pub async fn get_system_settings(state: State<'_, AppState>, token: String) -> Result<Option<SystemSettings>, String> {
+    check_auth(&state, &token, vec!["MANAGE_SETTINGS"]).await?;
+    state.db.read().await.get_system_settings().await
+}
+
+#[tauri::command]
+pub async fn save_system_settings(state: State<'_, AppState>, token: String, settings: SystemSettings) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["MANAGE_SETTINGS"]).await?;
+    state.db.read().await.save_system_settings(settings, user.id.unwrap_or(0)).await
+}
+
 #[derive(Serialize)]
 pub struct MobilePairingResult {
     code: String,
@@ -518,7 +531,7 @@ pub async fn reset_database(state: State<'_, AppState>, token: String) -> Result
 pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, config: DbConfig) -> Result<(), String> {
     let app_dir = crate::app_data_dir(&app);
     let mut cfg = config.clone();
-    if let db::config::DbType::Local = cfg.db_type {
+    if cfg.db_type == "Local" {
         let input = if cfg.connection_string.trim().is_empty() { None } else { Some(cfg.connection_string.clone()) };
         let conn = crate::setup::local::ensure_local_db(&app, input).await
             .map_err(|e| e.to_string())?;
@@ -527,8 +540,8 @@ pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, c
     cfg.connection_string = crate::add_connect_timeout(&cfg.connection_string);
     cfg.save(&app_dir)?;
 
-    let new_db: Box<dyn Database + Send + Sync> = match cfg.db_type {
-        db::config::DbType::Embedded => {
+    let new_db: Box<dyn Database + Send + Sync> = match cfg.db_type.as_str() {
+        "Embedded" => {
             println!("Initializing Embedded DB...");
             let conn = crate::setup::embedded::start_embedded_postgres(&app).await.map_err(|e| e.to_string())?;
             cfg.connection_string = conn.clone();
@@ -540,7 +553,7 @@ pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, c
             let pg_db = crate::db::PostgresDatabase::new(&conn).map_err(|e| e.to_string())?;
             Box::new(pg_db)
         }
-        db::config::DbType::Local | db::config::DbType::Cloud => {
+        "Local" | "Cloud" => {
              let conn = crate::add_connect_timeout(&cfg.connection_string);
              println!("Initializing DB connection to: {}", conn);
               
@@ -549,8 +562,9 @@ pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, c
              .map_err(|e| format!("Init DB failed: {:?}", e))?;
 
              let pg_db = crate::db::PostgresDatabase::new(&conn).map_err(|e| e.to_string())?;
-             Box::new(pg_db)
+              Box::new(pg_db)
         }
+        _ => return Err("Invalid database type".to_string()),
     };
     
     *state.db.write().await = new_db;

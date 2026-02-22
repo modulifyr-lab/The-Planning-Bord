@@ -751,6 +751,201 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
         &[],
     ).await?;
 
+    // 18. Automation & Workflows
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflows (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            entity_type TEXT NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    // Patch workflows
+    let _ = client.execute("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS entity_type TEXT NOT NULL DEFAULT 'Global'", &[]).await;
+    let _ = client.execute("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS description TEXT", &[]).await;
+    let _ = client.execute("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENCES users(id)", &[]).await;
+    let _ = client.execute("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", &[]).await;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_triggers (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE CASCADE,
+            trigger_type TEXT NOT NULL,
+            event_type TEXT,
+            schedule_cron TEXT,
+            conditions TEXT,
+            is_active BOOLEAN DEFAULT TRUE
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_actions (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE CASCADE,
+            action_order INTEGER NOT NULL,
+            action_type TEXT NOT NULL,
+            config_json TEXT,
+            retry_count INTEGER DEFAULT 0,
+            timeout_seconds INTEGER DEFAULT 0
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_executions (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE CASCADE,
+            trigger_type TEXT NOT NULL,
+            entity_id INTEGER,
+            status TEXT NOT NULL,
+            started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP,
+            error_message TEXT,
+            execution_log TEXT
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_chains (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            entity_type TEXT NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    // Patch approval_chains
+    let _ = client.execute("ALTER TABLE approval_chains ADD COLUMN IF NOT EXISTS entity_type TEXT NOT NULL DEFAULT 'Global'", &[]).await;
+    let _ = client.execute("ALTER TABLE approval_chains ADD COLUMN IF NOT EXISTS description TEXT", &[]).await;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_steps (
+            id SERIAL PRIMARY KEY,
+            chain_id INTEGER REFERENCES approval_chains(id) ON DELETE CASCADE,
+            step_order INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            approver_role TEXT,
+            approver_user_id INTEGER REFERENCES users(id),
+            condition_json TEXT,
+            timeout_hours INTEGER DEFAULT 24
+        )",
+        &[],
+    ).await?;
+
+    // Patch approval_steps
+    let _ = client.execute("ALTER TABLE approval_steps ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT 'Step'", &[]).await;
+    let _ = client.execute("ALTER TABLE approval_steps ADD COLUMN IF NOT EXISTS condition_json TEXT", &[]).await;
+    let _ = client.execute("ALTER TABLE approval_steps DROP COLUMN IF EXISTS is_optional", &[]).await;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_requests (
+            id SERIAL PRIMARY KEY,
+            chain_id INTEGER REFERENCES approval_chains(id),
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER NOT NULL,
+            current_step INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            requested_by INTEGER REFERENCES users(id),
+            requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP,
+            notes TEXT
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_actions (
+            id SERIAL PRIMARY KEY,
+            request_id INTEGER REFERENCES approval_requests(id) ON DELETE CASCADE,
+            step_id INTEGER,
+            approver_id INTEGER REFERENCES users(id),
+            action TEXT NOT NULL,
+            comments TEXT,
+            acted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_tasks (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            task_type TEXT NOT NULL,
+            cron_expression TEXT NOT NULL,
+            config_json TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            last_run TIMESTAMP,
+            next_run TIMESTAMP,
+            timezone TEXT DEFAULT 'UTC',
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    // Patch scheduled_tasks
+    let _ = client.execute("ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS task_type TEXT NOT NULL DEFAULT 'System'", &[]).await;
+    let _ = client.execute("ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS cron_expression TEXT NOT NULL DEFAULT '0 0 * * *'", &[]).await;
+    let _ = client.execute("ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS config_json TEXT", &[]).await;
+    let _ = client.execute("ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS timezone TEXT DEFAULT 'UTC'", &[]).await;
+    let _ = client.execute("ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENCES users(id)", &[]).await;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_task_logs (
+            id SERIAL PRIMARY KEY,
+            task_id INTEGER REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+            status TEXT NOT NULL,
+            started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP,
+            output TEXT,
+            error_message TEXT
+        )",
+        &[],
+    ).await?;
+
+    // Patch scheduled_task_logs
+    let _ = client.execute("ALTER TABLE scheduled_task_logs RENAME COLUMN result_summary TO output", &[]).await;
+    let _ = client.execute("ALTER TABLE scheduled_task_logs RENAME COLUMN error_details TO error_message", &[]).await;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS notification_templates (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            type_name TEXT NOT NULL,
+            subject_template TEXT,
+            body_template TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS notifications (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            type_name TEXT NOT NULL,
+            is_read BOOLEAN DEFAULT FALSE,
+            link TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
     // Patch business_configurations
     let _ = client.execute("ALTER TABLE business_configurations ADD COLUMN IF NOT EXISTS tax_rate DOUBLE PRECISION DEFAULT 0.0", &[]).await;
 
@@ -798,6 +993,8 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
             notes TEXT,
             annual_contract_value DOUBLE PRECISION DEFAULT 0.0,
             primary_products_purchased TEXT,
+            primary_product_ids INTEGER[],
+            subscribed_service_ids INTEGER[],
             is_active BOOLEAN DEFAULT TRUE,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -808,6 +1005,8 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
     // Patch clients
     let _ = client.execute("ALTER TABLE clients ADD COLUMN IF NOT EXISTS annual_contract_value DOUBLE PRECISION DEFAULT 0.0", &[]).await;
     let _ = client.execute("ALTER TABLE clients ADD COLUMN IF NOT EXISTS primary_products_purchased TEXT", &[]).await;
+    let _ = client.execute("ALTER TABLE clients ADD COLUMN IF NOT EXISTS primary_product_ids INTEGER[]", &[]).await;
+    let _ = client.execute("ALTER TABLE clients ADD COLUMN IF NOT EXISTS subscribed_service_ids INTEGER[]", &[]).await;
 
     // Client Services Junction Table
     client.execute(
@@ -1103,6 +1302,192 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
     // Apply FK constraint for fresh installs (where column exists but no FK)
     let _ = client.execute("ALTER TABLE payments DROP CONSTRAINT IF EXISTS fk_payments_project", &[]).await;
     let _ = client.execute("ALTER TABLE payments ADD CONSTRAINT fk_payments_project FOREIGN KEY (project_id) REFERENCES projects(id)", &[]).await;
+
+    // 18. Messaging & Notifications (Missing Tables)
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS internal_messages (
+            id SERIAL PRIMARY KEY,
+            sender_id INTEGER REFERENCES users(id),
+            recipient_id INTEGER REFERENCES users(id),
+            subject TEXT,
+            body TEXT,
+            is_read BOOLEAN DEFAULT FALSE,
+            read_at TIMESTAMP,
+            sender_deleted BOOLEAN DEFAULT FALSE,
+            recipient_deleted BOOLEAN DEFAULT FALSE,
+            sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS activity_feed (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id),
+            user_name TEXT,
+            action TEXT,
+            entity_type TEXT,
+            entity_id INTEGER,
+            entity_name TEXT,
+            details TEXT,
+            ip_address TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS notification_templates (
+            id SERIAL PRIMARY KEY,
+            name TEXT UNIQUE NOT NULL,
+            template_type TEXT,
+            subject TEXT,
+            body_template TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS notification_preferences (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id),
+            notify_email BOOLEAN DEFAULT TRUE,
+            notify_sms BOOLEAN DEFAULT FALSE,
+            notify_push BOOLEAN DEFAULT TRUE,
+            notify_in_app BOOLEAN DEFAULT TRUE,
+            email_digest BOOLEAN DEFAULT FALSE
+        )",
+        &[],
+    ).await?;
+
+    // 20. Automation & Workflows
+    // Workflows
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflows (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            entity_type TEXT NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_triggers (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE CASCADE,
+            trigger_type TEXT NOT NULL,
+            event_type TEXT,
+            schedule_cron TEXT,
+            conditions TEXT,
+            is_active BOOLEAN DEFAULT TRUE
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_actions (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE CASCADE,
+            action_order INTEGER NOT NULL,
+            action_type TEXT NOT NULL,
+            config_json TEXT NOT NULL,
+            retry_count INTEGER DEFAULT 0,
+            timeout_seconds INTEGER DEFAULT 3600
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS workflow_executions (
+            id SERIAL PRIMARY KEY,
+            workflow_id INTEGER REFERENCES workflows(id) ON DELETE SET NULL,
+            trigger_type TEXT NOT NULL,
+            entity_id INTEGER,
+            status TEXT NOT NULL,
+            started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP,
+            error_message TEXT,
+            execution_log TEXT
+        )",
+        &[],
+    ).await?;
+
+    // Approval Chains
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_chains (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            entity_type TEXT NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS approval_steps (
+            id SERIAL PRIMARY KEY,
+            chain_id INTEGER REFERENCES approval_chains(id) ON DELETE CASCADE,
+            step_order INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            approver_role TEXT NOT NULL,
+            approver_user_id INTEGER REFERENCES users(id),
+            condition_json TEXT,
+            timeout_hours INTEGER DEFAULT 24
+        )",
+        &[],
+    ).await?;
+
+    // Scheduled Tasks
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_tasks (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT,
+            task_type TEXT NOT NULL,
+            cron_expression TEXT NOT NULL,
+            config_json TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            last_run TIMESTAMP,
+            next_run TIMESTAMP,
+            timezone TEXT DEFAULT 'UTC',
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_task_logs (
+            id SERIAL PRIMARY KEY,
+            task_id INTEGER REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+            status TEXT NOT NULL,
+            started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP,
+            output TEXT,
+            error_message TEXT
+        )",
+        &[],
+    ).await?;
+
+    // System Settings
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS system_settings (
+            id SERIAL PRIMARY KEY,
+            smtp_config_json TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_by_user_id INTEGER REFERENCES users(id)
+        )",
+        &[],
+    ).await?;
 
     Ok(())
 }

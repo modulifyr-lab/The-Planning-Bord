@@ -369,6 +369,32 @@ pub struct BusinessConfiguration {
     pub created_by_user_id: Option<i32>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct SmtpConfig {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    pub from_email: String,
+    pub use_ssl: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct EmailRequest {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    pub config: SmtpConfig,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SystemSettings {
+    pub id: Option<i32>,
+    pub smtp_config: Option<SmtpConfig>,
+    pub updated_at: Option<String>,
+    pub updated_by_user_id: Option<i32>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Service {
     pub id: Option<i32>,
@@ -404,6 +430,7 @@ pub struct Client {
     pub notes: Option<String>,
     pub annual_contract_value: Option<f64>,
     pub primary_products_purchased: Option<String>,
+    pub primary_product_ids: Option<Vec<i32>>,
     pub subscribed_service_ids: Option<Vec<i32>>,
     pub is_active: bool,
     pub created_at: Option<String>,
@@ -562,7 +589,7 @@ pub struct FeatureToggle {
     pub is_enabled: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct DashboardStats {
     pub total_products: i32,
     pub low_stock_items: i32,
@@ -614,6 +641,15 @@ pub struct Integration {
 pub struct DbConfig {
     pub db_type: String, // 'Local' or 'Cloud'
     pub connection_string: String,
+}
+
+impl DbConfig {
+    pub fn save(&self, app_dir: &std::path::Path) -> Result<(), String> {
+        let config_path = app_dir.join("db_config_v2.json");
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(config_path, json).map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -10,8 +10,8 @@
 <div class="flex flex-col h-full">
     <div class="flex justify-between items-center mb-6">
         <div class="flex space-x-4">
-            <button @onclick="() => activeTab = "templates"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("templates")">Templates</button>
-            <button @onclick="() => activeTab = "preferences"" class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("preferences")">Preferences</button>
+            <button @onclick='() => activeTab = "templates"' class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("templates")">Templates</button>
+            <button @onclick='() => activeTab = "preferences"' class="px-4 py-2 text-sm font-medium rounded-md @GetTabClass("preferences")">Preferences</button>
         </div>
         @if (activeTab == "templates")
         {
@@ -304,7 +304,7 @@
         showPreviewModal = true;
     }
 
-    private async Task TestTemplate(NotificationTemplate tpl)
+    private void TestTemplate(NotificationTemplate tpl)
     {
         try
         {

@@ -7,6 +7,7 @@
 @inject IBusinessConfigurationService BusinessConfigurationService
 @inject NotificationService NotificationService
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JS
 @using ThePlanningBord.Models
 @using System.Text.Json
 
@@ -57,9 +58,21 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                 <button @onclick="() => ViewOrder(so)" class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 mr-3">View</button>
+                                @if (so.Status?.Equals("Draft", StringComparison.OrdinalIgnoreCase) == true)
+                                {
+                                    <button @onclick="() => SendOrder(so)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 mr-3">Send</button>
+                                }
+                                @if (so.Status?.Equals("Sent", StringComparison.OrdinalIgnoreCase) == true)
+                                {
+                                    <button @onclick="() => ConfirmOrder(so)" class="text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 mr-3">Confirm</button>
+                                }
                                 @if (so.Status?.Equals("Confirmed", StringComparison.OrdinalIgnoreCase) == true)
                                 {
                                     <button @onclick="() => ShipOrder(so)" class="text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 mr-3">Ship</button>
+                                }
+                                @if (so.Status?.Equals("Shipped", StringComparison.OrdinalIgnoreCase) == true || so.Status?.Equals("Invoiced", StringComparison.OrdinalIgnoreCase) == true)
+                                {
+                                    <button @onclick="() => ReturnOrder(so)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Return</button>
                                 }
                             </td>
                         </tr>
@@ -301,12 +314,13 @@
     {
         return status?.ToLower() switch
         {
-            "draft" => "bg-gray-100 text-gray-800",
-            "confirmed" => "bg-blue-100 text-blue-800",
-            "shipped" => "bg-green-100 text-green-800",
-            "invoiced" => "bg-purple-100 text-purple-800",
-            "cancelled" => "bg-red-100 text-red-800",
-            _ => "bg-gray-100 text-gray-800"
+            "draft" => "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200",
+            "sent" => "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200",
+            "confirmed" => "bg-indigo-100 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200",
+            "shipped" => "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200",
+            "invoiced" => "bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200",
+            "cancelled" => "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200",
+            _ => "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200"
         };
     }
 
@@ -450,6 +464,56 @@
         catch (Exception ex)
         {
             NotificationService.ShowError($"Failed to ship order: {ex.Message}");
+        }
+    }
+
+    private async Task SendOrder(SalesOrder so)
+    {
+        if (!so.Id.HasValue) return;
+        
+        try
+        {
+            await SalesService.UpdateSalesOrderStatusAsync(so.Id.Value, "Sent");
+            NotificationService.ShowSuccess($"Sales Order SO-{so.Id} sent to client.");
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to send order: {ex.Message}");
+        }
+    }
+
+    private async Task ConfirmOrder(SalesOrder so)
+    {
+        if (!so.Id.HasValue) return;
+        
+        try
+        {
+            await SalesService.UpdateSalesOrderStatusAsync(so.Id.Value, "Confirmed");
+            NotificationService.ShowSuccess($"Sales Order SO-{so.Id} confirmed.");
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to confirm order: {ex.Message}");
+        }
+    }
+
+    private async Task ReturnOrder(SalesOrder so)
+    {
+        if (!so.Id.HasValue) return;
+        
+        if (!await JS.InvokeAsync<bool>("confirm", "Create a sales return for this order? This will add items back to inventory and reverse the revenue.")) return;
+        
+        try
+        {
+            await SalesService.CreateSalesReturnAsync(so.Id.Value);
+            NotificationService.ShowSuccess($"Sales Return created for SO-{so.Id}.");
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to create return: {ex.Message}");
         }
     }
 }

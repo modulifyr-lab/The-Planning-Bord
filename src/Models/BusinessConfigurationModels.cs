@@ -210,6 +210,9 @@ namespace ThePlanningBord.Models
         [JsonPropertyName("primary_products_purchased")]
         public string? PrimaryProductsPurchased { get; set; }
 
+        [JsonPropertyName("primary_product_ids")]
+        public List<int>? PrimaryProductIds { get; set; }
+
         [JsonPropertyName("subscribed_service_ids")]
         public List<int>? SubscribedServiceIds { get; set; }
 

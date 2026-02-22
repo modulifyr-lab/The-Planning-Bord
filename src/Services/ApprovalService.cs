@@ -13,8 +13,8 @@ namespace ThePlanningBord.Services
         Task<long> AddApprovalStepAsync(ApprovalStep step);
         Task UpdateApprovalStepAsync(ApprovalStep step);
         Task DeleteApprovalStepAsync(int id);
-        
         Task<List<ApprovalRequest>> GetApprovalRequestsAsync(string? entityType = null, string? status = null);
+        Task<List<ApprovalRequest>> GetPendingRequestsAsync();
         Task<long> CreateApprovalRequestAsync(ApprovalRequest request);
         Task ApproveRequestAsync(int requestId, string action, string? comments);
     }
@@ -28,6 +28,11 @@ namespace ThePlanningBord.Services
         {
             _tauri = tauri;
             _userService = userService;
+        }
+
+        public async Task<List<ApprovalRequest>> GetPendingRequestsAsync()
+        {
+            return await GetApprovalRequestsAsync(status: "pending");
         }
 
         public async Task<List<ApprovalChain>> GetApprovalChainsAsync()

@@ -15,6 +15,7 @@ namespace ThePlanningBord.Services
         Task<User?> AcceptInviteAsync(string token, string password, string username, string fullName);
         Task<List<Invite>> GetInvitesAsync();
         Task ToggleInviteStatusAsync(int inviteId, bool isActive);
+        Task<List<User>> GetUsersAsync();
     }
 
     public class UserService : IUserService
@@ -29,6 +30,21 @@ namespace ThePlanningBord.Services
         {
             _tauriInterop = tauriInterop;
             _jsRuntime = jsRuntime;
+        }
+
+        public async Task<List<User>> GetUsersAsync()
+        {
+            var token = await GetTokenAsync();
+            if (string.IsNullOrEmpty(token)) return new List<User>();
+            try
+            {
+                return await _tauriInterop.InvokeAsync<List<User>>("get_users", new { token });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching users: {ex.Message}");
+                return new List<User>();
+            }
         }
 
         public async Task<User?> LoginAsync(string username, string password)
