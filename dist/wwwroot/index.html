@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="The Planning Bord - A modern ERP system for small businesses" />
+    <meta name="theme-color" content="#2563eb" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="img/icon-192.png" />
     <title>The Planning Bord</title>
     <base href="./" />
     <link rel="stylesheet" href="css/app.css" />
@@ -33,13 +37,13 @@
             return false;
         };
     </script>
-    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
     <script src="js/app-interop.js"></script>
-    <script src="js/boot.js"></script>
     <script>
       (function () {
         var theme = localStorage.getItem('theme_preference');
-        if (theme === 'dark') {
+        if (!theme) theme = 'light';
+        if (theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
