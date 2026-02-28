@@ -1,6 +1,11 @@
 @page "/finance"
 @attribute [Authorize]
 @inject IFinanceService FinanceService
+@inject IClientService ClientService
+@inject ISalesService SalesService
+@inject IPurchaseOrderService PurchaseOrderService
+@inject IInventoryService InventoryService
+@inject IHrService HrService
 @inject NotificationService NotificationService
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
@@ -15,6 +20,7 @@
             <button @onclick='() => activeTab = "invoices"' class="@(activeTab == "invoices" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:border-gray-300") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Invoices</button>
             <button @onclick='() => activeTab = "gl_accounts"' class="@(activeTab == "gl_accounts" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:border-gray-300") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Chart of Accounts</button>
             <button @onclick='() => activeTab = "gl_entries"' class="@(activeTab == "gl_entries" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:border-gray-300") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Journal Entries</button>
+            <button @onclick='() => activeTab = "expenses"' class="@(activeTab == "expenses" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 hover:border-gray-300") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Expenses</button>
         </nav>
     </div>
 
@@ -126,6 +132,33 @@
                         <div class="text-gray-400 dark:text-gray-500 text-center py-8 italic text-sm">No expense data available</div>
                     }
                 </div>
+            </div>
+        </div>
+
+        <div class="mt-8 bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+            <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-6">Invoice Aging</h3>
+            <div class="space-y-4">
+                @if (overview?.InvoiceAging != null && overview.InvoiceAging.Any())
+                {
+                    var maxAging = overview.InvoiceAging.Max(x => x.Value);
+                    @foreach (var bucket in overview.InvoiceAging)
+                    {
+                        var width = maxAging > 0 ? (bucket.Value / maxAging) * 100 : 0;
+                        <div>
+                            <div class="flex justify-between text-sm mb-1">
+                                <span class="text-gray-600 dark:text-gray-400">@bucket.Label</span>
+                                <span class="font-bold text-gray-900 dark:text-white">@bucket.Value.ToString("C")</span>
+                            </div>
+                            <div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-2">
+                                <div class="bg-red-500 h-2 rounded-full" style="width: @(width)%"></div>
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="text-gray-400 dark:text-gray-500 text-center py-8 italic text-sm">No aging data available</div>
+                }
             </div>
         </div>
 
@@ -244,10 +277,11 @@
                 <thead class="bg-gray-50 dark:bg-gray-900">
                     <tr>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Customer</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Amount</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Due</th>
+                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -257,19 +291,35 @@
                     {
                         @foreach (var inv in invoices)
                         {
+                            var clientName = inv.ClientId.HasValue
+                                ? (clients.FirstOrDefault(c => c.Id == inv.ClientId)?.CompanyName ?? inv.CustomerName)
+                                : inv.CustomerName;
                             <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">@inv.InvoiceDate</td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                    <div class="font-medium">@inv.CustomerName</div>
+                                    <div class="font-medium">@clientName</div>
                                     <div class="text-gray-500 dark:text-gray-400 text-xs">@inv.CustomerEmail</div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">@((inv.TotalAmount + inv.TaxAmount).ToString("C")) @inv.Currency</td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(inv.Status == "paid" ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100" : "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300")">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(inv.Status == "paid" ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100" : inv.Status == "overdue" ? "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100" : "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300")">
                                         @inv.Status
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@inv.DueDate</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-right">
+                                    @if (inv.Status != InvoiceStatuses.Paid)
+                                    {
+                                        <button @onclick="() => MarkInvoicePaid(inv)"
+                                                class="inline-flex items-center gap-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600 px-3 py-1 rounded-md transition-colors">
+                                            ✓ Mark Paid
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-green-600 dark:text-green-400 font-medium">✓ Paid</span>
+                                    }
+                                </td>
                             </tr>
                         }
                     }
@@ -357,6 +407,67 @@
             </table>
         </div>
     }
+    else if (activeTab == "expenses")
+    {
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Expenses</h3>
+            <button @onclick="OpenAddExpenseModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 transition-colors">
+                ➕ New Expense
+            </button>
+        </div>
+
+        <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <thead class="bg-gray-50 dark:bg-gray-900">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Employee</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Description</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Category</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Amount</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                        <th class="relative px-6 py-3"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    @if (expenses == null) { <tr><td colspan="7" class="px-6 py-4 text-center dark:text-gray-400">Loading expenses...</td></tr> }
+                    else if (!expenses.Any()) { <tr><td colspan="7" class="px-6 py-4 text-center dark:text-gray-400">No expenses found.</td></tr> }
+                    else
+                    {
+                        @foreach (var exp in expenses)
+                        {
+                            var emp = employees.FirstOrDefault(e => e.Id == exp.EmployeeId);
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                    @(exp.Date.Contains("T") ? exp.Date.Split('T')[0] : exp.Date)
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                    @(emp != null ? $"{emp.FirstName} {emp.LastName}" : $"ID: {exp.EmployeeId}")
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">@exp.Description</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@exp.Category</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                    @exp.Amount.ToString("C")
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(exp.Status == "approved" ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100" : exp.Status == "rejected" ? "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100" : "bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-100")">
+                                        @exp.Status
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                    @if (exp.Status == "pending")
+                                    {
+                                        <button @onclick="() => UpdateExpenseStatus(exp, \"approved\")" class="text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 mr-3">Approve</button>
+                                        <button @onclick="() => UpdateExpenseStatus(exp, \"rejected\")" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Reject</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
 
 @if (showAddModal)
@@ -383,6 +494,57 @@
                             <option value="failed">Failed</option>
                         </select>
                         <input type="text" @bind="newPayment.Description" placeholder="Description" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        
+                        <div class="border-t border-gray-200 dark:border-gray-700 pt-4">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Link to Transaction (Optional)</label>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <select value="@linkType" @onchange="OnLinkTypeChanged" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                                        <option value="none">None</option>
+                                        <option value="invoice">Invoice</option>
+                                        <option value="sales_order">Sales Order</option>
+                                        <option value="purchase_order">Purchase Order</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    @if (linkType == "invoice")
+                                    {
+                                        <select @bind="newPayment.InvoiceId" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                                            <option value="">Select Invoice...</option>
+                                            @if (invoices != null)
+                                            {
+                                                @foreach (var inv in invoices.Where(i => i.Status != "paid"))
+                                                {
+                                                    <option value="@inv.Id">#@inv.Id - @inv.CustomerName (@((inv.TotalAmount + inv.TaxAmount).ToString("C")))</option>
+                                                }
+                                            }
+                                        </select>
+                                    }
+                                    else if (linkType == "sales_order")
+                                    {
+                                        <select @bind="newPayment.SalesOrderId" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                                            <option value="">Select Sales Order...</option>
+                                            @foreach (var so in salesOrders)
+                                            {
+                                                var clientName = clients.FirstOrDefault(c => c.Id == so.ClientId)?.CompanyName ?? "Unknown";
+                                                <option value="@so.Id">#@so.Id - @clientName (@so.TotalAmount.ToString("C"))</option>
+                                            }
+                                        </select>
+                                    }
+                                    else if (linkType == "purchase_order")
+                                    {
+                                        <select @bind="newPayment.PurchaseOrderId" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                                            <option value="">Select Purchase Order...</option>
+                                            @foreach (var po in purchaseOrders)
+                                            {
+                                                var supplierName = suppliers.FirstOrDefault(s => s.Id == po.SupplierId)?.Name ?? "Unknown";
+                                                <option value="@po.Id">#@po.Id - @supplierName (@po.TotalAmount.ToString("C"))</option>
+                                            }
+                                        </select>
+                                    }
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
@@ -406,8 +568,27 @@
                 <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                     <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title-invoice">New Invoice</h3>
                     <div class="mt-4 grid grid-cols-1 gap-y-4">
-                        <input type="text" @bind="newInvoice.CustomerName" placeholder="Customer Name" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
-                        <input type="email" @bind="newInvoice.CustomerEmail" placeholder="Customer Email" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Client</label>
+                            <select @bind="newInvoice.ClientId" @bind:after="OnClientSelected"
+                                    class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                                <option value="">— Select a Client —</option>
+                                @foreach (var c in clients)
+                                {
+                                    <option value="@c.Id">@c.CompanyName</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Customer Name <span class="text-gray-400">(auto-filled)</span></label>
+                            <input type="text" @bind="newInvoice.CustomerName" placeholder="Customer Name"
+                                   class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Customer Email <span class="text-gray-400">(auto-filled)</span></label>
+                            <input type="email" @bind="newInvoice.CustomerEmail" placeholder="Customer Email"
+                                   class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        </div>
                         <input type="number" value="@newInvoice.TotalAmount" step="0.01" placeholder="Subtotal" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" @oninput="OnInvoiceAmountChanged" />
                         <input type="number" value="@newInvoice.TaxRate" step="0.01" placeholder="Tax Rate (%)" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" @oninput="OnInvoiceTaxRateChanged" />
                         <div class="text-sm text-gray-600 dark:text-gray-400">Tax: @newInvoice.TaxAmount.ToString("C") @newInvoice.Currency</div>
@@ -537,18 +718,62 @@
     </div>
 }
 
+@if (showAddExpenseModal)
+{
+    <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-expense" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div @onclick="() => showAddExpenseModal = false" class="fixed inset-0 bg-gray-500 bg-opacity-75 dark:bg-gray-900 dark:bg-opacity-80 transition-opacity" aria-hidden="true"></div>
+
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+
+            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-gray-200 dark:border-gray-700">
+                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title-expense">New Expense</h3>
+                    <div class="mt-4 grid grid-cols-1 gap-y-4">
+                        <input type="date" @bind="newExpense.Date" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        <input type="text" @bind="newExpense.Description" placeholder="Description" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        <input type="number" @bind="newExpense.Amount" step="0.01" placeholder="Amount" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        <select @bind="newExpense.Category" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
+                            <option value="Travel">Travel</option>
+                            <option value="Meals">Meals</option>
+                            <option value="Supplies">Supplies</option>
+                            <option value="Software">Software</option>
+                            <option value="Other">Other</option>
+                        </select>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Receipt Path (Optional)</label>
+                            <input type="text" @bind="newExpense.ReceiptPath" placeholder="/path/to/receipt.jpg" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
+                    <button type="button" @onclick="SaveExpense" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm dark:bg-blue-500 dark:hover:bg-blue-600 transition-colors">Save</button>
+                    <button type="button" @onclick="() => showAddExpenseModal = false" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private string activeTab = "overview";
     private FinanceOverview? overview;
     private List<Payment>? payments;
+    private List<Client>  clients = new();
     private List<Invoice>? invoices;
+    private List<SalesOrder> salesOrders = new();
+    private List<PurchaseOrder> purchaseOrders = new();
+    private List<Supplier> suppliers = new();
     private List<GlAccount>? glAccounts;
     private List<GlEntry>? glEntries;
+    private List<Expense>? expenses; // Added
+    private List<Employee> employees = new(); // Added
     
     private bool showAddModal = false;
     private bool showAddInvoiceModal = false;
     private bool showAddGlAccountModal = false;
     private bool showAddGlEntryModal = false;
+    private bool showAddExpenseModal = false; // Added
     
     private Payment newPayment = new Payment();
     private Invoice newInvoice = new Invoice();
@@ -556,20 +781,40 @@
     private GlEntry newGlEntry = new GlEntry();
     private GlEntryLine newGlEntryLine = new GlEntryLine();
     private List<GlEntryLine> currentGlEntryLines = new List<GlEntryLine>();
+    private Expense newExpense = new Expense(); // Added
+
+    private string linkType = "none";
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadOverview();
-        await LoadPayments();
-        await LoadInvoices();
-        await LoadGlAccounts();
-        await LoadGlEntries();
-    }
+        try
+        {
+            var clientsTask    = ClientService.GetClientsAsync();
+            var overviewTask   = FinanceService.GetFinanceOverviewAsync();
+            var paymentsTask   = FinanceService.GetPaymentsAsync();
+            var invoicesTask   = FinanceService.GetInvoicesAsync();
+            var glAccountsTask = FinanceService.GetGlAccountsAsync();
+            var glEntriesTask  = FinanceService.GetGlEntriesAsync(null, null);
+            var salesOrdersTask = SalesService.GetSalesOrdersAsync();
+            var purchaseOrdersTask = PurchaseOrderService.GetPurchaseOrdersAsync();
+            var suppliersTask = InventoryService.GetSuppliersAsync();
+            var employeesTask = HrService.GetEmployeesAsync();
+            var expensesTask = FinanceService.GetExpensesAsync();
 
-    private async Task LoadOverview()
-    {
-        try { overview = await FinanceService.GetFinanceOverviewAsync(); }
-        catch (Exception ex) { NotificationService.ShowError("Failed to load finance overview: " + ex.Message); }
+            await Task.WhenAll(clientsTask, overviewTask, paymentsTask, invoicesTask, glAccountsTask, glEntriesTask, salesOrdersTask, purchaseOrdersTask, suppliersTask, employeesTask, expensesTask);
+            clients    = await clientsTask    ?? new List<Client>();
+            overview   = await overviewTask;
+            payments   = await paymentsTask   ?? new List<Payment>();
+            invoices   = await invoicesTask   ?? new List<Invoice>();
+            glAccounts = await glAccountsTask ?? new List<GlAccount>();
+            glEntries  = await glEntriesTask  ?? new List<GlEntry>();
+            salesOrders = await salesOrdersTask ?? new List<SalesOrder>();
+            purchaseOrders = await purchaseOrdersTask ?? new List<PurchaseOrder>();
+            suppliers = await suppliersTask ?? new List<Supplier>();
+            employees = await employeesTask ?? new List<Employee>();
+            expenses = await expensesTask ?? new List<Expense>();
+        }
+        catch (Exception ex) { NotificationService.ShowError("Failed to load finance data: " + ex.Message); }
     }
 
     private async Task LoadPayments()
@@ -599,7 +844,16 @@
     private void OpenAddModal()
     {
         newPayment = new Payment { PaymentDate = DateTime.Now.ToString("yyyy-MM-dd") };
+        linkType = "none";
         showAddModal = true;
+    }
+
+    private void OnLinkTypeChanged(ChangeEventArgs e)
+    {
+        linkType = e.Value?.ToString() ?? "none";
+        newPayment.InvoiceId = null;
+        newPayment.SalesOrderId = null;
+        newPayment.PurchaseOrderId = null;
     }
     
     private void OpenAddInvoiceModal()
@@ -694,6 +948,37 @@
         }
     }
 
+    private void OnClientSelected()
+    {
+        if (newInvoice.ClientId.HasValue)
+        {
+            var client = clients.FirstOrDefault(c => c.Id == newInvoice.ClientId);
+            if (client != null)
+            {
+                newInvoice.CustomerName  = client.CompanyName;
+                newInvoice.CustomerEmail = client.ContactEmail;
+            }
+        }
+    }
+
+    private async Task MarkInvoicePaid(Invoice inv)
+    {
+        try
+        {
+            var label = string.IsNullOrEmpty(inv.CustomerName) ? $"Invoice #{inv.Id}" : inv.CustomerName;
+            var total = inv.TotalAmount + inv.TaxAmount;
+            inv.Status = InvoiceStatuses.Paid;
+            await FinanceService.CreateInvoiceAsync(inv); // upsert — marks as paid
+            await FinanceService.MarkInvoicePaidAsync(inv.Id ?? 0, total, label);
+            await LoadInvoices();
+            NotificationService.ShowSuccess($"Invoice marked as paid. Payment and GL entry recorded.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error marking invoice paid: " + ex.Message);
+        }
+    }
+
     private async Task SaveGlAccount()
     {
         try
@@ -751,6 +1036,64 @@
         catch (Exception ex)
         {
             NotificationService.ShowError("Error posting Journal Entry: " + ex.Message);
+        }
+    }
+
+    private async Task LoadExpenses()
+    {
+        try { expenses = await FinanceService.GetExpensesAsync() ?? new List<Expense>(); }
+        catch (Exception ex) { NotificationService.ShowError("Failed to load expenses: " + ex.Message); }
+    }
+
+    private void OpenAddExpenseModal()
+    {
+        newExpense = new Expense
+        {
+            Date = DateTime.Now.ToString("yyyy-MM-dd"),
+            Currency = "USD",
+            Category = "Travel"
+        };
+        showAddExpenseModal = true;
+    }
+
+    private async Task SaveExpense()
+    {
+        try
+        {
+            if (newExpense.Amount <= 0)
+            {
+                NotificationService.ShowError("Amount must be greater than 0");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(newExpense.Description))
+            {
+                NotificationService.ShowError("Description is required");
+                return;
+            }
+
+            await FinanceService.SubmitExpenseAsync(newExpense);
+            showAddExpenseModal = false;
+            await LoadExpenses();
+            NotificationService.ShowSuccess("Expense submitted successfully.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error submitting expense: " + ex.Message);
+        }
+    }
+
+    private async Task UpdateExpenseStatus(Expense exp, string status)
+    {
+        if (exp.Id == null) return;
+        try
+        {
+            await FinanceService.UpdateExpenseStatusAsync(exp.Id.Value, status);
+            NotificationService.ShowSuccess($"Expense {status}.");
+            await LoadExpenses();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to update expense status: {ex.Message}");
         }
     }
 }

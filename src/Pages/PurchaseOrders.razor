@@ -7,6 +7,7 @@
 @inject IJSRuntime JS
 @inject IUserService UserService
 @using ThePlanningBord.Models
+@using ThePlanningBord.Services
 @using System.Text.Json
 
 <PageTitle>Purchase Orders - The Planning Bord</PageTitle>
@@ -233,7 +234,7 @@
         try
         {
             suppliers = await InventoryService.GetSuppliersAsync();
-            var pagedProducts = await InventoryService.GetProductsAsync(null, 1, 1000); // Fetch all for dropdown
+            var pagedProducts = await InventoryService.GetProductsAsync(null, 1, 1000);
             products = pagedProducts.Items;
             purchaseOrders = await PurchaseOrderService.GetPurchaseOrdersAsync();
         }
@@ -292,7 +293,6 @@
         if (newLine.ProductId == 0 || newLine.ProductId == null) return;
         if (newLine.QuantityOrdered <= 0) return;
 
-        // Auto-fill price if not set
         if (newLine.UnitPrice <= 0)
         {
              var product = products.FirstOrDefault(p => p.Id == newLine.ProductId);
@@ -301,7 +301,6 @@
 
         newLine.TotalPrice = newLine.QuantityOrdered * newLine.UnitPrice;
         
-        // Clone to avoid reference issues
         currentLines.Add(new PurchaseOrderLine 
         {
             ProductId = newLine.ProductId,
@@ -310,7 +309,6 @@
             TotalPrice = newLine.TotalPrice
         });
 
-        // Reset inputs but keep product selection for quick entry
         var lastProductId = newLine.ProductId;
         newLine = new PurchaseOrderLine { ProductId = lastProductId };
     }
@@ -374,6 +372,18 @@
              await PurchaseOrderService.ReceivePurchaseOrderAsync(po.Id ?? 0);
              await LoadData();
              NotificationService.ShowSuccess("Order received and inventory updated.");
+
+             // Auto-post GL entry: Debit Purchases/Inventory (5000) / Credit Accounts Payable (2100)
+             try
+             {
+                 var supplierName = suppliers.FirstOrDefault(s => s.Id == po.SupplierId)?.Name ?? $"Supplier #{po.SupplierId}";
+                 await FinanceService.PostPurchaseOrderToGlAsync(po.Id ?? 0, po.TotalAmount, supplierName);
+                 NotificationService.ShowSuccess($"GL entry posted for PO-{po.Id}.");
+             }
+             catch (Exception glEx)
+             {
+                 NotificationService.ShowError($"PO received but GL auto-post skipped: {glEx.Message}");
+             }
          }
          catch (Exception ex)
          {
@@ -401,9 +411,9 @@
     {
         return status switch
         {
-            "Draft" => "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200",
-            "Sent" => "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100",
-            "Received" => "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100",
+            "Draft"     => "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200",
+            "Sent"      => "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100",
+            "Received"  => "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100",
             "Cancelled" => "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100",
             _ => "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200"
         };

@@ -1,6 +1,47 @@
 use tauri::State;
-use crate::{AppState, models::{Employee, Attendance, Complaint, Task}};
+use crate::{AppState, models::{Employee, Attendance, Complaint, Task, LeaveRequest}};
 use super::auth::check_auth;
+
+#[tauri::command]
+pub async fn update_leave_request_status(state: State<'_, AppState>, id: i32, status: String, notes: Option<String>, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO", "Manager", "HR"]).await?;
+    let db = state.db.read().await;
+    
+    db.update_leave_request_status(id, status.clone(), notes, user.id).await?;
+    let _ = db.log_activity(user.id, "update_leave".to_string(), "HR".to_string(), Some("LeaveRequest".to_string()), Some(id), Some(format!("Updated leave status to {}", status)), None, None).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn submit_leave_request(state: State<'_, AppState>, mut req: LeaveRequest, token: String) -> Result<i64, String> {
+    let user = check_auth(&state, &token, vec![]).await?;
+    let db = state.db.read().await;
+
+    if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
+        req.employee_id = emp.id.ok_or("Employee ID missing")?;
+        let id = db.submit_leave_request(req).await?;
+        let _ = db.log_activity(user.id, "submit_leave".to_string(), "HR".to_string(), Some("LeaveRequest".to_string()), Some(id as i32), Some("Submitted leave request".to_string()), None, None).await;
+        Ok(id)
+    } else {
+        Err("No employee record found for this user.".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn get_leave_requests(state: State<'_, AppState>, token: String) -> Result<Vec<LeaveRequest>, String> {
+    let user = check_auth(&state, &token, vec![]).await?;
+    let db = state.db.read().await;
+    
+    if user.role == "CEO" || user.role == "Manager" || user.role == "HR" {
+        db.get_leave_requests(None).await
+    } else {
+        if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
+            db.get_leave_requests(emp.id).await
+        } else {
+            Err("No employee record found for this user.".to_string())
+        }
+    }
+}
 
 #[tauri::command]
 pub async fn get_employees(state: State<'_, AppState>, token: String) -> Result<Vec<Employee>, String> {

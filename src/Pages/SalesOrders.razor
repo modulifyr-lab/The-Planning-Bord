@@ -5,11 +5,14 @@
 @inject IInventoryService InventoryService
 @inject IProjectService ProjectService
 @inject IBusinessConfigurationService BusinessConfigurationService
+@inject IFinanceService FinanceService
 @inject NotificationService NotificationService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JS
 @using ThePlanningBord.Models
+@using ThePlanningBord.Services
 @using System.Text.Json
+@inject IPdfService PdfService
 
 <PageTitle>Sales Orders - The Planning Bord</PageTitle>
 
@@ -91,7 +94,7 @@
                 <div class="absolute inset-0 bg-gray-500/75 dark:bg-gray-900/80"></div>
             </div>
             <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full border border-gray-200 dark:border-gray-700">
-                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                <div id="so-export-area" class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                     <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title">@(isViewing ? $"Sales Order SO-{editingSo.Id}" : "New Sales Order")</h3>
                     
                     <div class="mt-4 grid grid-cols-2 gap-4">
@@ -255,6 +258,12 @@
                     {
                         <button type="button" @onclick="SaveOrder" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none sm:ml-3 sm:w-auto sm:text-sm transition-colors">
                             Create Order
+                        </button>
+                    }
+                    @if (isViewing)
+                    {
+                        <button type="button" @onclick="ExportToPdf" class="mt-3 w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
+                            Export PDF
                         </button>
                     }
                     <button type="button" @onclick="CloseModal" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
@@ -492,6 +501,18 @@
             await SalesService.UpdateSalesOrderStatusAsync(so.Id.Value, "Confirmed");
             NotificationService.ShowSuccess($"Sales Order SO-{so.Id} confirmed.");
             await LoadData();
+
+            // Auto-post GL entry: Debit AR (1100) / Credit Revenue (4000)
+            try
+            {
+                var clientName = clients.FirstOrDefault(c => c.Id == so.ClientId)?.CompanyName ?? $"Client #{so.ClientId}";
+                await FinanceService.PostSalesOrderToGlAsync(so.Id.Value, so.TotalAmount, clientName);
+                NotificationService.ShowSuccess($"GL entry posted for SO-{so.Id}.");
+            }
+            catch (Exception glEx)
+            {
+                NotificationService.ShowWarning($"SO confirmed but GL auto-post skipped: {glEx.Message}");
+            }
         }
         catch (Exception ex)
         {
@@ -514,6 +535,19 @@
         catch (Exception ex)
         {
             NotificationService.ShowError($"Failed to create return: {ex.Message}");
+        }
+    }
+
+    private async Task ExportToPdf()
+    {
+        try
+        {
+            await PdfService.GeneratePdfAsync("so-export-area", $"SO-{editingSo.Id}.pdf");
+            NotificationService.ShowSuccess("PDF generated successfully.", "Success");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError($"Failed to export PDF: {ex.Message}");
         }
     }
 }

@@ -263,11 +263,20 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
             supplier_email TEXT,
             notes TEXT,
             attachments TEXT,
+            invoice_id INTEGER REFERENCES invoices(id),
+            sales_order_id INTEGER, -- Weak reference to sales_orders
+            purchase_order_id INTEGER REFERENCES purchase_orders(id),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )",
         &[],
     ).await?;
+
+    // Patch payments
+    let _ = client.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS project_id INTEGER", &[]).await;
+    let _ = client.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS invoice_id INTEGER REFERENCES invoices(id)", &[]).await;
+    let _ = client.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS sales_order_id INTEGER", &[]).await;
+    let _ = client.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS purchase_order_id INTEGER", &[]).await;
 
     client.execute(
         "CREATE TABLE IF NOT EXISTS accounts (
@@ -282,9 +291,33 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
         &[],
     ).await?;
 
+    // Seed default GL Accounts
+    let default_accounts = vec![
+        ("1000", "Cash", "Asset"),
+        ("1100", "Accounts Receivable", "Asset"),
+        ("1200", "Inventory Asset", "Asset"),
+        ("2000", "Accounts Payable", "Liability"),
+        ("2100", "Sales Tax Payable", "Liability"),
+        ("3000", "Owner's Equity", "Equity"),
+        ("4000", "Sales Revenue", "Revenue"),
+        ("4100", "Service Revenue", "Revenue"),
+        ("5000", "Cost of Goods Sold", "Expense"),
+        ("6000", "Rent Expense", "Expense"),
+        ("6100", "Salaries Expense", "Expense"),
+        ("6200", "Utilities Expense", "Expense"),
+    ];
+
+    for (code, name, acct_type) in default_accounts {
+        client.execute(
+            "INSERT INTO accounts (code, name, account_type) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING",
+            &[&code, &name, &acct_type],
+        ).await?;
+    }
+
     client.execute(
         "CREATE TABLE IF NOT EXISTS invoices (
             id SERIAL PRIMARY KEY,
+            client_id INTEGER REFERENCES clients(id),
             customer_name TEXT NOT NULL,
             customer_email TEXT,
             invoice_date TIMESTAMP NOT NULL,
@@ -299,6 +332,9 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
         )",
         &[],
     ).await?;
+
+    // Patch invoices
+    let _ = client.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES clients(id)", &[]).await;
 
     // 5. Setup & Config
     client.execute(
@@ -762,6 +798,42 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
             created_by INTEGER REFERENCES users(id),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    // 19. Leave Management
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS leave_requests (
+            id SERIAL PRIMARY KEY,
+            employee_id INTEGER REFERENCES employees(id),
+            leave_type TEXT NOT NULL,
+            start_date TIMESTAMP NOT NULL,
+            end_date TIMESTAMP NOT NULL,
+            status TEXT DEFAULT 'pending',
+            reason TEXT,
+            manager_notes TEXT,
+            approved_by_user_id INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+        &[],
+    ).await?;
+
+    // 20. Expense Management
+    client.execute(
+        "CREATE TABLE IF NOT EXISTS expenses (
+            id SERIAL PRIMARY KEY,
+            employee_id INTEGER REFERENCES employees(id),
+            description TEXT NOT NULL,
+            amount DOUBLE PRECISION NOT NULL,
+            currency TEXT DEFAULT 'USD',
+            category TEXT NOT NULL,
+            date TIMESTAMP NOT NULL,
+            status TEXT DEFAULT 'pending',
+            receipt_path TEXT,
+            approved_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )",
         &[],
     ).await?;

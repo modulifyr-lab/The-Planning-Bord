@@ -299,6 +299,7 @@ pub struct FinanceOverview {
     pub outstanding_invoices: f64,
     pub revenue_trend: Vec<ChartDataPoint>,
     pub expense_allocation: Vec<ChartDataPoint>,
+    pub invoice_aging: Vec<ChartDataPoint>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -316,6 +317,9 @@ pub struct Payment {
     pub employee_id: Option<i32>,
     pub project_id: Option<i32>, // Added for Project Profitability
     pub supplier_name: Option<String>,
+    pub invoice_id: Option<i32>,
+    pub sales_order_id: Option<i32>,
+    pub purchase_order_id: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -334,6 +338,7 @@ pub struct ProjectProfitability {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Invoice {
     pub id: Option<i32>,
+    pub client_id: Option<i32>,
     pub customer_name: String,
     pub customer_email: Option<String>,
     pub invoice_date: String,
@@ -536,6 +541,36 @@ pub struct Attendance {
     pub status: String,
     pub notes: Option<String>,
     pub location: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct LeaveRequest {
+    pub id: Option<i32>,
+    pub employee_id: i32,
+    pub leave_type: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub status: String,
+    pub reason: Option<String>,
+    pub manager_notes: Option<String>,
+    pub approved_by_user_id: Option<i32>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Expense {
+    pub id: Option<i32>,
+    pub employee_id: i32,
+    pub description: String,
+    pub amount: f64,
+    pub currency: String,
+    pub category: String,
+    pub date: String,
+    pub status: String,
+    pub receipt_path: Option<String>,
+    pub approved_by: Option<i32>,
+    pub created_at: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

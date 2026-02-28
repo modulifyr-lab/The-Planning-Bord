@@ -12,17 +12,25 @@ namespace ThePlanningBord.Services
         Task<long> AddQuoteItemAsync(QuoteItem item);
         Task UpdateQuoteItemAsync(QuoteItem item);
         Task DeleteQuoteItemAsync(int id);
+
+        /// <summary>
+        /// Converts an accepted quote into a Sales Order, mapping all line items,
+        /// then marks the quote status as 'converted'.
+        /// </summary>
+        Task<long> ConvertToSalesOrderAsync(Quote quote, List<QuoteItem> items);
     }
 
     public class QuoteService : IQuoteService
     {
         private readonly ITauriInterop _tauri;
         private readonly IUserService _userService;
+        private readonly ISalesService _salesService;
 
-        public QuoteService(ITauriInterop tauri, IUserService userService)
+        public QuoteService(ITauriInterop tauri, IUserService userService, ISalesService salesService)
         {
             _tauri = tauri;
             _userService = userService;
+            _salesService = salesService;
         }
 
         public async Task<List<Quote>> GetQuotesAsync(int? clientId = null)
@@ -71,6 +79,36 @@ namespace ThePlanningBord.Services
         {
             var token = await _userService.GetTokenAsync();
             await _tauri.InvokeVoidAsync("delete_quote_item", new { id, token });
+        }
+
+        public async Task<long> ConvertToSalesOrderAsync(Quote quote, List<QuoteItem> items)
+        {
+            // Build Sales Order from the quote
+            var salesOrder = new SalesOrder
+            {
+                ClientId    = quote.ClientId,
+                Status      = SalesOrderStatuses.Confirmed,
+                Currency    = "USD",
+                OrderDate   = DateTime.Now.ToString("yyyy-MM-dd"),
+                TotalAmount = quote.TotalAmount,
+                Notes       = $"Converted from Quote #{quote.QuoteNumber}",
+                Lines = items.Select(i => new SalesOrderLine
+                {
+                    ServiceId  = i.ServiceId,
+                    Quantity   = i.Quantity,
+                    UnitPrice  = i.UnitPrice,
+                    TotalPrice = i.TotalPrice,
+                    Notes      = i.Description
+                }).ToList()
+            };
+
+            var soId = await _salesService.CreateSalesOrderAsync(salesOrder);
+
+            // Mark the source quote as converted
+            quote.Status = QuoteStatuses.Converted;
+            await UpdateQuoteAsync(quote);
+
+            return soId;
         }
     }
 }

@@ -66,33 +66,33 @@
                     </NavLink>
                 </AuthorizeView>
 
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="contracts" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">📜</span>
+                        Contracts
+                    </NavLink>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="quotes" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">💬</span>
+                        Quotes
+                    </NavLink>
+                </AuthorizeView>
+
+                <NavLink href="time-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">⏱️</span>
+                    Time Tracking
+                </NavLink>
+
                 @if (CanAccessEmployees())
                 {
-                    <AuthorizeView Roles="CEO,Manager">
-                        <NavLink href="contracts" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                            <span class="mr-3">📜</span>
-                            Contracts
-                        </NavLink>
-                    </AuthorizeView>
-
-                    <AuthorizeView Roles="CEO,Manager">
-                        <NavLink href="quotes" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                            <span class="mr-3">💬</span>
-                            Quotes
-                        </NavLink>
-                    </AuthorizeView>
-
                     <AuthorizeView Roles="CEO,Manager">
                         <NavLink href="resource-planning" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
                             <span class="mr-3">🗓️</span>
                             Resource Planning
                         </NavLink>
                     </AuthorizeView>
-
-                    <NavLink href="time-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                        <span class="mr-3">⏱️</span>
-                        Time Tracking
-                    </NavLink>
                 }
             }
  
@@ -212,16 +212,21 @@
                 </AuthorizeView>
             }
 
-            <!-- Collaboration - Show for all authenticated users -->
+            <!-- Collaboration - Hide team features for Single User -->
+            @if (licenseTier != "single")
+            {
+                <AuthorizeView>
+                    <NavLink href="activity-feed" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">📋</span>
+                        Activity Feed
+                    </NavLink>
+                    <NavLink href="messages" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">✉️</span>
+                        Messages
+                    </NavLink>
+                </AuthorizeView>
+            }
             <AuthorizeView>
-                <NavLink href="activity-feed" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">📋</span>
-                    Activity Feed
-                </NavLink>
-                <NavLink href="messages" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
-                    <span class="mr-3">✉️</span>
-                    Messages
-                </NavLink>
                 <NavLink href="notifications" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
                     <span class="mr-3">🔔</span>
                     Notifications

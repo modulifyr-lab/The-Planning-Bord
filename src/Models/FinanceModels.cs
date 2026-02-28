@@ -18,6 +18,9 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("expense_allocation")]
         public List<ChartDataPoint> ExpenseAllocation { get; set; } = new();
+
+        [JsonPropertyName("invoice_aging")]
+        public List<ChartDataPoint> InvoiceAging { get; set; } = new();
     }
 
     public static class PaymentTypes
@@ -79,6 +82,15 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("supplier_name")]
         public string? SupplierName { get; set; }
+
+        [JsonPropertyName("invoice_id")]
+        public int? InvoiceId { get; set; }
+
+        [JsonPropertyName("sales_order_id")]
+        public int? SalesOrderId { get; set; }
+
+        [JsonPropertyName("purchase_order_id")]
+        public int? PurchaseOrderId { get; set; }
     }
 
     public class GlAccount
@@ -154,5 +166,41 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("description")]
         public string? Description { get; set; }
+    }
+
+    public class Expense
+    {
+        [JsonPropertyName("id")]
+        public int? Id { get; set; }
+
+        [JsonPropertyName("employee_id")]
+        public int EmployeeId { get; set; }
+
+        [JsonPropertyName("description")]
+        public string Description { get; set; } = string.Empty;
+
+        [JsonPropertyName("amount")]
+        public double Amount { get; set; }
+
+        [JsonPropertyName("currency")]
+        public string Currency { get; set; } = "USD";
+
+        [JsonPropertyName("category")]
+        public string Category { get; set; } = "Travel";
+
+        [JsonPropertyName("date")]
+        public string Date { get; set; } = string.Empty;
+
+        [JsonPropertyName("status")]
+        public string Status { get; set; } = "pending";
+
+        [JsonPropertyName("receipt_path")]
+        public string? ReceiptPath { get; set; }
+
+        [JsonPropertyName("approved_by")]
+        public int? ApprovedBy { get; set; }
+
+        [JsonPropertyName("created_at")]
+        public string? CreatedAt { get; set; }
     }
 }

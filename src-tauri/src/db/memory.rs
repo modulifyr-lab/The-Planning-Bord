@@ -537,6 +537,7 @@ impl Database for InMemoryDatabase {
             outstanding_invoices: 0.0,
             revenue_trend: Vec::new(),
             expense_allocation: Vec::new(),
+            invoice_aging: Vec::new(),
         })
     }
     async fn get_report_summary(&self) -> Result<ReportSummary, String> {
@@ -1201,6 +1202,16 @@ impl Database for InMemoryDatabase {
     async fn delete_project_milestone(&self, _id: i32) -> Result<(), String> {
         Err("Not implemented for InMemory DB".into())
     }
+
+    // Leave Management
+    async fn get_leave_requests(&self, _employee_id: Option<i32>) -> Result<Vec<LeaveRequest>, String> { Ok(Vec::new()) }
+    async fn submit_leave_request(&self, _req: LeaveRequest) -> Result<i64, String> { Ok(1) }
+    async fn update_leave_request_status(&self, _id: i32, _status: String, _notes: Option<String>, _approver_id: Option<i32>) -> Result<(), String> { Ok(()) }
+
+    // Expense Management
+    async fn get_expenses(&self, _employee_id: Option<i32>) -> Result<Vec<Expense>, String> { Ok(Vec::new()) }
+    async fn submit_expense(&self, _exp: Expense) -> Result<i64, String> { Ok(1) }
+    async fn update_expense_status(&self, _id: i32, _status: String, _approver_id: Option<i32>) -> Result<(), String> { Ok(()) }
 
     // License Management
     async fn get_license_info(&self) -> Result<LicenseInfo, String> { Ok(LicenseInfo { license_key: None, tier: "single".to_string(), activation_id: None, expires_at: None, activated_at: None }) }

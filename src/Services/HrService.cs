@@ -14,6 +14,11 @@ namespace ThePlanningBord.Services
         Task<List<AttendanceModel>> GetAttendancesAsync();
         Task<long> ClockInAsync(AttendanceModel attendance);
         Task ClockOutAsync(AttendanceModel attendance);
+
+        // Leave Management
+        Task<List<LeaveRequest>> GetLeaveRequestsAsync();
+        Task<long> SubmitLeaveRequestAsync(LeaveRequest request);
+        Task UpdateLeaveRequestStatusAsync(int id, string status, string? notes = null);
     }
 
     public class HrService : IHrService
@@ -88,6 +93,24 @@ namespace ThePlanningBord.Services
                 Console.WriteLine($"HrService.ClockOutAsync: Error clocking out - {ex.Message}");
                 throw;
             }
+        }
+
+        public async Task<List<LeaveRequest>> GetLeaveRequestsAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<LeaveRequest>>("get_leave_requests", new { token });
+        }
+
+        public async Task<long> SubmitLeaveRequestAsync(LeaveRequest request)
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<long>("submit_leave_request", new { req = request, token });
+        }
+
+        public async Task UpdateLeaveRequestStatusAsync(int id, string status, string? notes = null)
+        {
+            var token = await _userService.GetTokenAsync();
+            await _tauri.InvokeVoidAsync("update_leave_request_status", new { id, status, notes, token });
         }
     }
 }

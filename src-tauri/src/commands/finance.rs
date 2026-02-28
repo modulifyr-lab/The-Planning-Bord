@@ -1,5 +1,5 @@
 use tauri::State;
-use crate::{AppState, models::{Payment, Account, Invoice, FinanceOverview, GlAccount, GlEntry, PurchaseOrder, ApprovalRequest}};
+use crate::{AppState, models::{Payment, Account, Invoice, FinanceOverview, GlAccount, GlEntry, PurchaseOrder, ApprovalRequest, Expense}};
 use super::auth::check_auth;
 use serde_json::json;
 
@@ -88,6 +88,48 @@ pub async fn create_invoice(state: State<'_, AppState>, invoice: Invoice, token:
     }
 
     Ok(id)
+}
+
+#[tauri::command]
+pub async fn get_expenses(state: State<'_, AppState>, token: String) -> Result<Vec<Expense>, String> {
+    let user = check_auth(&state, &token, vec![]).await?;
+    let db = state.db.read().await;
+    
+    // If finance/manager, get all. Else get own.
+    if user.role == "CEO" || user.role == "Manager" || user.role == "Finance" {
+        db.get_expenses(None).await
+    } else {
+        if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
+            db.get_expenses(emp.id).await
+        } else {
+            Err("No employee record found for this user.".to_string())
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn submit_expense(state: State<'_, AppState>, mut exp: Expense, token: String) -> Result<i64, String> {
+    let user = check_auth(&state, &token, vec![]).await?;
+    let db = state.db.read().await;
+    
+    if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
+        exp.employee_id = emp.id.ok_or("Employee ID missing")?;
+        let id = db.submit_expense(exp).await?;
+        let _ = db.log_activity(user.id, "submit_expense".to_string(), "Finance".to_string(), Some("Expense".to_string()), Some(id as i32), Some("Submitted expense".to_string()), None, None).await;
+        Ok(id)
+    } else {
+        Err("No employee record found for this user.".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn update_expense_status(state: State<'_, AppState>, id: i32, status: String, token: String) -> Result<(), String> {
+    let user = check_auth(&state, &token, vec!["CEO", "Manager", "Finance"]).await?;
+    let db = state.db.read().await;
+    
+    db.update_expense_status(id, status.clone(), user.id).await?;
+    let _ = db.log_activity(user.id, "update_expense".to_string(), "Finance".to_string(), Some("Expense".to_string()), Some(id), Some(format!("Updated expense status to {}", status)), None, None).await;
+    Ok(())
 }
 
 #[tauri::command]

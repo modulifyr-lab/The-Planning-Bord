@@ -1,31 +1,31 @@
-//! # PostgreSQL Database Implementation
-//! 
-//! This module handles interactions with the PostgreSQL database using async/await and connection pooling.
-//! 
-//! ## Security Considerations
-//! - **Connection Pooling**: Utilizes `deadpool_postgres` for efficient connection management.
-//! - **Parameterized Queries**: All SQL queries use parameterized statements to prevent SQL injection.
-//! - **Error Handling**: Robust error handling is implemented to manage connection errors, query execution, and transaction rollbacks.
-//! 
-//! ## Performance Optimization
-//! - **Batch Operations**: Supports batch insertions for improved performance when dealing with large datasets.
-//! - **Connection Reuse**: Leverages connection pooling to minimize the overhead of establishing new database connections.
-//! 
-//! ## Error Handling
-//! - **Connection Errors**: Handles connection timeouts, failed authentication, and other connection-related errors gracefully.
-//! - **Query Errors**: Captures and logs SQL errors, including constraint violations and syntax errors.
-//! - **Transaction Rollbacks**: Ensures that transactions are rolled back in case of errors to maintain data integrity.
-//! 
-//! ## Configuration
-//! - **Connection String**: The database connection string should be provided via environment variables or secure configuration files.
-//! - **Pool Size**: Configurable connection pool size to balance performance and resource utilization.
-//! 
-//! ## Dependencies
-//! ## Security
-//! - **Credential Management**: Database credentials must never be hardcoded. 
-//!   They should be provided via environment variables (e.g., `DATABASE_URL`) or secure configuration files.
-//! - **Input Validation**: Connection strings are validated to ensure they follow expected protocols.
-//! - **Parameterization**: All SQL queries must use parameter substitution (`$1`, `$2`, etc.) to prevent SQL injection.
+// # PostgreSQL Database Implementation
+// 
+// This module handles interactions with the PostgreSQL database using async/await and connection pooling.
+// 
+// ## Security Considerations
+// - **Connection Pooling**: Utilizes `deadpool_postgres` for efficient connection management.
+// - **Parameterized Queries**: All SQL queries use parameterized statements to prevent SQL injection.
+// - **Error Handling**: Robust error handling is implemented to manage connection errors, query execution, and transaction rollbacks.
+// 
+// ## Performance Optimization
+// - **Batch Operations**: Supports batch insertions for improved performance when dealing with large datasets.
+// - **Connection Reuse**: Leverages connection pooling to minimize the overhead of establishing new database connections.
+// 
+// ## Error Handling
+// - **Connection Errors**: Handles connection timeouts, failed authentication, and other connection-related errors gracefully.
+// - **Query Errors**: Captures and logs SQL errors, including constraint violations and syntax errors.
+// - **Transaction Rollbacks**: Ensures that transactions are rolled back in case of errors to maintain data integrity.
+// 
+// ## Configuration
+// - **Connection String**: The database connection string should be provided via environment variables or secure configuration files.
+// - **Pool Size**: Configurable connection pool size to balance performance and resource utilization.
+// 
+// ## Dependencies
+// ## Security
+// - **Credential Management**: Database credentials must never be hardcoded. 
+//   They should be provided via environment variables (e.g., `DATABASE_URL`) or secure configuration files.
+// - **Input Validation**: Connection strings are validated to ensure they follow expected protocols.
+// - **Parameterization**: All SQL queries must use parameter substitution (`$1`, `$2`, etc.) to prevent SQL injection.
 
 use super::Database;
 use crate::models::*;
@@ -872,7 +872,7 @@ impl Database for PostgresDatabase {
     // --- Payment Commands ---
     async fn get_payments(&self) -> Result<Vec<Payment>, String> {
          let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-         let rows = client.query("SELECT id, payment_type, amount, currency, description, status, payment_method, payment_date, due_date, reference_number, employee_id, supplier_name, project_id FROM payments", &[])
+         let rows = client.query("SELECT id, payment_type, amount, currency, description, status, payment_method, payment_date, due_date, reference_number, employee_id, supplier_name, project_id, invoice_id, sales_order_id, purchase_order_id FROM payments", &[])
              .await.map_err(|e| format!("Failed to fetch payments: {}", e))?;
          
          let mut payments = Vec::new();
@@ -891,6 +891,9 @@ impl Database for PostgresDatabase {
                  employee_id: row.get(10),
                  supplier_name: row.get(11),
                  project_id: row.get(12),
+                 invoice_id: row.get(13),
+                 sales_order_id: row.get(14),
+                 purchase_order_id: row.get(15),
              });
          }
          Ok(payments)
@@ -907,11 +910,11 @@ impl Database for PostgresDatabase {
         let date = payment_date.unwrap_or_else(|| chrono::Local::now().naive_local());
 
         let row = tx.query_one(
-            "INSERT INTO payments (payment_type, amount, currency, description, status, payment_method, payment_date, due_date, reference_number, employee_id, supplier_name, date, project_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+            "INSERT INTO payments (payment_type, amount, currency, description, status, payment_method, payment_date, due_date, reference_number, employee_id, supplier_name, date, project_id, invoice_id, sales_order_id, purchase_order_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id",
             &[
                 &payment.payment_type, &payment.amount, &payment.currency, &payment.description, &payment.status,
-                &payment.payment_method, &payment_date, &due_date, &payment.reference_number, &payment.employee_id, &payment.supplier_name, &date, &payment.project_id
+                &payment.payment_method, &payment_date, &due_date, &payment.reference_number, &payment.employee_id, &payment.supplier_name, &date, &payment.project_id, &payment.invoice_id, &payment.sales_order_id, &payment.purchase_order_id
             ]
         ).await.map_err(|e| format!("Failed to add payment: {}", e))?;
         let id: i32 = row.get(0);
@@ -965,10 +968,10 @@ impl Database for PostgresDatabase {
         let due_date = parse_timestamp(payment.due_date);
         if let Some(id) = payment.id {
             client.execute(
-                "UPDATE payments SET payment_type = $1, amount = $2, currency = $3, description = $4, status = $5, payment_method = $6, payment_date = $7, due_date = $8, reference_number = $9, employee_id = $10, supplier_name = $11, project_id = $12 WHERE id = $13",
+                "UPDATE payments SET payment_type = $1, amount = $2, currency = $3, description = $4, status = $5, payment_method = $6, payment_date = $7, due_date = $8, reference_number = $9, employee_id = $10, supplier_name = $11, project_id = $12, invoice_id = $13, sales_order_id = $14, purchase_order_id = $15 WHERE id = $16",
                 &[
                     &payment.payment_type, &payment.amount, &payment.currency, &payment.description, &payment.status,
-                    &payment.payment_method, &payment_date, &due_date, &payment.reference_number, &payment.employee_id, &payment.supplier_name, &payment.project_id, &id
+                    &payment.payment_method, &payment_date, &due_date, &payment.reference_number, &payment.employee_id, &payment.supplier_name, &payment.project_id, &payment.invoice_id, &payment.sales_order_id, &payment.purchase_order_id, &id
                 ]
             ).await.map_err(|e| format!("Failed to update payment: {}", e))?;
             Ok(())
@@ -1485,12 +1488,38 @@ impl Database for PostgresDatabase {
             });
         }
 
+        // Invoice Aging
+        let aging_rows = client.query(
+            "SELECT 
+                CASE 
+                    WHEN NOW() - due_date <= INTERVAL '30 days' THEN '0-30 Days'
+                    WHEN NOW() - due_date <= INTERVAL '60 days' THEN '31-60 Days'
+                    WHEN NOW() - due_date <= INTERVAL '90 days' THEN '61-90 Days'
+                    ELSE '90+ Days'
+                END as bucket,
+                SUM(total_amount)::float8 as total
+            FROM invoices 
+            WHERE status != 'paid' AND status != 'cancelled' AND due_date < NOW()
+            GROUP BY 1
+            ORDER BY 1",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch invoice aging: {}", e))?;
+
+        let mut invoice_aging = Vec::new();
+        for row in aging_rows {
+            invoice_aging.push(ChartDataPoint {
+                label: row.get(0),
+                value: row.get::<usize, f64>(1),
+            });
+        }
+
         Ok(FinanceOverview {
             net_income: total_revenue - total_expenses,
             total_revenue,
             outstanding_invoices,
             revenue_trend,
             expense_allocation,
+            invoice_aging,
         })
     }
 
@@ -2824,20 +2853,21 @@ impl Database for PostgresDatabase {
 
     async fn get_invoices(&self) -> Result<Vec<Invoice>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let rows = client.query("SELECT id, customer_name, customer_email, invoice_date, due_date, total_amount, status, currency FROM invoices", &[]).await.map_err(|_| "Table not found".to_string())?;
+        let rows = client.query("SELECT id, client_id, customer_name, customer_email, invoice_date, due_date, total_amount, status, currency FROM invoices", &[]).await.map_err(|_| "Table not found".to_string())?;
         let mut invoices = Vec::new();
         for row in rows {
             invoices.push(Invoice {
                 id: Some(row.get(0)),
-                customer_name: row.get(1),
-                customer_email: row.get(2),
-                invoice_date: format_timestamp(row.get(3)).unwrap_or_default(),
-                due_date: format_timestamp(row.get(4)),
-                total_amount: row.get(5),
+                client_id: row.get(1),
+                customer_name: row.get(2),
+                customer_email: row.get(3),
+                invoice_date: format_timestamp(row.get(4)).unwrap_or_default(),
+                due_date: format_timestamp(row.get(5)),
+                total_amount: row.get(6),
                 tax_rate: 0.0,
                 tax_amount: 0.0,
-                status: row.get(6),
-                currency: row.get(7),
+                status: row.get(7),
+                currency: row.get(8),
                 notes: None,
             });
         }
@@ -2853,8 +2883,8 @@ impl Database for PostgresDatabase {
         let date = invoice_date.unwrap_or_else(|| chrono::Local::now().naive_local());
 
         let row = tx.query_one(
-            "INSERT INTO invoices (customer_name, customer_email, invoice_date, due_date, total_amount, status, currency) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
-            &[&invoice.customer_name, &invoice.customer_email, &invoice_date, &due_date, &invoice.total_amount, &invoice.status, &invoice.currency]
+            "INSERT INTO invoices (client_id, customer_name, customer_email, invoice_date, due_date, total_amount, status, currency) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+            &[&invoice.client_id, &invoice.customer_name, &invoice.customer_email, &invoice_date, &due_date, &invoice.total_amount, &invoice.status, &invoice.currency]
         ).await.map_err(|e| e.to_string())?;
         
         let id: i32 = row.get(0);
@@ -4384,8 +4414,110 @@ impl Database for PostgresDatabase {
         Ok(())
     }
 
-    // --- License Management ---
+    // --- Leave Management ---
+    async fn get_leave_requests(&self, employee_id: Option<i32>) -> Result<Vec<LeaveRequest>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let query = if let Some(eid) = employee_id {
+            format!("SELECT id, employee_id, leave_type, format_timestamp(start_date), format_timestamp(end_date), status, reason, manager_notes, approved_by_user_id, format_timestamp(created_at), format_timestamp(updated_at) FROM leave_requests WHERE employee_id = {} ORDER BY start_date DESC", eid)
+        } else {
+            "SELECT id, employee_id, leave_type, format_timestamp(start_date), format_timestamp(end_date), status, reason, manager_notes, approved_by_user_id, format_timestamp(created_at), format_timestamp(updated_at) FROM leave_requests ORDER BY start_date DESC".to_string()
+        };
 
+        let rows = client.query(&query, &[]).await.map_err(|e| format!("Failed to fetch leave requests: {}", e))?;
+        
+        let mut requests = Vec::new();
+        for row in rows {
+            requests.push(LeaveRequest {
+                id: Some(row.get(0)),
+                employee_id: row.get(1),
+                leave_type: row.get(2),
+                start_date: row.get(3),
+                end_date: row.get(4),
+                status: row.get(5),
+                reason: row.get(6),
+                manager_notes: row.get(7),
+                approved_by_user_id: row.get(8),
+                created_at: row.get(9),
+                updated_at: row.get(10),
+            });
+        }
+        Ok(requests)
+    }
+
+    async fn submit_leave_request(&self, req: LeaveRequest) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let start_date = parse_timestamp(Some(req.start_date)).ok_or("Invalid start date")?;
+        let end_date = parse_timestamp(Some(req.end_date)).ok_or("Invalid end_date")?;
+
+        let row = client.query_one(
+            "INSERT INTO leave_requests (employee_id, leave_type, start_date, end_date, reason, status) VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING id",
+            &[&req.employee_id, &req.leave_type, &start_date, &end_date, &req.reason]
+        ).await.map_err(|e| format!("Failed to submit leave request: {}", e))?;
+        
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_leave_request_status(&self, id: i32, status: String, notes: Option<String>, approver_id: Option<i32>) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE leave_requests SET status = $1, manager_notes = $2, approved_by_user_id = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4",
+            &[&status, &notes, &approver_id, &id]
+        ).await.map_err(|e| format!("Failed to update leave request: {}", e))?;
+        Ok(())
+    }
+
+    // --- Expense Management ---
+    async fn get_expenses(&self, employee_id: Option<i32>) -> Result<Vec<Expense>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let query = if let Some(eid) = employee_id {
+            format!("SELECT id, employee_id, description, amount, currency, category, format_timestamp(date), status, receipt_path, approved_by, format_timestamp(created_at) FROM expenses WHERE employee_id = {} ORDER BY date DESC", eid)
+        } else {
+            "SELECT id, employee_id, description, amount, currency, category, format_timestamp(date), status, receipt_path, approved_by, format_timestamp(created_at) FROM expenses ORDER BY date DESC".to_string()
+        };
+
+        let rows = client.query(&query, &[]).await.map_err(|e| format!("Failed to fetch expenses: {}", e))?;
+        
+        let mut expenses = Vec::new();
+        for row in rows {
+            expenses.push(Expense {
+                id: Some(row.get(0)),
+                employee_id: row.get(1),
+                description: row.get(2),
+                amount: row.get(3),
+                currency: row.get(4),
+                category: row.get(5),
+                date: row.get(6),
+                status: row.get(7),
+                receipt_path: row.get(8),
+                approved_by: row.get(9),
+                created_at: row.get(10),
+            });
+        }
+        Ok(expenses)
+    }
+
+    async fn submit_expense(&self, exp: Expense) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let date = parse_timestamp(Some(exp.date)).ok_or("Invalid date")?;
+        
+        let row = client.query_one(
+            "INSERT INTO expenses (employee_id, description, amount, currency, category, date, status, receipt_path) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7) RETURNING id",
+            &[&exp.employee_id, &exp.description, &exp.amount, &exp.currency, &exp.category, &date, &exp.receipt_path]
+        ).await.map_err(|e| format!("Failed to submit expense: {}", e))?;
+        
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_expense_status(&self, id: i32, status: String, approver_id: Option<i32>) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        client.execute(
+            "UPDATE expenses SET status = $1, approved_by = $2 WHERE id = $3",
+            &[&status, &approver_id, &id]
+        ).await.map_err(|e| format!("Failed to update expense status: {}", e))?;
+        Ok(())
+    }
+
+    // --- License Management ---
     async fn get_license_info(&self) -> Result<LicenseInfo, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row = client.query_opt(

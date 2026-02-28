@@ -98,6 +98,8 @@ namespace ThePlanningBord.Models
     {
         [JsonPropertyName("id")]
         public int? Id { get; set; }
+        // ... (rest of Invite class if needed, but I'll just append after the file content)
+
 
         [JsonPropertyName("token")]
         public string Token { get; set; } = string.Empty;
@@ -119,5 +121,59 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("is_active")]
         public bool IsActive { get; set; }
+    }
+
+    public static class LeaveStatuses
+    {
+        public const string Pending = "pending";
+        public const string Approved = "approved";
+        public const string Rejected = "rejected";
+        public const string Cancelled = "cancelled";
+    }
+
+    public static class LeaveTypes
+    {
+        public const string Vacation = "vacation";
+        public const string Sick = "sick";
+        public const string Unpaid = "unpaid";
+        public const string Maternity = "maternity";
+        public const string Paternity = "paternity";
+        public const string Other = "other";
+    }
+
+    public class LeaveRequest
+    {
+        [JsonPropertyName("id")]
+        public int? Id { get; set; }
+
+        [JsonPropertyName("employee_id")]
+        public int EmployeeId { get; set; }
+
+        [JsonPropertyName("leave_type")]
+        public string LeaveType { get; set; } = LeaveTypes.Vacation;
+
+        [JsonPropertyName("start_date")]
+        public string StartDate { get; set; } = string.Empty;
+
+        [JsonPropertyName("end_date")]
+        public string EndDate { get; set; } = string.Empty;
+
+        [JsonPropertyName("status")]
+        public string Status { get; set; } = LeaveStatuses.Pending;
+
+        [JsonPropertyName("reason")]
+        public string? Reason { get; set; }
+
+        [JsonPropertyName("manager_notes")]
+        public string? ManagerNotes { get; set; }
+
+        [JsonPropertyName("approved_by_user_id")]
+        public int? ApprovedByUserId { get; set; }
+
+        [JsonPropertyName("created_at")]
+        public string? CreatedAt { get; set; }
+
+        [JsonPropertyName("updated_at")]
+        public string? UpdatedAt { get; set; }
     }
 }

@@ -240,6 +240,16 @@ pub trait Database: Send + Sync {
     async fn receive_purchase_order(&self, id: i32) -> Result<(), String>;
     async fn create_purchase_return(&self, id: i32) -> Result<(), String>;
 
+    // Leave Management
+    async fn get_leave_requests(&self, employee_id: Option<i32>) -> Result<Vec<LeaveRequest>, String>;
+    async fn submit_leave_request(&self, req: LeaveRequest) -> Result<i64, String>;
+    async fn update_leave_request_status(&self, id: i32, status: String, notes: Option<String>, approver_id: Option<i32>) -> Result<(), String>;
+
+    // Expense Management
+    async fn get_expenses(&self, employee_id: Option<i32>) -> Result<Vec<Expense>, String>;
+    async fn submit_expense(&self, exp: Expense) -> Result<i64, String>;
+    async fn update_expense_status(&self, id: i32, status: String, approver_id: Option<i32>) -> Result<(), String>;
+
     // License Management
     async fn get_license_info(&self) -> Result<LicenseInfo, String>;
     async fn update_license_info(&self, license_info: LicenseInfo) -> Result<(), String>;

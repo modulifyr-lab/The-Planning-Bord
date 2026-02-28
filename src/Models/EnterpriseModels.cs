@@ -101,6 +101,15 @@ namespace ThePlanningBord.Models
         public const string Overdue = "overdue";
     }
 
+    public static class QuoteStatuses
+    {
+        public const string Draft = "draft";
+        public const string Sent = "sent";
+        public const string Accepted = "accepted";
+        public const string Rejected = "rejected";
+        public const string Converted = "converted";
+    }
+
     public class Project
     {
         [JsonPropertyName("id")]
@@ -327,6 +336,10 @@ namespace ThePlanningBord.Models
     {
         [JsonPropertyName("id")]
         public int? Id { get; set; }
+
+        /// <summary>Linked client record. When set, CustomerName/Email are auto-populated from the client.</summary>
+        [JsonPropertyName("client_id")]
+        public int? ClientId { get; set; }
 
         [JsonPropertyName("customer_name")]
         public string CustomerName { get; set; } = string.Empty;

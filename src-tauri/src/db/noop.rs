@@ -236,6 +236,16 @@ impl Database for NoOpDatabase {
     async fn update_project_milestone(&self, _milestone: ProjectMilestone) -> Result<(), String> { Err("DB not configured".into()) }
     async fn delete_project_milestone(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
 
+    // Leave Management
+    async fn get_leave_requests(&self, _employee_id: Option<i32>) -> Result<Vec<LeaveRequest>, String> { Err("DB not configured".into()) }
+    async fn submit_leave_request(&self, _req: LeaveRequest) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn update_leave_request_status(&self, _id: i32, _status: String, _notes: Option<String>, _approver_id: Option<i32>) -> Result<(), String> { Err("DB not configured".into()) }
+
+    // Expense Management
+    async fn get_expenses(&self, _employee_id: Option<i32>) -> Result<Vec<Expense>, String> { Err("DB not configured".into()) }
+    async fn submit_expense(&self, _exp: Expense) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn update_expense_status(&self, _id: i32, _status: String, _approver_id: Option<i32>) -> Result<(), String> { Err("DB not configured".into()) }
+
     // License Management
     async fn get_license_info(&self) -> Result<LicenseInfo, String> { Ok(LicenseInfo { license_key: None, tier: "single".to_string(), activation_id: None, expires_at: None, activated_at: None }) }
     async fn update_license_info(&self, _license_info: LicenseInfo) -> Result<(), String> { Err("DB not configured".into()) }

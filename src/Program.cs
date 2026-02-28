@@ -48,5 +48,6 @@ builder.Services.AddScoped<BackgroundJobService>();
 builder.Services.AddScoped<IThemeService, ThemeService>();
 builder.Services.AddScoped<INetworkService, NetworkService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
+builder.Services.AddScoped<IPdfService, PdfService>();
 
 await builder.Build().RunAsync();

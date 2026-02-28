@@ -17,11 +17,25 @@ namespace ThePlanningBord.Services
         Task<List<Invoice>> GetInvoicesAsync();
         Task<long> CreateInvoiceAsync(Invoice invoice);
 
+        /// <summary>Marks an invoice as paid and posts the GL entry if accounts are configured.</summary>
+        Task MarkInvoicePaidAsync(int invoiceId, double amount, string description);
+
+        /// <summary>Auto-posts a GL entry when a Sales Order is confirmed. Skips gracefully if GL accounts aren't set up.</summary>
+        Task PostSalesOrderToGlAsync(int soId, double amount, string label);
+
+        /// <summary>Auto-posts a GL entry when a Purchase Order is received. Skips gracefully if GL accounts aren't set up.</summary>
+        Task PostPurchaseOrderToGlAsync(int poId, double amount, string label);
+
         // General Ledger
         Task<List<GlAccount>> GetGlAccountsAsync();
-        Task<long> AddGlAccountAsync(GlAccount account);
         Task<List<GlEntry>> GetGlEntriesAsync(string? startDate, string? endDate);
+        Task<long> AddGlAccountAsync(GlAccount account);
         Task<long> AddGlEntryAsync(GlEntry entry);
+
+        // Expenses
+        Task<List<Expense>> GetExpensesAsync();
+        Task<long> SubmitExpenseAsync(Expense expense);
+        Task UpdateExpenseStatusAsync(int id, string status);
     }
 
     public class FinanceService : IFinanceService
@@ -87,6 +101,123 @@ namespace ThePlanningBord.Services
         {
             var token = await _userService.GetTokenAsync();
             return await _tauri.InvokeAsync<long>("create_invoice", new { invoice, token });
+        }
+
+        public async Task<List<Expense>> GetExpensesAsync()
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<List<Expense>>("get_expenses", new { token });
+        }
+
+        public async Task<long> SubmitExpenseAsync(Expense expense)
+        {
+            var token = await _userService.GetTokenAsync();
+            return await _tauri.InvokeAsync<long>("submit_expense", new { exp = expense, token });
+        }
+
+        public async Task UpdateExpenseStatusAsync(int id, string status)
+        {
+            var token = await _userService.GetTokenAsync();
+            await _tauri.InvokeVoidAsync("update_expense_status", new { id, status, token });
+        }
+
+        /// <summary>Marks an invoice as paid and posts the GL entry if accounts are configured.</summary>
+        public async Task MarkInvoicePaidAsync(int invoiceId, double amount, string description)
+        {
+            // Record a completed income payment linked to the invoice
+            var payment = new Payment
+            {
+                PaymentType = PaymentTypes.Income,
+                Amount = amount,
+                Status = PaymentStatuses.Completed,
+                PaymentDate = DateTime.Now.ToString("yyyy-MM-dd"),
+                Description = $"Invoice #{invoiceId} payment — {description}",
+                PaymentMethod = PaymentMethods.BankTransfer,
+                ReferenceNumber = $"INV-{invoiceId}",
+                InvoiceId = invoiceId
+            };
+            await AddPaymentAsync(payment);
+
+            // Auto-post GL: Debit Accounts Receivable (1100), Credit Sales Revenue (4000)
+            await TryPostGlEntryAsync(
+                referenceType: "Invoice",
+                referenceId: invoiceId,
+                description: $"Payment received — Invoice #{invoiceId}: {description}",
+                debitAccountCode: "1100",
+                creditAccountCode: "4000",
+                amount: amount
+            );
+        }
+
+        public async Task PostSalesOrderToGlAsync(int soId, double amount, string label)
+        {
+            // Debit Accounts Receivable (1100), Credit Sales Revenue (4000)
+            await TryPostGlEntryAsync(
+                referenceType: "SalesOrder",
+                referenceId: soId,
+                description: $"Sales Order #{soId} confirmed — {label}",
+                debitAccountCode: "1100",
+                creditAccountCode: "4000",
+                amount: amount
+            );
+        }
+
+        public async Task PostPurchaseOrderToGlAsync(int poId, double amount, string label)
+        {
+            // Debit Purchases/Inventory (5000), Credit Accounts Payable (2100)
+            await TryPostGlEntryAsync(
+                referenceType: "PurchaseOrder",
+                referenceId: poId,
+                description: $"Purchase Order #{poId} received — {label}",
+                debitAccountCode: "5000",
+                creditAccountCode: "2100",
+                amount: amount
+            );
+        }
+
+        /// <summary>
+        /// Looks up GL accounts by code and posts a balanced double-entry journal.
+        /// Silently skips if the required accounts are not found (no Chart of Accounts configured yet).
+        /// </summary>
+        private async Task TryPostGlEntryAsync(
+            string referenceType, int referenceId,
+            string description,
+            string debitAccountCode, string creditAccountCode,
+            double amount)
+        {
+            try
+            {
+                var accounts = await GetGlAccountsAsync();
+                var debitAcc  = accounts.FirstOrDefault(a => a.Code == debitAccountCode);
+                var creditAcc = accounts.FirstOrDefault(a => a.Code == creditAccountCode);
+
+                if (debitAcc == null || creditAcc == null)
+                {
+                    Console.WriteLine($"[Finance] GL auto-post skipped: accounts {debitAccountCode}/{creditAccountCode} not found.");
+                    return;
+                }
+
+                var entry = new GlEntry
+                {
+                    TransactionDate = DateTime.Now.ToString("yyyy-MM-dd"),
+                    Description     = description,
+                    ReferenceType   = referenceType,
+                    ReferenceId     = referenceId,
+                    Lines = new List<GlEntryLine>
+                    {
+                        new() { AccountId = debitAcc.Id  ?? 0, Debit = amount, Credit = 0,      Description = description },
+                        new() { AccountId = creditAcc.Id ?? 0, Debit = 0,      Credit = amount, Description = description }
+                    }
+                };
+
+                await AddGlEntryAsync(entry);
+                Console.WriteLine($"[Finance] GL auto-posted: {referenceType} #{referenceId} — {amount:C}");
+            }
+            catch (Exception ex)
+            {
+                // GL posting failure must NEVER block business operations
+                Console.WriteLine($"[Finance] GL auto-post error ({referenceType} #{referenceId}): {ex.Message}");
+            }
         }
 
         public async Task<List<GlAccount>> GetGlAccountsAsync()
