@@ -36,6 +36,7 @@ namespace ThePlanningBord.Services
         Task<List<Expense>> GetExpensesAsync();
         Task<long> SubmitExpenseAsync(Expense expense);
         Task UpdateExpenseStatusAsync(int id, string status);
+        Task PostExpenseToGlAsync(Expense expense);
     }
 
     public class FinanceService : IFinanceService
@@ -146,6 +147,30 @@ namespace ThePlanningBord.Services
                 debitAccountCode: "1100",
                 creditAccountCode: "4000",
                 amount: amount
+            );
+        }
+
+        /// <summary>
+        /// Auto-posts a GL entry for an approved expense.
+        /// Uses a conventional mapping: Debit Expenses (6000), Credit Cash/Bank (1000).
+        /// Skips gracefully if the required accounts are not present.
+        /// </summary>
+        public async Task PostExpenseToGlAsync(Expense expense)
+        {
+            if (expense == null || expense.Amount <= 0) return;
+
+            var referenceId = expense.Id ?? 0;
+            var label = string.IsNullOrWhiteSpace(expense.Description)
+                ? $"Expense #{referenceId}"
+                : expense.Description;
+
+            await TryPostGlEntryAsync(
+                referenceType: "Expense",
+                referenceId: referenceId,
+                description: $"Expense recorded — {label}",
+                debitAccountCode: "6000",
+                creditAccountCode: "1000",
+                amount: expense.Amount
             );
         }
 

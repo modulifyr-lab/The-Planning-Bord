@@ -598,6 +598,7 @@ pub fn run() {
             greet, ping, 
             commands::auth::login, commands::auth::logout, commands::auth::register_user, commands::auth::verify_connection, commands::auth::generate_invite_token, commands::auth::check_invite_token, commands::auth::accept_invite, commands::auth::get_all_invites, commands::auth::toggle_invite_status, commands::auth::update_client_info,
             commands::auth::get_users,
+            commands::asset::get_assets, commands::asset::save_asset, commands::asset::delete_asset,
             commands::inventory::get_products, commands::inventory::add_product, commands::inventory::update_product, commands::inventory::delete_product, commands::inventory::record_sale,
             commands::inventory::get_product_bom, commands::inventory::save_bom, commands::inventory::get_batches, commands::inventory::add_batch, commands::inventory::update_batch, commands::inventory::get_velocity_report,
             commands::inventory::get_suppliers, commands::inventory::add_supplier, commands::inventory::update_supplier, commands::inventory::delete_supplier,

@@ -106,6 +106,24 @@ pub struct SalesOrderLine {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Asset {
+    pub id: Option<i32>,
+    pub name: String,
+    pub category: String,
+    pub location: Option<String>,
+    pub purchase_date: Option<String>,
+    pub purchase_cost: f64,
+    pub useful_life_months: i32,
+    pub depreciation_method: String,
+    pub serial_number: Option<String>,
+    pub notes: Option<String>,
+    pub tool_id: Option<i32>,
+    pub product_id: Option<i32>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Tool {
     pub id: Option<i32>,
     pub product_id: Option<i32>, // Link to Inventory Product (Asset)
@@ -818,6 +836,10 @@ pub struct LicenseLimits {
     pub has_employees: bool,
     pub support_included: bool,
     pub has_mobile: bool,
+    pub has_crm: bool,
+    pub has_calendar: bool,
+    pub has_assets: bool,
+    pub has_sla_tracking: bool,
 }
 
 impl Default for LicenseLimits {
@@ -845,6 +867,10 @@ impl LicenseLimits {
             has_employees: false,
             support_included: false,
             has_mobile: false,
+            has_crm: false,
+            has_calendar: false,
+            has_assets: false,
+            has_sla_tracking: false,
         }
     }
 
@@ -866,6 +892,10 @@ impl LicenseLimits {
             has_employees: true,
             support_included: true,
             has_mobile: true,
+            has_crm: true,
+            has_calendar: true,
+            has_assets: true,
+            has_sla_tracking: true,
         }
     }
 
@@ -887,6 +917,10 @@ impl LicenseLimits {
             has_employees: true,
             support_included: true,
             has_mobile: true,
+            has_crm: true,
+            has_calendar: true,
+            has_assets: true,
+            has_sla_tracking: true,
         }
     }
 

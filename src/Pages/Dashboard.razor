@@ -8,9 +8,11 @@
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 @inject ISystemService SystemService
+@inject IUserService UserService
 @using ThePlanningBord.Models
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
+@using System.Text.Json
 
 <PageTitle>Dashboard - The Planning Bord</PageTitle>
 
@@ -261,6 +263,14 @@
     private bool editMode = false;
     private HashSet<string> hiddenWidgets = new();
 
+    private int? currentUserId;
+    private DashboardConfig? currentDashboardConfig;
+
+    private class DashboardLayout
+    {
+        public List<string> HiddenWidgets { get; set; } = new();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await CheckAccess();
@@ -270,6 +280,7 @@
             return;
         }
         await LoadBusinessConfiguration();
+        await LoadDashboardLayoutAsync();
         await LoadData();
     }
 
@@ -403,9 +414,13 @@
         }
     }
 
-    private void ToggleEditMode()
+    private async Task ToggleEditMode()
     {
         editMode = !editMode;
+        if (!editMode)
+        {
+            await SaveDashboardLayoutAsync();
+        }
     }
 
     private bool ShowWidget(string id) => !hiddenWidgets.Contains(id);
@@ -416,5 +431,92 @@
             hiddenWidgets.Remove(id);
         else
             hiddenWidgets.Add(id);
+    }
+
+    private async Task LoadDashboardLayoutAsync()
+    {
+        try
+        {
+            var user = await UserService.GetCurrentUserAsync();
+            if (user?.Id == null) return;
+
+            currentUserId = user.Id.Value;
+            var configs = await SystemService.GetDashboardConfigsAsync(currentUserId.Value);
+            var config = configs.FirstOrDefault(c => c.IsDefault) ?? configs.FirstOrDefault();
+            currentDashboardConfig = config;
+
+            if (config != null && !string.IsNullOrWhiteSpace(config.LayoutJson))
+            {
+                try
+                {
+                    DashboardLayout? layout = null;
+
+                    // Preferred shape: { "hiddenWidgets": ["id1", "id2"] }
+                    layout = JsonSerializer.Deserialize<DashboardLayout>(config.LayoutJson);
+                    if (layout == null || layout.HiddenWidgets == null)
+                    {
+                        // Fallback: legacy shape as simple string array
+                        var ids = JsonSerializer.Deserialize<List<string>>(config.LayoutJson) ?? new List<string>();
+                        layout = new DashboardLayout { HiddenWidgets = ids };
+                    }
+
+                    hiddenWidgets = new HashSet<string>(layout.HiddenWidgets ?? new List<string>());
+                }
+                catch
+                {
+                    // If parsing fails, keep default layout
+                    hiddenWidgets = new HashSet<string>();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowWarning($"Failed to load dashboard layout: {ex.Message}");
+        }
+    }
+
+    private async Task SaveDashboardLayoutAsync()
+    {
+        if (currentUserId == null)
+        {
+            var user = await UserService.GetCurrentUserAsync();
+            if (user?.Id == null) return;
+            currentUserId = user.Id.Value;
+        }
+
+        try
+        {
+            var layout = new DashboardLayout
+            {
+                HiddenWidgets = hiddenWidgets.ToList()
+            };
+
+            var json = JsonSerializer.Serialize(layout);
+
+            if (currentDashboardConfig == null)
+            {
+                currentDashboardConfig = new DashboardConfig
+                {
+                    UserId = currentUserId,
+                    Name = "Default",
+                    LayoutJson = json,
+                    IsDefault = true
+                };
+            }
+            else
+            {
+                currentDashboardConfig.LayoutJson = json;
+            }
+
+            var id = await SystemService.SaveDashboardConfigAsync(currentDashboardConfig);
+            if (!currentDashboardConfig.Id.HasValue)
+            {
+                currentDashboardConfig.Id = (int)id;
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowWarning($"Failed to save dashboard layout: {ex.Message}");
+        }
     }
 }

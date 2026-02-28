@@ -49,5 +49,8 @@ builder.Services.AddScoped<IThemeService, ThemeService>();
 builder.Services.AddScoped<INetworkService, NetworkService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IPdfService, PdfService>();
+builder.Services.AddScoped<ICrmService, CrmService>();
+builder.Services.AddScoped<IAssetService, AssetService>();
+builder.Services.AddScoped<ISlaService, SlaService>();
 
 await builder.Build().RunAsync();

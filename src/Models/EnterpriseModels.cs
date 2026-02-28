@@ -101,14 +101,7 @@ namespace ThePlanningBord.Models
         public const string Overdue = "overdue";
     }
 
-    public static class QuoteStatuses
-    {
-        public const string Draft = "draft";
-        public const string Sent = "sent";
-        public const string Accepted = "accepted";
-        public const string Rejected = "rejected";
-        public const string Converted = "converted";
-    }
+
 
     public class Project
     {

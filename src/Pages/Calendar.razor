@@ -1,0 +1,250 @@
+@page "/calendar"
+@attribute [Authorize]
+@inject IProjectService ProjectService
+@inject IHrService HrService
+@inject IScheduledTaskService ScheduledTaskService
+@inject IContractService ContractService
+@inject IQuoteService QuoteService
+@inject NotificationService NotificationService
+@using ThePlanningBord.Models
+
+<PageTitle>Calendar - The Planning Bord</PageTitle>
+
+<div class="flex justify-between items-center mb-4">
+    <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Schedule Calendar</h1>
+        <p class="text-sm text-gray-600 dark:text-gray-400">Aggregated view of contracts, scheduled tasks, leave, and quote expiries.</p>
+    </div>
+    <div class="flex items-center space-x-2">
+        <button class="px-3 py-1 border rounded-md text-sm bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                @onclick="PrevMonth">
+            ◀
+        </button>
+        <div class="text-sm font-medium text-gray-800 dark:text-gray-100">
+            @currentMonth.ToString("MMMM yyyy")
+        </div>
+        <button class="px-3 py-1 border rounded-md text-sm bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                @onclick="NextMonth">
+            ▶
+        </button>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="flex justify-center items-center h-64">
+        <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 dark:border-blue-400"></div>
+    </div>
+}
+else
+{
+    <div class="grid grid-cols-7 gap-px bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden text-xs md:text-sm">
+        @foreach (var dayName in dayNames)
+        {
+            <div class="bg-gray-100 dark:bg-gray-900 text-center py-2 font-medium text-gray-700 dark:text-gray-300">
+                @dayName
+            </div>
+        }
+
+        @foreach (var day in calendarDays)
+        {
+            var isCurrentMonth = day.Month == currentMonth.Month && day.Year == currentMonth.Year;
+            var dayEvents = GetEventsForDay(day);
+            <div class="@GetDayCellClass(day, isCurrentMonth)">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-xs font-semibold">@day.Day</span>
+                    @if (dayEvents.Any())
+                    {
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">@dayEvents.Count</span>
+                    }
+                </div>
+                <div class="space-y-0.5 overflow-hidden">
+                    @foreach (var ev in dayEvents.Take(3))
+                    {
+                        <div class="@GetEventBadgeClass(ev.EventType)" title="@ev.Title">
+                            <span class="truncate">@ev.Title</span>
+                        </div>
+                    }
+                    @if (dayEvents.Count > 3)
+                    {
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                            +@(dayEvents.Count - 3) more
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private DateTime currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private bool isLoading = true;
+    private List<CalendarEvent> events = new();
+    private List<DateTime> calendarDays = new();
+
+    private static readonly string[] dayNames = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        BuildCalendar();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var leaveTask = HrService.GetLeaveRequestsAsync();
+            var tasksTask = ScheduledTaskService.GetScheduledTasksAsync();
+            var contractsTask = ContractService.GetServiceContractsAsync(null);
+            var quotesTask = QuoteService.GetQuotesAsync();
+
+            await Task.WhenAll(leaveTask, tasksTask, contractsTask, quotesTask);
+
+            events = new List<CalendarEvent>();
+
+            // Leave
+            var leaveRequests = await leaveTask ?? new List<LeaveRequest>();
+            foreach (var req in leaveRequests)
+            {
+                if (!DateTime.TryParse(req.StartDate, out var start)) continue;
+                if (!DateTime.TryParse(req.EndDate, out var end)) end = start;
+
+                for (var d = start.Date; d <= end.Date; d = d.AddDays(1))
+                {
+                    events.Add(new CalendarEvent
+                    {
+                        Date = d,
+                        Title = $"Leave ({req.LeaveType})",
+                        EventType = CalendarEventTypes.Leave,
+                        SourceEntity = "LeaveRequest",
+                        SourceId = req.Id,
+                        Details = req.Reason
+                    });
+                }
+            }
+
+            // Scheduled tasks (next run)
+            var scheduledTasks = await tasksTask ?? new List<ScheduledTask>();
+            foreach (var task in scheduledTasks)
+            {
+                if (!string.IsNullOrWhiteSpace(task.NextRun) && DateTime.TryParse(task.NextRun, out var next))
+                {
+                    events.Add(new CalendarEvent
+                    {
+                        Date = next.Date,
+                        Title = $"Task: {task.Name}",
+                        EventType = CalendarEventTypes.ScheduledTask,
+                        SourceEntity = "ScheduledTask",
+                        SourceId = task.Id,
+                        Details = task.Description
+                    });
+                }
+            }
+
+            // Contracts (end date as renewal/expiry)
+            var contracts = await contractsTask ?? new List<ServiceContract>();
+            foreach (var c in contracts)
+            {
+                if (c.EndDate.HasValue)
+                {
+                    events.Add(new CalendarEvent
+                    {
+                        Date = c.EndDate.Value.Date,
+                        Title = $"Contract ends: {c.Title}",
+                        EventType = CalendarEventTypes.Contract,
+                        SourceEntity = "ServiceContract",
+                        SourceId = c.Id,
+                        Details = c.ContractNumber
+                    });
+                }
+            }
+
+            // Quotes (valid until)
+            var quotes = await quotesTask ?? new List<Quote>();
+            foreach (var q in quotes)
+            {
+                events.Add(new CalendarEvent
+                {
+                    Date = q.ValidUntil.Date,
+                    Title = $"Quote expires: {q.QuoteNumber}",
+                    EventType = CalendarEventTypes.Quote,
+                    SourceEntity = "Quote",
+                    SourceId = q.Id,
+                    Details = q.Title
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to load calendar data: " + ex.Message);
+            events = new List<CalendarEvent>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void BuildCalendar()
+    {
+        calendarDays = new List<DateTime>();
+        var firstOfMonth = currentMonth;
+        var startOfGrid = firstOfMonth;
+        while (startOfGrid.DayOfWeek != DayOfWeek.Monday)
+        {
+            startOfGrid = startOfGrid.AddDays(-1);
+        }
+
+        for (int i = 0; i < 42; i++)
+        {
+            calendarDays.Add(startOfGrid.AddDays(i));
+        }
+    }
+
+    private void PrevMonth()
+    {
+        currentMonth = currentMonth.AddMonths(-1);
+        BuildCalendar();
+    }
+
+    private void NextMonth()
+    {
+        currentMonth = currentMonth.AddMonths(1);
+        BuildCalendar();
+    }
+
+    private List<CalendarEvent> GetEventsForDay(DateTime day)
+    {
+        return events.Where(e => e.Date.Date == day.Date).OrderBy(e => e.Title).ToList();
+    }
+
+    private string GetDayCellClass(DateTime day, bool isCurrentMonth)
+    {
+        var baseClass = "min-h-[80px] md:min-h-[110px] p-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex flex-col";
+        if (!isCurrentMonth)
+        {
+            baseClass += " opacity-60";
+        }
+        if (day.Date == DateTime.Today)
+        {
+            baseClass += " ring-2 ring-blue-500";
+        }
+        return baseClass;
+    }
+
+    private string GetEventBadgeClass(string eventType)
+    {
+        return eventType switch
+        {
+            CalendarEventTypes.Leave => "px-1.5 py-0.5 rounded text-[10px] bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-300 truncate",
+            CalendarEventTypes.ScheduledTask => "px-1.5 py-0.5 rounded text-[10px] bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 truncate",
+            CalendarEventTypes.Contract => "px-1.5 py-0.5 rounded text-[10px] bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 truncate",
+            CalendarEventTypes.Quote => "px-1.5 py-0.5 rounded text-[10px] bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 truncate",
+            _ => "px-1.5 py-0.5 rounded text-[10px] bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 truncate"
+        };
+    }
+}
+

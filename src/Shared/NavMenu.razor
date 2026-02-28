@@ -227,6 +227,43 @@
                 </AuthorizeView>
             }
             <AuthorizeView>
+                <NavLink href="calendar" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <span class="mr-3">📅</span>
+                    Schedule Calendar
+                </NavLink>
+            </AuthorizeView>
+
+            @if (CanAccessCrm())
+            {
+                <AuthorizeView Roles="CEO,Manager,Sales">
+                    <NavLink href="crm-pipeline" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">🎯</span>
+                        CRM Pipeline
+                    </NavLink>
+                </AuthorizeView>
+            }
+
+            @if (CanAccessAssets())
+            {
+                <AuthorizeView Roles="CEO,Manager,Finance">
+                    <NavLink href="assets" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">📦</span>
+                        Asset Management
+                    </NavLink>
+                </AuthorizeView>
+            }
+
+            @if (CanAccessSlaTracking())
+            {
+                <AuthorizeView Roles="CEO,Manager">
+                    <NavLink href="sla-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <span class="mr-3">⏱️</span>
+                        SLA Tracking
+                    </NavLink>
+                </AuthorizeView>
+            }
+
+            <AuthorizeView>
                 <NavLink href="notifications" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
                     <span class="mr-3">🔔</span>
                     Notifications
@@ -319,6 +356,26 @@
     private bool CanAccessFinance()
     {
         return licenseLimits?.HasFinance == true;
+    }
+
+    private bool CanAccessCrm()
+    {
+        return licenseLimits?.HasCrm == true;
+    }
+
+    private bool CanAccessCalendar()
+    {
+        return licenseLimits?.HasCalendar == true;
+    }
+
+    private bool CanAccessAssets()
+    {
+        return licenseLimits?.HasAssets == true;
+    }
+
+    private bool CanAccessSlaTracking()
+    {
+        return licenseLimits?.HasSlaTracking == true;
     }
 
     private bool CanAccessAuditLogs()

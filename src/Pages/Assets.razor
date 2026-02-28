@@ -1,0 +1,328 @@
+@page "/assets"
+@attribute [Authorize(Roles = "CEO,Manager,Finance")]
+@inject IAssetService AssetService
+@inject IInventoryService InventoryService
+@inject NotificationService NotificationService
+@using ThePlanningBord.Models
+
+<PageTitle>Assets - The Planning Bord</PageTitle>
+
+<div class="flex justify-between items-center mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Asset Management</h1>
+        <p class="text-sm text-gray-600 dark:text-gray-400">Track company equipment, IT assets, and other capital items.</p>
+    </div>
+    <button @onclick="OpenAddModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+        ➕ New Asset
+    </button>
+</div>
+
+@if (isLoading)
+{
+    <div class="flex justify-center items-center h-64">
+        <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 dark:border-blue-400"></div>
+    </div>
+}
+else if (!assets.Any())
+{
+    <div class="bg-white dark:bg-gray-800 shadow rounded-lg p-8 text-center border border-gray-200 dark:border-gray-700">
+        <p class="text-gray-500 dark:text-gray-400">No assets recorded yet. Add your first asset to get started.</p>
+    </div>
+}
+else
+{
+    <div class="bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700 overflow-auto">
+        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+            <thead class="bg-gray-50 dark:bg-gray-900/50">
+                <tr>
+                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Category</th>
+                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Purchase Date</th>
+                    <th class="px-4 py-2 text-right font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Cost</th>
+                    <th class="px-4 py-2 text-right font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Book Value</th>
+                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Depreciation</th>
+                    <th class="px-4 py-2"></th>
+                </tr>
+            </thead>
+            <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                @foreach (var a in assets)
+                {
+                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
+                        <td class="px-4 py-2 text-gray-900 dark:text-white">
+                            <div class="font-medium">@a.Name</div>
+                            @if (!string.IsNullOrWhiteSpace(a.SerialNumber))
+                            {
+                                <div class="text-xs text-gray-500 dark:text-gray-400">SN: @a.SerialNumber</div>
+                            }
+                        </td>
+                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">@a.Category</td>
+                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">@a.Location</td>
+                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                            @(a.PurchaseDate?.ToString("yyyy-MM-dd") ?? "N/A")
+                        </td>
+                        <td class="px-4 py-2 text-right text-gray-900 dark:text-white">@a.PurchaseCost.ToString("C0")</td>
+                        <td class="px-4 py-2 text-right text-gray-900 dark:text-white">@ComputeBookValue(a).ToString("C0")</td>
+                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                            @(a.DepreciationMethod == DepreciationMethods.StraightLine ? "Straight-line" : "None")
+                        </td>
+                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                            @if (a.ToolId.HasValue)
+                            {
+                                <span class="px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 rounded text-xs">Tool</span>
+                            }
+                            @if (a.ProductId.HasValue)
+                            {
+                                <span class="px-2 py-0.5 bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded text-xs ml-1">Stock</span>
+                            }
+                        </td>
+                        <td class="px-4 py-2 text-right">
+                            <button class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 mr-3 text-xs"
+                                    @onclick="() => EditAsset(a)">
+                                Edit
+                            </button>
+                            <button class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 text-xs"
+                                    @onclick="() => DeleteAsset(a)">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-40">
+        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 w-full max-w-lg">
+            <div class="px-4 pt-4 pb-2 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">@((editingAsset.Id.HasValue ? "Edit Asset" : "New Asset"))</h2>
+                <button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" @onclick="CloseModal">✕</button>
+            </div>
+            <div class="px-4 py-4 space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
+                    <input @bind="editingAsset.Name" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Category</label>
+                        <input @bind="editingAsset.Category" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Location</label>
+                        <input @bind="editingAsset.Location" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Purchase Date</label>
+                        <input type="date"
+                               @bind="editingAsset.PurchaseDate"
+                               class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Purchase Cost</label>
+                        <input type="number" step="0.01" @bind="editingAsset.PurchaseCost" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Useful Life (months)</label>
+                        <input type="number" min="1" @bind="editingAsset.UsefulLifeMonths" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Depreciation Method</label>
+                        <select @bind="editingAsset.DepreciationMethod" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                            <option value="@DepreciationMethods.StraightLine">Straight-line</option>
+                            <option value="@DepreciationMethods.None">None</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Serial Number</label>
+                    <input @bind="editingAsset.SerialNumber" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Linked Tool (Optional)</label>
+                        <select @bind="editingAsset.ToolId" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                            <option value="">-- None --</option>
+                            @foreach (var t in availableTools)
+                            {
+                                <option value="@t.Id">@t.Name (@t.TypeName)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Linked Product (Optional)</label>
+                        <select @bind="editingAsset.ProductId" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                            <option value="">-- None --</option>
+                            @foreach (var p in availableProducts)
+                            {
+                                <option value="@p.Id">@p.Name (@p.Sku)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notes</label>
+                    <textarea @bind="editingAsset.Notes" rows="3" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white"></textarea>
+                </div>
+            </div>
+            <div class="px-4 py-3 border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 flex justify-end space-x-2">
+                <button class="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600"
+                        @onclick="CloseModal">
+                    Cancel
+                </button>
+                <button class="px-3 py-1.5 text-xs font-medium rounded-md border border-transparent text-white bg-blue-600 hover:bg-blue-700"
+                        @onclick="SaveAsset">
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Asset> assets = new();
+    private List<Tool> availableTools = new();
+    private List<Product> availableProducts = new();
+    private bool isLoading = true;
+    private bool showModal = false;
+    private Asset editingAsset = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAssets();
+        await LoadDependencies();
+    }
+
+    private async Task LoadDependencies()
+    {
+        try
+        {
+            var toolResult = await InventoryService.GetToolsAsync(pageSize: 1000);
+            availableTools = toolResult.Items;
+            
+            var productResult = await InventoryService.GetProductsAsync(pageSize: 1000);
+            availableProducts = productResult.Items;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading asset dependencies: " + ex.Message);
+        }
+    }
+
+    private async Task LoadAssets()
+    {
+        isLoading = true;
+        try
+        {
+            assets = await AssetService.GetAssetsAsync() ?? new List<Asset>();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to load assets: " + ex.Message);
+            assets = new List<Asset>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenAddModal()
+    {
+        editingAsset = new Asset
+        {
+            PurchaseDate = DateTime.Today,
+            DepreciationMethod = DepreciationMethods.StraightLine,
+            UsefulLifeMonths = 36
+        };
+        showModal = true;
+    }
+
+    private void EditAsset(Asset a)
+    {
+        editingAsset = new Asset
+        {
+            Id = a.Id,
+            Name = a.Name,
+            Category = a.Category,
+            Location = a.Location,
+            PurchaseDate = a.PurchaseDate,
+            PurchaseCost = a.PurchaseCost,
+            UsefulLifeMonths = a.UsefulLifeMonths,
+            DepreciationMethod = a.DepreciationMethod,
+            SerialNumber = a.SerialNumber,
+            Notes = a.Notes,
+            ToolId = a.ToolId,
+            ProductId = a.ProductId
+        };
+        showModal = true;
+    }
+
+    private async Task SaveAsset()
+    {
+        if (string.IsNullOrWhiteSpace(editingAsset.Name))
+        {
+            NotificationService.ShowError("Name is required.");
+            return;
+        }
+
+        try
+        {
+            await AssetService.SaveAssetAsync(editingAsset);
+            NotificationService.ShowSuccess("Asset saved.");
+            showModal = false;
+            await LoadAssets();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to save asset: " + ex.Message);
+        }
+    }
+
+    private async Task DeleteAsset(Asset a)
+    {
+        if (!a.Id.HasValue) return;
+        try
+        {
+            await AssetService.DeleteAssetAsync(a.Id.Value);
+            NotificationService.ShowSuccess("Asset deleted.");
+            await LoadAssets();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to delete asset: " + ex.Message);
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+
+    private double ComputeBookValue(Asset a)
+    {
+        if (a.DepreciationMethod != DepreciationMethods.StraightLine ||
+            !a.PurchaseDate.HasValue ||
+            a.UsefulLifeMonths <= 0)
+        {
+            return a.PurchaseCost;
+        }
+
+        var purchaseDate = a.PurchaseDate.Value;
+
+        var monthsInUse = Math.Max(0, (int)((DateTime.Today - purchaseDate).TotalDays / 30.0));
+        var monthlyDep = a.PurchaseCost / a.UsefulLifeMonths;
+        var depreciated = monthlyDep * monthsInUse;
+        var bookValue = a.PurchaseCost - depreciated;
+        return Math.Max(0, bookValue);
+    }
+}
+

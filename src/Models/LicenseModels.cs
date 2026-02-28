@@ -84,6 +84,18 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("has_mobile")]
         public bool HasMobile { get; set; }
+
+        [JsonPropertyName("has_crm")]
+        public bool HasCrm { get; set; }
+
+        [JsonPropertyName("has_calendar")]
+        public bool HasCalendar { get; set; }
+
+        [JsonPropertyName("has_assets")]
+        public bool HasAssets { get; set; }
+
+        [JsonPropertyName("has_sla_tracking")]
+        public bool HasSlaTracking { get; set; }
     }
 
     public class LimitCheckResult

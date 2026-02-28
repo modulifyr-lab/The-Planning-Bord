@@ -93,6 +93,12 @@ pub trait Database: Send + Sync {
     async fn assign_tool(&self, assignment: ToolAssignment) -> Result<i64, String>;
     async fn return_tool(&self, tool_id: i32, user_id: i32, return_condition: String) -> Result<(), String>;
 
+    // Assets (Fixed Assets / Financial Items)
+    async fn get_assets(&self) -> Result<Vec<Asset>, String>;
+    async fn add_asset(&self, asset: Asset) -> Result<i64, String>;
+    async fn update_asset(&self, asset: Asset) -> Result<(), String>;
+    async fn delete_asset(&self, id: i32) -> Result<(), String>;
+
     // Roles & Permissions
     async fn get_roles(&self) -> Result<Vec<Role>, String>;
     async fn add_role(&self, role: Role) -> Result<i64, String>;

@@ -19,6 +19,7 @@
     <div class="space-x-2">
         <button @onclick="ExportPdf" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">📄 Export PDF</button>
         <button @onclick="ExportExcel" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">📊 Export Excel</button>
+        <button @onclick="ExportCsv" class="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-800">🧾 Export CSV</button>
     </div>
 </div>
 
@@ -249,6 +250,40 @@
         catch (Exception ex)
         {
             NotificationService.ShowError("Failed to export Excel: " + ex.Message);
+        }
+    }
+
+    private async Task ExportCsv()
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Metric,Value");
+            sb.AppendLine($"Total Revenue,{summary.TotalRevenue}");
+            sb.AppendLine($"Total Expenses,{summary.TotalExpenses}");
+            sb.AppendLine($"Net Profit,{summary.NetProfit}");
+            sb.AppendLine($"Inventory Value,{summary.InventoryValue}");
+            sb.AppendLine($"Active Employees,{summary.ActiveEmployees}");
+            sb.AppendLine($"Total Sales Count,{summary.TotalSalesCount}");
+            sb.AppendLine($"Pending Tasks,{summary.PendingTasks}");
+
+            var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+            var base64 = Convert.ToBase64String(bytes);
+
+            await JSRuntime.InvokeVoidAsync("saveAsFile",
+                $"Report_{DateTime.Now:yyyyMMdd}.csv",
+                base64,
+                "text/csv");
+
+            NotificationService.ShowSuccess("CSV report exported successfully.");
+        }
+        catch (TauriValidationException ex)
+        {
+            NotificationService.ShowError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to export CSV: " + ex.Message);
         }
     }
 }

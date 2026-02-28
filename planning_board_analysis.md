@@ -244,10 +244,10 @@ Leverage an LLM API (e.g., OpenAI/Gemini) to provide:
 - [✔️] Reports with export (CSV/PDF)
 
 ### Phase 3 — New Modules (High Value)
-- [ ] CRM Pipeline / Sales Funnel
-- [ ] Calendar / Schedule view
-- [ ] Asset Management with depreciation
-- [ ] SLA Tracking for service contracts
+- [✔️] CRM Pipeline / Sales Funnel
+- [✔️] Calendar / Schedule view
+- [✔️] Asset Management with depreciation
+- [✔️] SLA Tracking for service contracts
 
 ### Phase 4 — Advanced (Future)
 - [ ] Client Portal (external access)

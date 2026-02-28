@@ -7,6 +7,7 @@
 @inject IInventoryService InventoryService
 @inject IHrService HrService
 @inject NotificationService NotificationService
+@inject SmtpEmailService SmtpEmailService
 @using ThePlanningBord.Models
 @using ThePlanningBord.Services
 
@@ -266,11 +267,16 @@
     else if (activeTab == "invoices")
     {
         <div class="flex justify-between items-center mb-6">
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Invoices</h3>
-        <button @onclick="OpenAddInvoiceModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 transition-colors">
-            ➕ New Invoice
-        </button>
-    </div>
+            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Invoices</h3>
+            <div class="space-x-2">
+                <button @onclick="SendOverdueInvoiceReminders" class="px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors">
+                    ✉️ Send Overdue Reminders
+                </button>
+                <button @onclick="OpenAddInvoiceModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 transition-colors">
+                    ➕ New Invoice
+                </button>
+            </div>
+        </div>
 
     <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700">
             <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
@@ -457,8 +463,8 @@
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                     @if (exp.Status == "pending")
                                     {
-                                        <button @onclick="() => UpdateExpenseStatus(exp, \"approved\")" class="text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 mr-3">Approve</button>
-                                        <button @onclick="() => UpdateExpenseStatus(exp, \"rejected\")" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Reject</button>
+                                        <button @onclick='() => UpdateExpenseStatus(exp, "approved")' class="text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 mr-3">Approve</button>
+                                        <button @onclick='() => UpdateExpenseStatus(exp, "rejected")' class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Reject</button>
                                     }
                                 </td>
                             </tr>
@@ -730,7 +736,7 @@
                 <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                     <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title-expense">New Expense</h3>
                     <div class="mt-4 grid grid-cols-1 gap-y-4">
-                        <input type="date" @bind="newExpense.Date" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
+                        <input type="date" value="@newExpense.Date" @onchange="@(e => newExpense.Date = e.Value?.ToString())" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
                         <input type="text" @bind="newExpense.Description" placeholder="Description" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
                         <input type="number" @bind="newExpense.Amount" step="0.01" placeholder="Amount" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors" />
                         <select @bind="newExpense.Category" class="block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-sm dark:bg-gray-700 dark:text-white px-3 py-2 transition-colors">
@@ -956,7 +962,7 @@
             if (client != null)
             {
                 newInvoice.CustomerName  = client.CompanyName;
-                newInvoice.CustomerEmail = client.ContactEmail;
+                newInvoice.CustomerEmail = client.Email;
             }
         }
     }
@@ -1088,6 +1094,11 @@
         try
         {
             await FinanceService.UpdateExpenseStatusAsync(exp.Id.Value, status);
+            if (status == "approved")
+            {
+                // Fire-and-forget GL posting; failures are logged inside FinanceService
+                await FinanceService.PostExpenseToGlAsync(exp);
+            }
             NotificationService.ShowSuccess($"Expense {status}.");
             await LoadExpenses();
         }
@@ -1095,5 +1106,61 @@
         {
             NotificationService.ShowError($"Failed to update expense status: {ex.Message}");
         }
+    }
+
+    private async Task SendOverdueInvoiceReminders()
+    {
+        if (invoices == null || !invoices.Any())
+        {
+            NotificationService.ShowWarning("No invoices available to process for reminders.");
+            return;
+        }
+
+        var today = DateTime.Today;
+        var overdue = invoices
+            .Where(inv =>
+                inv.Status != InvoiceStatuses.Paid &&
+                !string.IsNullOrWhiteSpace(inv.DueDate) &&
+                DateTime.TryParse(inv.DueDate, out var dueDate) &&
+                dueDate.Date < today &&
+                !string.IsNullOrWhiteSpace(inv.CustomerEmail))
+            .ToList();
+
+        if (!overdue.Any())
+        {
+            NotificationService.ShowSuccess("No overdue invoices with email addresses found.");
+            return;
+        }
+
+        int sent = 0;
+        int failed = 0;
+
+        foreach (var inv in overdue)
+        {
+            var total = inv.TotalAmount + inv.TaxAmount;
+            var clientName = string.IsNullOrWhiteSpace(inv.CustomerName) ? "customer" : inv.CustomerName;
+            var subject = $"Payment reminder for Invoice #{inv.Id}";
+            var formattedTotal = total.ToString("C");
+            var body =
+$@"Dear {clientName},
+
+Our records show that Invoice #{inv.Id} for {formattedTotal} was due on {inv.DueDate}.
+
+If you have already arranged payment, please disregard this message. Otherwise, we kindly ask you to settle the outstanding amount at your earliest convenience.
+
+Best regards,
+The Planning Bord";
+
+            var ok = await SmtpEmailService.SendEmailAsync(inv.CustomerEmail!, subject, body);
+            if (ok) sent++; else failed++;
+        }
+
+        var message = $"Sent {sent} overdue invoice reminder(s).";
+        if (failed > 0)
+        {
+            message += $" {failed} email(s) failed.";
+        }
+
+        NotificationService.ShowSuccess(message);
     }
 }

@@ -2024,6 +2024,95 @@ impl Database for PostgresDatabase {
     }
 
     // --- Roles & Permissions ---
+    // --- Asset Management ---
+    async fn get_assets(&self) -> Result<Vec<Asset>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT id, name, category, location, format_timestamp(purchase_date), purchase_cost, useful_life_months, depreciation_method, serial_number, notes, tool_id, product_id, format_timestamp(created_at), format_timestamp(updated_at) FROM assets ORDER BY name",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch assets: {}", e))?;
+
+        let mut assets = Vec::new();
+        for row in rows {
+            assets.push(Asset {
+                id: Some(row.get(0)),
+                name: row.get(1),
+                category: row.get(2),
+                location: row.get(3),
+                purchase_date: row.get(4),
+                purchase_cost: row.get(5),
+                useful_life_months: row.get(6),
+                depreciation_method: row.get(7),
+                serial_number: row.get(8),
+                notes: row.get(9),
+                tool_id: row.get(10),
+                product_id: row.get(11),
+                created_at: row.get(12),
+                updated_at: row.get(13),
+            });
+        }
+        Ok(assets)
+    }
+
+    async fn add_asset(&self, asset: Asset) -> Result<i64, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let purchase_date = parse_timestamp(asset.purchase_date);
+        
+        let row = client.query_one(
+            "INSERT INTO assets (name, category, location, purchase_date, purchase_cost, useful_life_months, depreciation_method, serial_number, notes, tool_id, product_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+            &[
+                &asset.name,
+                &asset.category,
+                &asset.location,
+                &purchase_date,
+                &asset.purchase_cost,
+                &asset.useful_life_months,
+                &asset.depreciation_method,
+                &asset.serial_number,
+                &asset.notes,
+                &asset.tool_id,
+                &asset.product_id,
+            ]
+        ).await.map_err(|e| format!("Failed to add asset: {}", e))?;
+        
+        Ok(row.get::<_, i32>(0) as i64)
+    }
+
+    async fn update_asset(&self, asset: Asset) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let id = asset.id.ok_or("Asset ID is required for update")?;
+        let purchase_date = parse_timestamp(asset.purchase_date);
+
+        client.execute(
+            "UPDATE assets SET name = $1, category = $2, location = $3, purchase_date = $4, purchase_cost = $5, useful_life_months = $6, depreciation_method = $7, serial_number = $8, notes = $9, tool_id = $10, product_id = $11, updated_at = CURRENT_TIMESTAMP WHERE id = $12",
+            &[
+                &asset.name,
+                &asset.category,
+                &asset.location,
+                &purchase_date,
+                &asset.purchase_cost,
+                &asset.useful_life_months,
+                &asset.depreciation_method,
+                &asset.serial_number,
+                &asset.notes,
+                &asset.tool_id,
+                &asset.product_id,
+                &id,
+            ]
+        ).await.map_err(|e| format!("Failed to update asset: {}", e))?;
+        Ok(())
+    }
+
+    async fn delete_asset(&self, id: i32) -> Result<(), String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let result = client.execute("DELETE FROM assets WHERE id = $1", &[&id]).await.map_err(|e| format!("Failed to delete asset: {}", e))?;
+        if result == 0 {
+            return Err("Asset not found".to_string());
+        }
+        Ok(())
+    }
+
     async fn get_roles(&self) -> Result<Vec<Role>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query("SELECT id, name, description, is_custom FROM roles", &[])
