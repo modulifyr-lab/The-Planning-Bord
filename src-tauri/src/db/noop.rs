@@ -59,6 +59,12 @@ impl Database for NoOpDatabase {
     async fn assign_tool(&self, _assignment: ToolAssignment) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn return_tool(&self, _tool_id: i32, _user_id: i32, _return_condition: String) -> Result<(), String> { Err("DB not configured".into()) }
 
+    // Assets (Fixed Assets / Financial Items)
+    async fn get_assets(&self) -> Result<Vec<Asset>, String> { Err("DB not configured".into()) }
+    async fn add_asset(&self, _asset: Asset) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn update_asset(&self, _asset: Asset) -> Result<(), String> { Err("DB not configured".into()) }
+    async fn delete_asset(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
+
     // Roles & Permissions
     async fn get_roles(&self) -> Result<Vec<Role>, String> { Err("DB not configured".into()) }
     async fn add_role(&self, _role: Role) -> Result<i64, String> { Err("DB not configured".into()) }

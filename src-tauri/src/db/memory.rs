@@ -43,6 +43,7 @@ pub struct InMemoryDatabase {
     scheduled_task_logs: RwLock<Vec<ScheduledTaskLog>>,
     notification_templates: RwLock<Vec<NotificationTemplate>>,
     notifications: RwLock<Vec<Notification>>,
+    assets: RwLock<Vec<Asset>>,
 }
 
 impl InMemoryDatabase {
@@ -114,6 +115,7 @@ impl InMemoryDatabase {
             scheduled_task_logs: RwLock::new(Vec::new()),
             notification_templates: RwLock::new(Vec::new()),
             notifications: RwLock::new(Vec::new()),
+            assets: RwLock::new(Vec::new()),
         }
     }
 }
@@ -768,6 +770,35 @@ impl Database for InMemoryDatabase {
             user_agent,
             created_at: Some(chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()),
         });
+        Ok(())
+    }
+
+    // Assets (Fixed Assets / Financial Items)
+    async fn get_assets(&self) -> Result<Vec<Asset>, String> {
+        Ok(self.assets.read().map_err(|_| "Failed to acquire lock".to_string())?.clone())
+    }
+
+    async fn add_asset(&self, mut asset: Asset) -> Result<i64, String> {
+        let mut assets = self.assets.write().map_err(|_| "Failed to acquire lock".to_string())?;
+        let id = (assets.iter().map(|x| x.id.unwrap_or(0)).max().unwrap_or(0) + 1) as i32;
+        asset.id = Some(id);
+        assets.push(asset);
+        Ok(id as i64)
+    }
+
+    async fn update_asset(&self, asset: Asset) -> Result<(), String> {
+        let mut assets = self.assets.write().map_err(|_| "Failed to acquire lock".to_string())?;
+        if let Some(pos) = assets.iter().position(|x| x.id == asset.id) {
+            assets[pos] = asset;
+            Ok(())
+        } else {
+            Err("Asset not found".into())
+        }
+    }
+
+    async fn delete_asset(&self, id: i32) -> Result<(), String> {
+        let mut assets = self.assets.write().map_err(|_| "Failed to acquire lock".to_string())?;
+        assets.retain(|x| x.id != Some(id));
         Ok(())
     }
 
