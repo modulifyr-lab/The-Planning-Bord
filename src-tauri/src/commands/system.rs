@@ -363,6 +363,7 @@ pub async fn save_system_settings(state: State<'_, AppState>, token: String, set
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MobilePairingResult {
     code: String,
     qr_code_image: String,
@@ -392,7 +393,21 @@ pub async fn generate_mobile_pairing(state: State<'_, AppState>, token: String) 
     
     let pairing_data = format!("PB:{}:{}", code, license_info.tier);
     
-    let qr_code_image = format!("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+    // Generate real QR code
+    let code_qr = qrcode::QrCode::new(pairing_data.as_bytes())
+        .map_err(|e| format!("Failed to create QR code: {}", e))?;
+    
+    // Render as image
+    let image = code_qr.render::<image::Luma<u8>>().build();
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    
+    // Create dynamic image from Luma buffer
+    let dynamic_image = image::DynamicImage::ImageLuma8(image);
+    dynamic_image.write_to(&mut buffer, image::ImageFormat::Png)
+        .map_err(|e| format!("Failed to write QR image: {}", e))?;
+    
+    let base64_image = base64::Engine::encode(&base64::prelude::BASE64_STANDARD, buffer.get_ref());
+    let qr_code_image = format!("data:image/png;base64,{}", base64_image);
     
     Ok(MobilePairingResult {
         code,

@@ -11,17 +11,17 @@
             @onkeydown="OnKeyDown"
             @bind:event="oninput"
             placeholder="Search anything... (Ctrl+K)"
-            class="w-64 pl-10 pr-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            class="app-input app-input-search w-64 pr-4"
         />
         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <svg class="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="h-5 w-5 text-app-foreground-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
         </div>
         @if (isLoading)
         {
             <div class="absolute inset-y-0 right-0 pr-3 flex items-center">
-                <svg class="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <svg class="animate-spin h-4 w-4 text-app-foreground-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
@@ -31,25 +31,25 @@
 
     @if (showResults && results.Any())
     {
-        <div class="absolute z-50 mt-1 w-96 max-h-96 overflow-y-auto bg-white dark:bg-gray-800 shadow-lg rounded-md border border-gray-200 dark:border-gray-700">
+        <div class="app-dropdown">
             @foreach (var group in results.GroupBy(r => r.Type))
             {
-                <div class="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 sticky top-0">
+                <div class="app-dropdown-header">
                     @group.Key
                 </div>
                 @foreach (var result in group)
                 {
                     <button 
                         @onclick="() => NavigateToResult(result)"
-                        class="w-full px-4 py-3 text-left hover:bg-gray-100 dark:hover:bg-gray-700 border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                        class="app-dropdown-item"
                     >
                         <div class="flex items-center">
                             <span class="text-lg mr-3">@result.Icon</span>
                             <div class="flex-1 min-w-0">
-                                <p class="text-sm font-medium text-gray-900 dark:text-white truncate">@result.Title</p>
+                                <p class="text-sm font-medium text-app-foreground truncate">@result.Title</p>
                                 @if (!string.IsNullOrEmpty(result.Subtitle))
                                 {
-                                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">@result.Subtitle</p>
+                                    <p class="text-xs text-app-foreground-muted truncate">@result.Subtitle</p>
                                 }
                             </div>
                         </div>
@@ -60,8 +60,8 @@
     }
     else if (showResults && !isLoading && searchQuery.Length >= 2)
     {
-        <div class="absolute z-50 mt-1 w-64 bg-white dark:bg-gray-800 shadow-lg rounded-md border border-gray-200 dark:border-gray-700">
-            <div class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
+        <div class="app-dropdown w-64">
+            <div class="px-4 py-3 text-sm text-app-foreground-muted">
                 No results found for "@searchQuery"
             </div>
         </div>

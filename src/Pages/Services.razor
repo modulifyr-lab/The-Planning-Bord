@@ -8,13 +8,13 @@
 <PageTitle>Services - Planning Bord</PageTitle>
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="bg-white dark:bg-gray-800 shadow overflow-hidden sm:rounded-lg border border-gray-200 dark:border-gray-700">
-        <div class="px-4 py-5 sm:px-6 flex justify-between items-center border-b border-gray-200 dark:border-gray-700">
+    <div class="app-card overflow-hidden">
+        <div class="app-card-header flex justify-between items-center">
             <div>
-                <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white">Services Management</h3>
-                <p class="mt-1 max-w-2xl text-sm text-gray-500 dark:text-gray-400">Manage your service offerings and pricing.</p>
+                <h3 class="app-page-title">Services Management</h3>
+                <p class="app-page-subtitle">Manage your service offerings and pricing.</p>
             </div>
-            <button @onclick="ShowAddModal" disabled="@(!canAddService)" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed">
+            <button @onclick="ShowAddModal" disabled="@(!canAddService)" class="app-button-primary disabled:opacity-50 disabled:cursor-not-allowed">
                 Add Service
             </button>
         </div>
@@ -24,55 +24,55 @@
             <div class="px-4 py-5 sm:px-6">
                 <div class="flex justify-center items-center">
                     <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 dark:border-blue-500"></div>
-                    <span class="ml-2 text-gray-600 dark:text-gray-400">Loading services...</span>
+                    <span class="ml-2 text-app-foreground-muted">Loading services...</span>
                 </div>
             </div>
         }
         else if (services.Count == 0)
         {
             <div class="px-4 py-5 sm:px-6 text-center">
-                <p class="text-gray-500 dark:text-gray-400">No services found. Add your first service to get started.</p>
+                <p class="text-app-foreground-muted">No services found. Add your first service to get started.</p>
             </div>
         }
         else
         {
-            <div class="border-t border-gray-200 dark:border-gray-700">
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                    <thead class="bg-gray-50 dark:bg-gray-900/50">
+            <div class="border-t border-app-border">
+                <table class="app-table">
+                    <thead class="app-table-head">
                         <tr>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Description</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit Price</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                            <th scope="col" class="px-6 py-3 text-left">Name</th>
+                            <th scope="col" class="px-6 py-3 text-left">Description</th>
+                            <th scope="col" class="px-6 py-3 text-left">Unit Price</th>
+                            <th scope="col" class="px-6 py-3 text-left">Status</th>
                             <th scope="col" class="relative px-6 py-3"></th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    <tbody class="divide-y divide-app-border">
                         @foreach (var service in services)
                         {
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                            <tr class="app-table-row">
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-medium text-gray-900 dark:text-white">@service.Name</div>
+                                    <div class="text-sm font-medium text-app-foreground">@service.Name</div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm text-gray-500 dark:text-gray-400">@service.Description</div>
+                                    <div class="text-sm text-app-foreground-muted">@service.Description</div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm text-gray-900 dark:text-white">$@service.UnitPrice.ToString("F2")</div>
+                                    <div class="text-sm text-app-foreground">$@service.UnitPrice.ToString("F2")</div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @if (service.IsActive)
                                     {
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">Active</span>
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-100">Active</span>
                                     }
                                     else
                                     {
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-400">Inactive</span>
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-700 dark:bg-gray-700/60 dark:text-gray-200">Inactive</span>
                                     }
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <button @onclick="() => EditService(service)" class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 mr-3 transition-colors">Edit</button>
-                                    <button @onclick="() => DeleteService(service)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 transition-colors">Delete</button>
+                                    <button @onclick="() => EditService(service)" class="text-app-primary hover:opacity-80 mr-3">Edit</button>
+                                    <button @onclick="() => DeleteService(service)" class="text-red-600 hover:opacity-80">Delete</button>
                                 </td>
                             </tr>
                         }
@@ -92,32 +92,32 @@
                 <div class="absolute inset-0 bg-gray-500/75 dark:bg-gray-900/80"></div>
             </div>
             <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-gray-200 dark:border-gray-700">
-                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white mb-4" id="modal-title-service">@(isEditing ? "Edit Service" : "Add Service")</h3>
+            <div class="inline-block align-bottom app-card text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-app-foreground mb-4" id="modal-title-service">@(isEditing ? "Edit Service" : "Add Service")</h3>
                     <div class="space-y-4">
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Service Code</label>
-                                <input @bind="currentService.ServiceCode" placeholder="SVC-001" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Service Code</label>
+                                <input @bind="currentService.ServiceCode" placeholder="SVC-001" class="mt-1" />
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Name</label>
-                                <input @bind="currentService.Name" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Name</label>
+                                <input @bind="currentService.Name" class="mt-1" />
                             </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Description</label>
-                            <textarea @bind="currentService.Description" rows="2" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"></textarea>
+                            <label>Description</label>
+                            <textarea @bind="currentService.Description" rows="2" class="mt-1"></textarea>
                         </div>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Category</label>
-                                <input @bind="currentService.Category" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Category</label>
+                                <input @bind="currentService.Category" class="mt-1" />
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Billing Type</label>
-                                <select @bind="currentService.BillingType" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors">
+                                <label>Billing Type</label>
+                                <select @bind="currentService.BillingType" class="mt-1">
                                     <option value="@BillingTypes.Hourly">Hourly</option>
                                     <option value="@BillingTypes.Fixed">Fixed Price</option>
                                     <option value="@BillingTypes.Retainer">Retainer</option>
@@ -126,44 +126,40 @@
                         </div>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Unit Price / Rate</label>
-                                <input @bind="currentService.UnitPrice" type="number" step="0.01" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Unit Price / Rate</label>
+                                <input @bind="currentService.UnitPrice" type="number" step="0.01" class="mt-1" />
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Flat Price (Optional)</label>
-                                <input @bind="currentService.FlatPrice" type="number" step="0.01" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Flat Price (Optional)</label>
+                                <input @bind="currentService.FlatPrice" type="number" step="0.01" class="mt-1" />
                             </div>
                         </div>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Typical Duration</label>
-                                <input @bind="currentService.TypicalDuration" type="number" step="0.1" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors" />
+                                <label>Typical Duration</label>
+                                <input @bind="currentService.TypicalDuration" type="number" step="0.1" class="mt-1" />
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Duration Unit</label>
-                                <select @bind="currentService.DurationUnit" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors">
+                                <label>Duration Unit</label>
+                                <select @bind="currentService.DurationUnit" class="mt-1">
                                     <option value="hours">Hours</option>
                                     <option value="days">Days</option>
                                 </select>
                             </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">SLA Terms</label>
-                            <textarea @bind="currentService.SlaTerms" rows="2" placeholder="e.g. 24h response time, 99.9% uptime" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"></textarea>
+                            <label>SLA Terms</label>
+                            <textarea @bind="currentService.SlaTerms" rows="2" placeholder="e.g. 24h response time, 99.9% uptime" class="mt-1"></textarea>
                         </div>
                         <div class="flex items-center">
                             <input @bind="currentService.IsActive" type="checkbox" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded transition-colors" />
-                            <label class="ml-2 block text-sm text-gray-900 dark:text-gray-300">Active</label>
+                            <label class="ml-2 block text-sm text-app-foreground">Active</label>
                         </div>
                     </div>
                 </div>
-                <div class="bg-gray-50 dark:bg-gray-900/50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
-                    <button @onclick="SaveService" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:bg-blue-500 dark:hover:bg-blue-600 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
-                        Save
-                    </button>
-                    <button @onclick="CloseModal" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
-                        Cancel
-                    </button>
+                <div class="px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-app-border bg-app-surface-muted">
+                    <button @onclick="SaveService" class="app-button-primary w-full sm:ml-3 sm:w-auto sm:text-sm">Save</button>
+                    <button @onclick="CloseModal" class="app-button-secondary mt-3 w-full sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
                 </div>
             </div>
         </div>

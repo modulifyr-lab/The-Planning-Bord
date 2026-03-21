@@ -16,20 +16,20 @@
 
 <PageTitle>Dashboard - The Planning Bord</PageTitle>
 
-<div class="flex justify-between items-center mb-6">
+<div class="app-page-header">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Dashboard</h1>
+        <h1 class="app-page-title">Dashboard</h1>
         <AuthorizeView>
             <Authorized>
-                <p class="text-gray-600 dark:text-gray-400 mt-1">Welcome back, <span class="font-medium text-gray-900 dark:text-white">@context.User.Identity?.Name</span> <span class="text-sm bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100 py-0.5 px-2 rounded-full ml-2">@context.User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Role)?.Value</span></p>
+                <p class="app-page-subtitle">Welcome back, <span class="font-medium text-app-foreground">@context.User.Identity?.Name</span> <span class="app-badge ml-2">@context.User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Role)?.Value</span></p>
             </Authorized>
         </AuthorizeView>
     </div>
-    <div class="flex space-x-2">
-        <button @onclick="ToggleEditMode" class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-bold py-2 px-4 rounded inline-flex items-center">
+    <div class="flex flex-wrap gap-2">
+        <button @onclick="ToggleEditMode" class="app-button-secondary inline-flex items-center">
             <span>@(editMode ? "Done" : "Customize Layout")</span>
         </button>
-        <a href="reports" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded inline-flex items-center">
+        <a href="reports" class="app-button-primary inline-flex items-center">
             <span>View Reports</span>
         </a>
     </div>
@@ -37,103 +37,108 @@
 
 <div class="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-4">
     @if ((businessType == "product-only" || businessType == "both") && ShowWidget("products")) {
-    <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-        <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Total Products</div>
-        <div class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">@stats.TotalProducts</div>
-        @if(editMode) { <button @onclick='() => ToggleWidget("products")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+    <div class="app-stat-card relative group">
+        <div class="app-stat-label truncate">Total Products</div>
+        <div class="app-stat-value">@stats.TotalProducts</div>
+        @if(editMode) { <button @onclick='() => ToggleWidget("products")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
     </div>
     }
     @if ((businessType == "product-only" || businessType == "both") && ShowWidget("lowstock")) {
-    <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-        <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Low Stock Items</div>
-        <div class="mt-1 text-3xl font-semibold text-red-600 dark:text-red-400">@stats.LowStockItems</div>
-        @if(editMode) { <button @onclick='() => ToggleWidget("lowstock")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+    <div class="app-stat-card relative group">
+        <div class="app-stat-label truncate">Low Stock Items</div>
+        <div class="mt-1 text-3xl font-semibold text-app-danger">@stats.LowStockItems</div>
+        @if(editMode) { <button @onclick='() => ToggleWidget("lowstock")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
     </div>
     }
     <AuthorizeView Roles="CEO,Manager">
         @if (ShowWidget("employees")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Active Employees</div>
-            <div class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">@stats.TotalEmployees</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("employees")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Active Employees</div>
+            <div class="app-stat-value">@stats.TotalEmployees</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("employees")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if (ShowWidget("revenue")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Est. Revenue</div>
-            <div class="mt-1 text-3xl font-semibold text-green-600 dark:text-green-400">@stats.TotalRevenue.ToString("C")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("revenue")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Est. Revenue</div>
+            <div class="mt-1 text-3xl font-semibold text-app-success">@stats.TotalRevenue.ToString("C")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("revenue")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if (ShowWidget("profit")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Net Profit</div>
-            <div class="mt-1 text-3xl font-semibold text-green-600 dark:text-green-400">@stats.NetProfit.ToString("C")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("profit")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Net Profit</div>
+            <div class="mt-1 text-3xl font-semibold text-app-success">@stats.NetProfit.ToString("C")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("profit")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if (ShowWidget("sales")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Total Sales Count</div>
-            <div class="mt-1 text-3xl font-semibold text-purple-600 dark:text-purple-400">@stats.TotalSales</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("sales")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Total Sales Count</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.TotalSales</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("sales")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "product-only" || businessType == "both") && ShowWidget("turnover")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Inventory Turnover</div>
-            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@inventoryTurnover.ToString("0.0")x</div>
-            <div class="text-xs text-green-500 dark:text-green-400">▲ 12% vs last month</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("turnover")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Inventory Turnover</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.InventoryTurnover.ToString("0.0")x</div>
+            @if (stats.TurnoverTrend != 0)
+            {
+                <div class="text-xs @(stats.TurnoverTrend > 0 ? "text-green-500" : "text-red-500")">
+                    @(stats.TurnoverTrend > 0 ? "▲" : "▼") @Math.Abs(stats.TurnoverTrend * 100).ToString("0.0")% vs last month
+                </div>
+            }
+            @if(editMode) { <button @onclick='() => ToggleWidget("turnover")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("services")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Active Services</div>
-            <div class="mt-1 text-3xl font-semibold text-purple-600 dark:text-purple-400">@stats.TotalServices</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("services")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Active Services</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.TotalServices</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("services")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("clients")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Total Clients</div>
-            <div class="mt-1 text-3xl font-semibold text-cyan-600 dark:text-cyan-400">@stats.TotalClients</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("clients")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Total Clients</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.TotalClients</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("clients")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("billable")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Billable Hours</div>
-            <div class="mt-1 text-3xl font-semibold text-orange-600 dark:text-orange-400">@stats.BillableHours.ToString("F1")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("billable")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Billable Hours</div>
+            <div class="mt-1 text-3xl font-semibold text-app-warning">@stats.BillableHours.ToString("F1")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("billable")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("utilization")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Billable Utilization</div>
-            <div class="mt-1 text-3xl font-semibold text-blue-500 dark:text-blue-400">@stats.BillableUtilization.ToString("P1")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("utilization")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Billable Utilization</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.BillableUtilization.ToString("P1")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("utilization")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("margin")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Avg. Project Margin</div>
-            <div class="mt-1 text-3xl font-semibold text-green-500 dark:text-green-400">@stats.AverageProjectMargin.ToString("P1")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("margin")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Avg. Project Margin</div>
+            <div class="mt-1 text-3xl font-semibold text-app-success">@stats.AverageProjectMargin.ToString("P1")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("margin")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("availability")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Resource Availability</div>
-            <div class="mt-1 text-3xl font-semibold text-indigo-500 dark:text-indigo-400">@stats.ResourceAvailabilityRate.ToString("P1")</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("availability")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Resource Availability</div>
+            <div class="mt-1 text-3xl font-semibold text-blue-600 dark:text-blue-400">@stats.ResourceAvailabilityRate.ToString("P1")</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("availability")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
         @if ((businessType == "service-only" || businessType == "both") && ShowWidget("contracts")) {
-        <div class="w-full px-4 py-5 bg-white dark:bg-gray-800 rounded-lg shadow relative group">
-            <div class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">Expiring Contracts</div>
-            <div class="mt-1 text-3xl font-semibold text-red-500 dark:text-red-400">@stats.ContractsExpiringSoon</div>
-            @if(editMode) { <button @onclick='() => ToggleWidget("contracts")' class="absolute top-2 right-2 text-red-500">Hide</button> }
+        <div class="app-stat-card relative group">
+            <div class="app-stat-label truncate">Expiring Contracts</div>
+            <div class="mt-1 text-3xl font-semibold text-app-danger">@stats.ContractsExpiringSoon</div>
+            @if(editMode) { <button @onclick='() => ToggleWidget("contracts")' class="absolute top-2 right-2 text-red-500 text-xs font-medium">Hide</button> }
         </div>
         }
     </AuthorizeView>
@@ -141,12 +146,12 @@
 
 @if (editMode)
 {
-    <div class="mb-6 p-4 bg-gray-100 rounded border border-gray-300">
-        <h3 class="font-bold mb-2">Hidden Widgets</h3>
-        <div class="flex space-x-2">
+    <div class="mb-6 app-card p-4">
+        <h3 class="app-section-title mb-2">Hidden Widgets</h3>
+        <div class="flex flex-wrap gap-2">
             @foreach(var w in hiddenWidgets)
             {
-                <button @onclick="() => ToggleWidget(w)" class="bg-white border border-gray-300 px-3 py-1 rounded text-sm hover:bg-gray-50">Show @w</button>
+                <button @onclick="() => ToggleWidget(w)" class="app-button-secondary text-xs">Show @w</button>
             }
         </div>
     </div>
@@ -154,7 +159,7 @@
 
 @if ((businessType == "product-only" || businessType == "both") && lowStockProducts.Any())
 {
-    <div class="bg-red-50 border-l-4 border-red-400 p-4 mb-6 shadow rounded-md">
+    <div class="app-card border-l-4 border-l-red-400 p-4 mb-6">
         <div class="flex">
             <div class="flex-shrink-0">
                 <svg class="h-5 w-5 text-red-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -162,16 +167,16 @@
                 </svg>
             </div>
             <div class="ml-3">
-                <h3 class="text-sm font-medium text-red-800">
+                <h3 class="text-sm font-semibold text-red-600">
                     Low Stock Alerts (@lowStockProducts.Count)
                 </h3>
-                <div class="mt-2 text-sm text-red-700">
+                <div class="mt-2 text-sm text-red-600">
                     <ul class="list-disc pl-5 space-y-1">
                         @foreach (var p in lowStockProducts)
                         {
                             <li>
                                 <strong>@p.Name</strong> (SKU: @p.Sku) - Only @p.CurrentQuantity left (Min: @p.MinimumQuantity)
-                                <a href="inventory" class="font-bold underline ml-2">Restock</a>
+                                <a href="inventory" class="font-semibold underline ml-2">Restock</a>
                             </li>
                         }
                     </ul>
@@ -182,12 +187,15 @@
 }
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="bg-white dark:bg-gray-800 shadow rounded-lg p-6">
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white mb-4">Quick Actions</h3>
+    <div class="app-card">
+        <div class="app-card-header">
+            <h3 class="app-section-title">Quick Actions</h3>
+        </div>
+        <div class="app-card-body">
         <div class="grid grid-cols-2 gap-4">
             @if (businessType == "product-only" || businessType == "both")
             {
-                <a href="inventory" class="flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+                <a href="inventory" class="app-button-primary flex items-center justify-center text-sm">
                     📦 Manage Inventory
                 </a>
             }
@@ -222,11 +230,14 @@
                 </a>
             }
         </div>
+        </div>
     </div>
 
-    <div class="bg-white dark:bg-gray-800 shadow rounded-lg p-6">
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white mb-4">Cashflow Trend</h3>
-        <div class="h-48 flex items-end space-x-2">
+    <div class="app-card">
+        <div class="app-card-header">
+            <h3 class="app-section-title">Cashflow Trend</h3>
+        </div>
+        <div class="app-card-body h-48 flex items-end space-x-2">
              @if (cashflow != null && cashflow.Any())
             {
                 var maxVal = cashflow.Max(c => c.Value);
@@ -237,7 +248,7 @@
                     var height = (point.Value / maxVal) * 100;
                     <div class="flex-1 flex flex-col items-center group relative">
                         <div class="w-full bg-green-500 rounded-t hover:bg-green-600 transition-all duration-300" style="height: @height%"></div>
-                        <div class="text-xs text-gray-500 dark:text-gray-400 mt-1 transform -rotate-45 origin-top-left">@point.Label</div>
+                        <div class="text-xs text-app-foreground-muted mt-1 transform -rotate-45 origin-top-left">@point.Label</div>
                          <div class="absolute bottom-full mb-2 hidden group-hover:block bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 whitespace-nowrap">
                             @point.Value.ToString("C")
                         </div>
@@ -246,7 +257,7 @@
             }
             else
             {
-                <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-500">No Data Available</div>
+                <div class="w-full h-full flex items-center justify-center text-app-foreground-muted">No Data Available</div>
             }
         </div>
     </div>
@@ -389,29 +400,11 @@
         }
     }
 
-    private async Task CalculateInventoryTurnoverAsync()
+    private Task CalculateInventoryTurnoverAsync()
     {
-        try
-        {
-            var summary = await ReportService.GetReportSummaryAsync();
-            if (summary != null && summary.InventoryValue > 0)
-            {
-                inventoryTurnover = (double)summary.TotalRevenue / (double)summary.InventoryValue;
-            }
-            else
-            {
-                inventoryTurnover = 0;
-            }
-        }
-        catch (TauriValidationException ex)
-        {
-             NotificationService.ShowError($"Turnover calc error: {ex.Message}");
-             inventoryTurnover = 0;
-        }
-        catch
-        {
-            inventoryTurnover = 0;
-        }
+        // Now handled by backend DashboardStats
+        inventoryTurnover = stats.InventoryTurnover;
+        return Task.CompletedTask;
     }
 
     private async Task ToggleEditMode()

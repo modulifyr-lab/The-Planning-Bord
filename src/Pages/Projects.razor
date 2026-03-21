@@ -13,9 +13,12 @@
 @inject ISystemService SystemService
 
 <div class="p-6">
-    <div class="mb-4 flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Projects</h1>
-        <div class="flex items-center space-x-2">
+    <div class="app-page-header">
+        <div>
+            <h1 class="app-page-title">Projects</h1>
+            <p class="app-page-subtitle">Track delivery, tasks, and team assignments.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
             <div class="inline-flex rounded-md shadow-sm" role="group">
                 <button type="button" class="@GetTabButtonClass("overview", "left")" @onclick="ShowOverview">Overview</button>
                 <button type="button" class="@GetTabButtonClass("timeline", "middle")" @onclick="ShowTimeline">Timeline</button>
@@ -23,7 +26,7 @@
                 <button type="button" class="@GetTabButtonClass("team", "right")" @onclick="ShowTeam">Team</button>
             </div>
             <!-- Role check removed for development/local usage -->
-            <button class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700" @onclick="OpenAddModal">
+            <button class="app-button-primary" @onclick="OpenAddModal">
                 + New Project
             </button>
         </div>
@@ -33,12 +36,12 @@
     {
         @if (projects == null)
         {
-            <p class="dark:text-gray-400">Loading projects...</p>
+            <p class="text-app-foreground-muted">Loading projects...</p>
         }
         else if (!projects.Any())
         {
-            <div class="text-center py-10 bg-white dark:bg-gray-800 rounded-lg shadow">
-                <p class="text-gray-500 dark:text-gray-400">No projects found. Start by creating one!</p>
+            <div class="text-center py-10 app-card">
+                <p class="text-app-foreground-muted">No projects found. Start by creating one!</p>
             </div>
         }
         else
@@ -46,34 +49,34 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @foreach (var project in projects)
                 {
-                    <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow hover:shadow-md dark:hover:shadow-lg transition-shadow cursor-pointer flex flex-col h-full border border-gray-100 dark:border-gray-700" @onclick="() => SelectProject(project.Id)">
+                    <div class="app-card p-6 hover:shadow-card-hover transition-shadow cursor-pointer flex flex-col h-full" @onclick="() => SelectProject(project.Id)">
                         <div class="flex justify-between items-start mb-3">
-                            <h3 class="text-xl font-semibold text-gray-800 dark:text-white break-words flex-1 pr-2">@project.Name</h3>
+                            <h3 class="text-xl font-semibold text-app-foreground break-words flex-1 pr-2">@project.Name</h3>
                             <!-- Role check removed for development -->
                             <div class="flex items-center space-x-1 -mt-1 -mr-2">
                                 @if (canAccessProfitability)
                                 {
-                                    <button class="text-gray-400 hover:text-green-500 transition-colors p-1.5 rounded-full hover:bg-green-50 dark:hover:bg-green-900" @onclick:stopPropagation @onclick="() => ViewProfitability(project.Id)" title="Project Profitability">
+                                    <button class="text-app-foreground-muted hover:text-green-500 transition-colors p-1.5 rounded-full hover:bg-green-50 dark:hover:bg-green-900" @onclick:stopPropagation @onclick="() => ViewProfitability(project.Id)" title="Project Profitability">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
                                     </button>
                                 }
-                                <button class="text-gray-400 hover:text-blue-500 transition-colors p-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900" @onclick:stopPropagation @onclick="() => EditProject(project)" title="Edit Project">
+                                <button class="text-app-foreground-muted hover:text-blue-500 transition-colors p-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900" @onclick:stopPropagation @onclick="() => EditProject(project)" title="Edit Project">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                         <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
                                     </svg>
                                 </button>
-                                <button class="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-900" @onclick:stopPropagation @onclick="() => QuickDeleteProject(project.Id)" title="Delete Project">
+                                <button class="text-app-foreground-muted hover:text-red-500 transition-colors p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-900" @onclick:stopPropagation @onclick="() => QuickDeleteProject(project.Id)" title="Delete Project">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
                                     </svg>
                                 </button>
                             </div>
                         </div>
-                        <p class="text-gray-600 dark:text-gray-400 mb-6 flex-grow line-clamp-3 text-sm leading-relaxed">@project.Description</p>
-                        <div class="flex justify-between items-center text-sm text-gray-500 dark:text-gray-400 mb-4">
-                            <span>Status: <span class="font-medium text-blue-600 dark:text-blue-400">@project.Status</span></span>
+                        <p class="text-app-foreground-muted mb-6 flex-grow line-clamp-3 text-sm leading-relaxed">@project.Description</p>
+                        <div class="flex justify-between items-center text-sm text-app-foreground-muted mb-4">
+                            <span>Status: <span class="font-medium text-app-primary">@project.Status</span></span>
                             <span>@project.StartDate</span>
                         </div>
 
@@ -86,14 +89,14 @@
                                     var emp = employees?.FirstOrDefault(e => e.Id == assign.EmployeeId);
                                     if (emp != null)
                                     {
-                                        <div class="inline-block h-8 w-8 rounded-full ring-2 ring-white dark:ring-gray-800 bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs font-medium text-gray-600 dark:text-gray-300" title="@emp.FirstName @emp.LastName (@assign.Role)">
+                                        <div class="inline-block h-8 w-8 rounded-full ring-2 ring-white dark:ring-gray-800 bg-app-surface-muted flex items-center justify-center text-xs font-medium text-app-foreground-muted" title="@emp.FirstName @emp.LastName (@assign.Role)">
                                             @GetInitials(emp.FirstName, emp.LastName)
                                         </div>
                                     }
                                 }
                                 @if (projectAssignmentsMap[project.Id.Value].Count > 5)
                                 {
-                                    <div class="inline-block h-8 w-8 rounded-full ring-2 ring-white dark:ring-gray-800 bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-xs font-medium text-gray-500 dark:text-gray-400">
+                                    <div class="inline-block h-8 w-8 rounded-full ring-2 ring-white dark:ring-gray-800 bg-app-surface-muted flex items-center justify-center text-xs font-medium text-app-foreground-muted">
                                         +@(projectAssignmentsMap[project.Id.Value].Count - 5)
                                     </div>
                                 }
@@ -106,9 +109,9 @@
     }
     else if (activeTab == "timeline")
     {
-        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow border border-gray-200 dark:border-gray-700">
+        <div class="app-card p-6">
             <div class="flex flex-wrap items-center gap-4 mb-6">
-                <select class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm focus:ring-blue-500 focus:border-blue-500" value="@selectedProjectId" @onchange="OnProjectChanged">
+                <select class="px-3 py-2" value="@selectedProjectId" @onchange="OnProjectChanged">
                     @if (projects != null && projects.Any())
                     {
                         @foreach (var p in projects)
@@ -117,46 +120,46 @@
                         }
                     }
                 </select>
-                <select class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm focus:ring-blue-500 focus:border-blue-500" value="@selectedProjectStatus" @onchange="OnProjectStatusChanged">
+                <select class="px-3 py-2" value="@selectedProjectStatus" @onchange="OnProjectStatusChanged">
                     @foreach (var s in projectStatusOptions)
                     {
                         <option value="@s">@s</option>
                     }
                 </select>
-                <button class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors" @onclick="ReloadTasks">Reload</button>
+                <button class="app-button-secondary text-sm" @onclick="ReloadTasks">Reload</button>
                 <div class="flex space-x-2 ml-auto">
-                    <button class="px-3 py-2 bg-purple-600 text-white rounded-md text-sm hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-600 shadow-sm transition-colors" @onclick="OpenAddPhaseModal">
+                    <button class="app-button-secondary text-sm" @onclick="OpenAddPhaseModal">
                         + Phase
                     </button>
-                    <button class="px-3 py-2 bg-yellow-600 text-white rounded-md text-sm hover:bg-yellow-700 dark:bg-yellow-500 dark:hover:bg-yellow-600 shadow-sm transition-colors" @onclick="OpenAddMilestoneModal">
+                    <button class="app-button-secondary text-sm" @onclick="OpenAddMilestoneModal">
                         + Milestone
                     </button>
-                    <button class="px-3 py-2 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm transition-colors" @onclick="OpenAddTaskModal">
+                    <button class="app-button-primary text-sm" @onclick="OpenAddTaskModal">
                         + Task
                     </button>
                 </div>
             </div>
             @if (projectTasks == null || projectTimeline == null)
             {
-                <p class="dark:text-gray-400">Loading project timeline...</p>
+                <p class="text-app-foreground-muted">Loading project timeline...</p>
             }
             else if (!projectTasks.Any() && !projectTimeline.Phases.Any() && !projectTimeline.Milestones.Any())
             {
-                <p class="text-gray-500 dark:text-gray-400 text-center py-10">No data for the selected project. Start by adding a phase, milestone, or task.</p>
+                <p class="text-app-foreground-muted text-center py-10">No data for the selected project. Start by adding a phase, milestone, or task.</p>
             }
             else
             {
-                <div class="mb-4 text-sm text-gray-600 dark:text-gray-400 flex justify-between items-center">
-                    <div class="bg-white dark:bg-gray-800 px-3 py-1 rounded-full border border-gray-200 dark:border-gray-700 shadow-sm">From <span class="font-medium">@minDate.ToString("yyyy-MM-dd")</span> to <span class="font-medium">@maxDate.ToString("yyyy-MM-dd")</span> (@totalDays days)</div>
+                <div class="mb-4 text-sm text-app-foreground-muted flex justify-between items-center">
+                    <div class="bg-app-surface px-3 py-1 rounded-full border border-app-border shadow-sm">From <span class="font-medium">@minDate.ToString("yyyy-MM-dd")</span> to <span class="font-medium">@maxDate.ToString("yyyy-MM-dd")</span> (@totalDays days)</div>
                     <div class="flex items-center space-x-4 text-xs">
-                        <div class="inline-flex items-center space-x-1.5 bg-white dark:bg-gray-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-blue-500 rounded-sm"></span><span class="text-gray-600 dark:text-gray-400">Task</span></div>
-                        <div class="inline-flex items-center space-x-1.5 bg-white dark:bg-gray-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-purple-500 rounded-sm"></span><span class="text-gray-600 dark:text-gray-400">Phase</span></div>
-                        <div class="inline-flex items-center space-x-1.5 bg-white dark:bg-gray-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-yellow-500" style="transform: rotate(45deg)"></span><span class="text-gray-600 dark:text-gray-400">Milestone</span></div>
-                        <div class="inline-flex items-center space-x-1.5 bg-white dark:bg-gray-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-red-600 rounded-sm"></span><span class="text-gray-600 dark:text-gray-400">Critical</span></div>
+                        <div class="inline-flex items-center space-x-1.5 bg-app-surface px-2 py-1 rounded-full border border-app-border shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-blue-500 rounded-sm"></span><span class="text-app-foreground-muted">Task</span></div>
+                        <div class="inline-flex items-center space-x-1.5 bg-app-surface px-2 py-1 rounded-full border border-app-border shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-purple-500 rounded-sm"></span><span class="text-app-foreground-muted">Phase</span></div>
+                        <div class="inline-flex items-center space-x-1.5 bg-app-surface px-2 py-1 rounded-full border border-app-border shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-yellow-500" style="transform: rotate(45deg)"></span><span class="text-app-foreground-muted">Milestone</span></div>
+                        <div class="inline-flex items-center space-x-1.5 bg-app-surface px-2 py-1 rounded-full border border-app-border shadow-sm"><span class="inline-block w-2.5 h-2.5 bg-red-600 rounded-sm"></span><span class="text-app-foreground-muted">Critical</span></div>
                     </div>
                 </div>
 
-                <div class="relative border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 overflow-auto" style="height:500px;" @onmousemove="OnTimelineMouseMove" @onmouseup="OnTimelineMouseUp">
+                <div class="relative border border-app-border rounded-lg bg-app-surface-muted overflow-auto" style="height:500px;" @onmousemove="OnTimelineMouseMove" @onmouseup="OnTimelineMouseUp">
                     <div style="width:@(timelineWidthPx)px; position: relative; min-height: 100%;">
                         @foreach (var gl in gridLines)
                         {

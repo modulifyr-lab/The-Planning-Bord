@@ -2,17 +2,17 @@
 @inject ThePlanningBord.Services.ISystemService SystemService
 @inject ThePlanningBord.Services.IBusinessConfigurationService BusinessConfigurationService
 
-<nav class="bg-gray-800 w-full flex-shrink-0 flex flex-col justify-between min-h-full">
+<nav class="w-full flex-shrink-0 flex flex-col justify-between min-h-full">
     <div class="mt-5">
         <div class="flex items-center justify-center mb-8">
             <span class="text-white text-2xl font-semibold">@companyName</span>
         </div>
         
-        <div class="px-2 space-y-1">
+        <div class="app-nav">
             <!-- Dashboard - Only show for Enterprise -->
             @if (CanAccessDashboard())
             {
-                <NavLink href="" Match="NavLinkMatch.All" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="" Match="NavLinkMatch.All" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">📊</span>
                     Dashboard
                 </NavLink>
@@ -20,7 +20,7 @@
 
             <!-- Clients (Global - Required for both Service and Product/SalesOrders) -->
             <AuthorizeView Roles="CEO,Manager">
-                <NavLink href="clients" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="clients" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">👥</span>
                     Clients
                 </NavLink>
@@ -29,27 +29,27 @@
             <!-- Product-Only Block -->
             @if (businessType == "product-only" || businessType == "both")
             {
-                <NavLink href="inventory" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="inventory" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">📦</span>
                     Inventory
                 </NavLink>
 
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="suppliers" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="suppliers" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🏭</span>
                         Suppliers
                     </NavLink>
                 </AuthorizeView>
 
                 <AuthorizeView Roles="CEO,Finance,Inventory">
-                    <NavLink href="purchase-orders" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="purchase-orders" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🛒</span>
                         Purchase Orders
                     </NavLink>
                 </AuthorizeView>
 
                 <AuthorizeView Roles="CEO,Finance,Inventory,Manager">
-                    <NavLink href="sales-orders" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="sales-orders" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">📋</span>
                         Sales Orders
                     </NavLink>
@@ -60,27 +60,27 @@
             @if (businessType == BusinessTypes.ServiceOnly || businessType == BusinessTypes.Both)
             {
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="services" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="services" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🔧</span>
                         Services
                     </NavLink>
                 </AuthorizeView>
 
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="contracts" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="contracts" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">📜</span>
                         Contracts
                     </NavLink>
                 </AuthorizeView>
 
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="quotes" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="quotes" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">💬</span>
                         Quotes
                     </NavLink>
                 </AuthorizeView>
 
-                <NavLink href="time-tracking" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="time-tracking" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">⏱️</span>
                     Time Tracking
                 </NavLink>
@@ -88,7 +88,7 @@
                 @if (CanAccessEmployees())
                 {
                     <AuthorizeView Roles="CEO,Manager">
-                        <NavLink href="resource-planning" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                        <NavLink href="resource-planning" class="app-nav-item" ActiveClass="app-nav-item-active">
                             <span class="mr-3">🗓️</span>
                             Resource Planning
                         </NavLink>
@@ -100,7 +100,7 @@
             @if (CanAccessTools())
             {
                 <AuthorizeView Roles="CEO,Manager,Technical">
-                    <NavLink href="tools" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="tools" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🔧</span>
                         Tools
                     </NavLink>
@@ -111,7 +111,7 @@
             @if (CanAccessEmployees())
             {
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="employees" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="employees" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">👥</span>
                         Employees
                     </NavLink>
@@ -122,13 +122,13 @@
             @if (CanAccessFinance())
             {
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="finance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="finance" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">💰</span>
                         Finance
                     </NavLink>
                     
                     <AuthorizeView Roles="CEO,Finance" Context="financeContext">
-                        <NavLink href="finance/general-ledger" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white ml-4" ActiveClass="bg-gray-900 text-white">
+                        <NavLink href="finance/general-ledger" class="app-nav-item ml-4" ActiveClass="app-nav-item-active">
                             <span class="mr-3">📒</span>
                             General Ledger
                         </NavLink>
@@ -137,12 +137,12 @@
             }
 
             <AuthorizeView>
-                <NavLink href="tasks" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="tasks" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">✅</span>
                     Tasks
                 </NavLink>
 
-                <NavLink href="projects" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                <NavLink href="projects" class="app-nav-item" ActiveClass="app-nav-item-active">
                     <span class="mr-3">🚀</span>
                     Projects
                 </NavLink>
@@ -150,7 +150,7 @@
                 <!-- Attendance - Hide for Single User -->
                 @if (CanAccessEmployees())
                 {
-                    <NavLink href="attendance" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="attendance" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🕒</span>
                         Attendance
                     </NavLink>
@@ -161,7 +161,7 @@
             @if (CanAccessEmployees())
             {
                 <AuthorizeView Roles="CEO,Manager">
-                    <NavLink href="reports" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="reports" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">📈</span>
                         Reports
                     </NavLink>
@@ -172,7 +172,7 @@
             @if (CanAccessEmployees())
             {
                 <AuthorizeView Roles="CEO,Technical">
-                    <NavLink href="integrations" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="integrations" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">🔗</span>
                         Integrations
                     </NavLink>
@@ -183,18 +183,18 @@
             @if (CanAccessEmployees())
             {
                 <AuthorizeView Roles="CEO,Manager">
-                    <div class="px-2 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider mt-4">
+                    <div class="app-nav-title mt-4">
                         Automation
                     </div>
-                    <NavLink href="workflows" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="workflows" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">⚡</span>
                         Workflows
                     </NavLink>
-                    <NavLink href="approvals" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="approvals" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">✓</span>
                         Approvals
                     </NavLink>
-                    <NavLink href="scheduled-tasks" class="group flex items-center px-2 py-2 text-base font-medium rounded-md text-gray-300 hover:bg-gray-700 hover:text-white" ActiveClass="bg-gray-900 text-white">
+                    <NavLink href="scheduled-tasks" class="app-nav-item" ActiveClass="app-nav-item-active">
                         <span class="mr-3">⏰</span>
                         Scheduled Tasks
                     </NavLink>

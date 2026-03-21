@@ -24,7 +24,7 @@ pub struct InviteClaims {
 pub async fn check_auth(state: &State<'_, AppState>, token: &str, allowed_roles: Vec<&str>) -> Result<User, String> {
     let db = state.db.read().await;
     if let Some(user) = db.get_session_user(token.to_string()).await? {
-        if allowed_roles.contains(&user.role.as_str()) || allowed_roles.contains(&"CEO") || allowed_roles.is_empty() {
+        if allowed_roles.contains(&user.role.as_str()) || user.role == "CEO" || allowed_roles.is_empty() {
             Ok(user)
         } else {
             Err("Insufficient permissions".to_string())

@@ -88,6 +88,7 @@ impl Database for NoOpDatabase {
     async fn get_users(&self) -> Result<Vec<User>, String> { Ok(Vec::new()) }
     async fn get_user_by_username(&self, _username: String) -> Result<Option<User>, String> { Ok(None) }
     async fn create_user(&self, _user: User) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn get_user_by_api_key(&self, _api_key: String) -> Result<Option<User>, String> { Ok(None) }
     async fn update_user(&self, _user: User) -> Result<(), String> { Err("DB not configured".into()) }
     async fn update_user_last_login(&self, _id: i32) -> Result<(), String> { Err("DB not configured".into()) }
     async fn create_session(&self, _token: String, _user_id: i32, _exp: i64) -> Result<(), String> { Err("DB not configured".into()) }

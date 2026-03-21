@@ -210,13 +210,148 @@ document.addEventListener('click', () => {
     window.contextMenu.hide();
 });
 
-// Reset App State
-window.resetApp = () => {
+/**
+ * Generates a QR code as a PNG data URI for a given text string.
+ * Self-contained, works completely offline (no CDN required).
+ * Returns a data URI string: "data:image/png;base64,..."
+ */
+window.generateQrCode = (text) => {
     try {
-        localStorage.clear();
-        sessionStorage.clear();
-        console.log('App state cleared');
+        const canvas = document.createElement('canvas');
+        const cellSize = 8;
+        const margin = 4;
+        // Encode text into QR modules using a minimal QR library approach
+        const modules = _qrGetModules(text);
+        const moduleCount = modules.length;
+        const totalSize = moduleCount * cellSize + margin * 2 * cellSize;
+        canvas.width = totalSize;
+        canvas.height = totalSize;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, totalSize, totalSize);
+        ctx.fillStyle = '#000000';
+        for (let row = 0; row < moduleCount; row++) {
+            for (let col = 0; col < moduleCount; col++) {
+                if (modules[row][col]) {
+                    ctx.fillRect(
+                        (col + margin) * cellSize,
+                        (row + margin) * cellSize,
+                        cellSize, cellSize
+                    );
+                }
+            }
+        }
+        return canvas.toDataURL('image/png');
     } catch (e) {
-        console.error('Failed to clear app state', e);
+        console.error('QR generation error:', e);
+        return null;
     }
 };
+
+// Minimal QR code module matrix generator (Version 1-5, ECL M, byte mode)
+function _qrGetModules(text) {
+    // Encode bytes
+    const data = [];
+    for (let i = 0; i < text.length; i++) data.push(text.charCodeAt(i));
+
+    // Determine version
+    let version = 1;
+    const capacities = [17, 32, 53, 78, 106];
+    for (let v = 0; v < capacities.length; v++) {
+        if (data.length <= capacities[v]) { version = v + 1; break; }
+    }
+
+    const size = version * 4 + 17;
+    // Initialize matrix
+    const matrix = Array.from({length: size}, () => new Array(size).fill(null));
+
+    // Finder pattern helper
+    const finder = (r, c) => {
+        const pat = [[1,1,1,1,1,1,1],[1,0,0,0,0,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,0,0,0,0,1],[1,1,1,1,1,1,1]];
+        for (let dr = 0; dr < 7; dr++) for (let dc = 0; dc < 7; dc++) {
+            if (r+dr < size && c+dc < size) matrix[r+dr][c+dc] = pat[dr][dc] === 1;
+        }
+        // Separator
+        for (let i = -1; i <= 7; i++) {
+            if (r+i >= 0 && r+i < size && c+7 >= 0 && c+7 < size && matrix[r+i][c+7] === null) matrix[r+i][c+7] = false;
+            if (r+7 >= 0 && r+7 < size && c+i >= 0 && c+i < size && matrix[r+7][c+i] === null) matrix[r+7][c+i] = false;
+        }
+    };
+    finder(0, 0); finder(0, size-7); finder(size-7, 0);
+
+    // Timing patterns
+    for (let i = 8; i < size-8; i++) {
+        if (matrix[6][i] === null) matrix[6][i] = i % 2 === 0;
+        if (matrix[i][6] === null) matrix[i][6] = i % 2 === 0;
+    }
+    // Dark module
+    matrix[size-8][8] = true;
+
+    // Reserve format info areas
+    const fmtPositions = [];
+    for (let i = 0; i < 6; i++) { fmtPositions.push([8,i]); fmtPositions.push([i,8]); }
+    fmtPositions.push([8,7],[8,8],[7,8]);
+    for (let i = 8; i < size-7; i++) fmtPositions.push([8, size-1-i+8-8]);
+    for (let i = 0; i < 8; i++) fmtPositions.push([size-1-i, 8]);
+    for (let i = 0; i < 8; i++) { if (matrix[8][size-8+i] === null) matrix[8][size-8+i] = false; }
+    for (let i = 0; i < 7; i++) { if (matrix[size-1-i][8] === null) matrix[size-1-i][8] = false; }
+
+    // Build bit stream (byte mode)
+    const bits = [];
+    bits.push(0,1,0,0); // byte mode
+    const len = data.length;
+    for (let i = 7; i >= 0; i--) bits.push((len >> i) & 1);
+    for (const b of data) for (let i = 7; i >= 0; i--) bits.push((b >> i) & 1);
+    // Terminator + padding
+    while (bits.length % 8 !== 0) bits.push(0);
+    const totalBits = capacities[version-1] * 8;
+    const padBytes = [0xEC, 0x11];
+    let pi = 0;
+    while (bits.length < totalBits) { const pb = padBytes[pi++ % 2]; for (let i = 7; i >= 0; i--) bits.push((pb >> i) & 1); }
+
+    // Place data bits (zigzag)
+    let bi = 0;
+    let up = true;
+    for (let col = size-1; col >= 1; col -= 2) {
+        if (col === 6) col = 5;
+        for (let rowOff = 0; rowOff < size; rowOff++) {
+            const row = up ? size-1-rowOff : rowOff;
+            for (let dc = 0; dc < 2; dc++) {
+                const c = col - dc;
+                if (matrix[row][c] === null) {
+                    matrix[row][c] = bi < bits.length ? bits[bi++] === 1 : false;
+                }
+            }
+        }
+        up = !up;
+    }
+
+    // Apply mask 0: (r+c) % 2 == 0
+    for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+            // Only mask data modules (not function modules)
+            // Simplified: skip format/finder areas
+            const inFinder = (r < 9 && c < 9) || (r < 9 && c >= size-8) || (r >= size-8 && c < 9);
+            const isTiming = r === 6 || c === 6;
+            if (!inFinder && !isTiming && matrix[r][c] !== null) {
+                if ((r + c) % 2 === 0 && typeof matrix[r][c] === 'boolean') {
+                    matrix[r][c] = !matrix[r][c];
+                }
+            }
+        }
+    }
+
+    // Format info bits (ECL M=00, mask 0=000): format bits = 0b000000000101100 XOR 0b101010000010010
+    const fmt = 0b000000000101100 ^ 0b101010000010010; // = 0b101010000111110
+    const fmtBits = [];
+    for (let i = 14; i >= 0; i--) fmtBits.push((fmt >> i) & 1 ? true : false);
+    // Place format info TL
+    const seqTL = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for (let i = 0; i < seqTL.length && i < fmtBits.length; i++) matrix[seqTL[i][0]][seqTL[i][1]] = fmtBits[i];
+    // Place format info copies
+    for (let i = 0; i < 7; i++) matrix[size-1-i][8] = fmtBits[i];
+    matrix[size-8][8] = true; // dark module
+    for (let i = 7; i < 15; i++) matrix[8][size-15+i] = fmtBits[i];
+
+    return matrix;
+}

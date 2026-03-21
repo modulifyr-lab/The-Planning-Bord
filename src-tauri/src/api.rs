@@ -630,21 +630,18 @@ async fn _api_auth_api_key(
     Json(payload): Json<ApiKeyRequest>,
 ) -> ApiResult<ApiKeyResponse> {
     let db = state.db.read().await;
+    let user_opt = db.get_user_by_api_key(payload.api_key.clone()).await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::err(&e.to_string()))))?;
     
-    let valid_keys = vec![
-        "tpb_mobile_2026",
-        "tpb_dev_key",
-        "tpb_test_key",
-    ];
-    
-    if !valid_keys.contains(&payload.api_key.as_str()) {
-        return Err((StatusCode::UNAUTHORIZED, Json(ApiResponse::err("Invalid API key"))));
-    }
+    let user = match user_opt {
+        Some(u) => u,
+        None => return Err((StatusCode::UNAUTHORIZED, Json(ApiResponse::err("Invalid API key")))),
+    };
     
     let token = uuid::Uuid::new_v4().to_string();
     let exp = chrono::Utc::now().timestamp() + 86400 * 30;
     
-    let _ = db.create_session(token.clone(), 1, exp).await;
+    let _ = db.create_session(token.clone(), user.id.unwrap(), exp).await;
     
     Ok(Json(ApiResponse::ok(ApiKeyResponse {
         token,

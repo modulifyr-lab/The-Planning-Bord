@@ -658,6 +658,8 @@ pub struct DashboardStats {
     pub average_project_margin: f64,
     pub resource_availability_rate: f64,
     pub contracts_expiring_soon: i32,
+    pub inventory_turnover: f64,
+    pub turnover_trend: f64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -681,6 +683,7 @@ pub struct ChartDataPoint {
 pub struct Integration {
     pub id: Option<i32>,
     pub name: String,
+    pub user_id: Option<i32>,
     pub is_connected: bool,
     pub connected_at: Option<String>,
     pub api_key: Option<String>,

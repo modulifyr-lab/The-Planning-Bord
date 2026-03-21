@@ -232,6 +232,19 @@ impl Database for InMemoryDatabase {
         }
         Ok(())
     }
+    async fn get_user_by_api_key(&self, api_key: String) -> Result<Option<User>, String> {
+        let integrations = self.integrations.read().map_err(|_| "Failed to acquire lock".to_string())?;
+        if let Some(integration) = integrations.iter().find(|i| i.api_key == Some(api_key.clone())) {
+            let users = self.users.read().map_err(|_| "Failed to acquire lock".to_string())?;
+            if let Some(uid) = integration.user_id {
+                return Ok(users.iter().find(|u| u.id == Some(uid)).cloned());
+            }
+            // Fallback for legacy items in memory db
+            return Ok(users.iter().find(|u| u.role == "CEO" || u.role == "Admin").cloned());
+        }
+        Ok(None)
+    }
+
     async fn get_session_user(&self, token: String) -> Result<Option<User>, String> {
         let sessions = self.sessions.read().map_err(|_| "Failed to acquire lock".to_string())?;
         if let Some((_, uid, exp)) = sessions.iter().find(|(t, _, _)| *t == token) {

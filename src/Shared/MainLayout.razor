@@ -12,22 +12,22 @@
 @using ThePlanningBord.Auth
 @using ThePlanningBord.Services
 
-<div class="flex h-screen bg-gray-100 dark:bg-gray-900 font-sans overflow-hidden">
+<div class="app-shell">
     <!-- Sidebar -->
-    <div class="w-64 bg-gray-800 dark:bg-black flex-shrink-0 overflow-y-auto overflow-x-hidden">
+    <div class="app-sidebar">
         <NavMenu />
     </div>
 
     <div class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-white dark:bg-gray-800 border-b dark:border-gray-700 shadow-sm z-10">
-            <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex justify-between items-center">
+        <header class="app-header">
+            <div class="app-header-inner">
                 <div class="flex items-center">
-                    <button @onclick="ToggleSidebar" class="mr-4 text-gray-500 dark:text-gray-400 focus:outline-none md:hidden">
+                    <button @onclick="ToggleSidebar" class="mr-4 app-button-ghost focus:outline-none md:hidden">
                         <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
                     </button>
-                    <h1 class="text-2xl font-bold leading-tight text-gray-900 dark:text-white truncate">
+                    <h1 class="app-title">
                         @companyName
                     </h1>
                 </div>
@@ -36,28 +36,28 @@
                     <GlobalSearch />
                     
                     <!-- Network Indicator -->
-                    <div class="flex items-center px-3 py-1 rounded-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600" title="@(isOnline ? "Online - Connected" : "Offline - Check Connection")">
+                    <div class="app-chip" title="@(isOnline ? "Online - Connected" : "Offline - Check Connection")">
                         <span class="connection-status-dot @(isOnline ? "online" : "offline")"></span>
-                        <span class="text-sm font-medium @(isOnline ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400") hidden sm:inline">
+                        <span class="app-chip-text @(isOnline ? "text-green-600" : "text-red-600") hidden sm:inline">
                             @(isOnline ? "Online" : "Offline")
                         </span>
                     </div>
 
-                    <button @onclick="OpenHelp" class="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 focus:outline-none" title="Help">
+                    <button @onclick="OpenHelp" class="app-button-ghost focus:outline-none" title="Help">
                         <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                     </button>
-                    <span class="text-sm text-gray-500 dark:text-gray-400 hidden md:inline">License: @(string.IsNullOrEmpty(licenseTier) ? "Active" : System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(licenseTier))</span>
-                    <button @onclick="Logout" class="text-sm text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-medium border border-red-200 dark:border-red-900 rounded px-3 py-1 hover:bg-red-50 dark:hover:bg-red-900/20">
+                    <span class="text-sm app-link-muted hidden md:inline">License: @(string.IsNullOrEmpty(licenseTier) ? "Active" : System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(licenseTier))</span>
+                    <button @onclick="Logout" class="app-button-danger">
                         Logout
                     </button>
                 </div>
             </div>
         </header>
 
-        <main class="flex-1 overflow-x-hidden overflow-y-auto bg-gray-100 dark:bg-gray-900">
-            <div class="container mx-auto px-6 py-8">
+        <main class="app-main">
+            <div class="app-content">
                 <ErrorBoundary>
                     @Body
                 </ErrorBoundary>

@@ -80,6 +80,12 @@ namespace ThePlanningBord.Models
 
     [JsonPropertyName("contracts_expiring_soon")]
     public int ContractsExpiringSoon { get; set; }
+
+        [JsonPropertyName("inventory_turnover")]
+        public double InventoryTurnover { get; set; }
+
+        [JsonPropertyName("turnover_trend")]
+        public double TurnoverTrend { get; set; }
 }
 
     public class ReportSummary

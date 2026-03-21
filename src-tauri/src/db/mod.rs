@@ -30,6 +30,7 @@ pub trait Database: Send + Sync {
     async fn update_user_last_login(&self, user_id: i32) -> Result<(), String>;
     async fn create_session(&self, token: String, user_id: i32, exp: i64) -> Result<(), String>;
     async fn get_session_user(&self, token: String) -> Result<Option<User>, String>;
+    async fn get_user_by_api_key(&self, api_key: String) -> Result<Option<User>, String>;
     async fn revoke_session(&self, token: String) -> Result<(), String>;
     async fn cleanup_sessions(&self) -> Result<(), String>;
 

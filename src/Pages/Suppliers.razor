@@ -11,53 +11,56 @@
 <PageTitle>Suppliers - The Planning Bord</PageTitle>
 
 <div class="flex flex-col h-full relative">
-    <div class="flex justify-between items-center mb-6">
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Supplier Management</h3>
-        <div class="flex space-x-4">
-             <button @onclick="OpenAddSupplierModal" class="flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700">
+    <div class="app-page-header">
+        <div>
+            <h3 class="app-page-title">Supplier Management</h3>
+            <p class="app-page-subtitle">Manage suppliers and purchase orders.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+             <button @onclick="OpenAddSupplierModal" class="app-button-secondary inline-flex items-center">
                 ➕ Add Supplier
             </button>
-             <button @onclick="OpenAddOrderModal" class="flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+             <button @onclick="OpenAddOrderModal" class="app-button-primary inline-flex items-center">
                 ➕ Add Order
             </button>
         </div>
     </div>
 
     <!-- Tabs -->
-    <div class="mb-4 border-b border-gray-200 dark:border-gray-700">
+    <div class="mb-4 border-b border-app-border">
         <nav class="-mb-px flex space-x-8" aria-label="Tabs">
-            <button @onclick='() => SwitchTab("list")' class="@(activeTab == "list" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+            <button @onclick='() => SwitchTab("list")' class="@(activeTab == "list" ? "border-app-primary text-app-primary" : "border-transparent text-app-foreground-muted hover:text-app-foreground hover:border-app-border") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
                 Supplier List
             </button>
-            <button @onclick='() => SwitchTab("orders")' class="@(activeTab == "orders" ? "border-blue-500 text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+            <button @onclick='() => SwitchTab("orders")' class="@(activeTab == "orders" ? "border-app-primary text-app-primary" : "border-transparent text-app-foreground-muted hover:text-app-foreground hover:border-app-border") whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
                 Orders
             </button>
         </nav>
     </div>
 
-    <div class="flex-1 overflow-auto bg-white dark:bg-gray-800 shadow rounded-lg">
+    <div class="flex-1 overflow-auto app-card">
         @if (activeTab == "list")
         {
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="app-table">
+                <thead class="app-table-head">
                     <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Contact</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left">Name</th>
+                        <th class="px-6 py-3 text-left">Contact</th>
+                        <th class="px-6 py-3 text-left">Phone</th>
+                        <th class="px-6 py-3 text-left">Email</th>
+                        <th class="px-6 py-3 text-left">Status</th>
                         <th class="relative px-6 py-3"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
-                <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    @if (isLoading) { <tr><td colspan="6" class="px-6 py-4 text-center dark:text-gray-400">Loading...</td></tr> }
+                <tbody class="divide-y divide-app-border">
+                    @if (isLoading) { <tr><td colspan="6" class="px-6 py-4 text-center text-app-foreground-muted">Loading...</td></tr> }
                     else if (!suppliers.Any()) 
                     { 
                         <tr>
                             <td colspan="6" class="px-6 py-4 text-center">
                                 <div class="flex flex-col items-center justify-center space-y-2">
-                                    <p class="text-gray-500 dark:text-gray-400">No suppliers found.</p>
-                                    <button @onclick="OpenAddSupplierModal" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-900/50 hover:bg-indigo-200 dark:hover:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                                    <p class="text-app-foreground-muted">No suppliers found.</p>
+                                    <button @onclick="OpenAddSupplierModal" class="app-button-secondary text-xs">
                                         Add New Supplier
                                     </button>
                                 </div>
@@ -68,19 +71,19 @@
                     {
                         @foreach (var s in suppliers)
                         {
-                            <tr>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">@s.Name</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@s.ContactPerson</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@s.Phone</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">@s.Email</td>
+                            <tr class="app-table-row">
+                                <td class="app-table-cell font-medium">@s.Name</td>
+                                <td class="app-table-cell text-app-foreground-muted">@s.ContactPerson</td>
+                                <td class="app-table-cell text-app-foreground-muted">@s.Phone</td>
+                                <td class="app-table-cell text-app-foreground-muted">@s.Email</td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(s.IsActive ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100" : "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100")">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(s.IsActive ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-100" : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-100")">
                                         @(s.IsActive ? "Active" : "Inactive")
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <button @onclick="() => EditSupplier(s)" class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 mr-3">Edit</button>
-                                    <button @onclick="() => DeleteSupplier(s)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Delete</button>
+                                    <button @onclick="() => EditSupplier(s)" class="text-app-primary hover:opacity-80 mr-3">Edit</button>
+                                    <button @onclick="() => DeleteSupplier(s)" class="text-red-600 hover:opacity-80">Delete</button>
                                 </td>
                             </tr>
                         }
@@ -92,43 +95,43 @@
         {
              <div class="flex flex-col space-y-4 p-4">
                 <div class="flex justify-end">
-                    <button @onclick="OpenAddOrderModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700">
+                    <button @onclick="OpenAddOrderModal" class="app-button-primary">
                         ➕ Add Order
                     </button>
                 </div>
                 
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                    <thead class="bg-gray-50 dark:bg-gray-900">
+                <table class="app-table">
+                    <thead class="app-table-head">
                         <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Order Date</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Supplier</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Amount</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Notes</th>
+                            <th class="px-6 py-3 text-left">Order Date</th>
+                            <th class="px-6 py-3 text-left">Supplier</th>
+                            <th class="px-6 py-3 text-left">Amount</th>
+                            <th class="px-6 py-3 text-left">Status</th>
+                            <th class="px-6 py-3 text-left">Notes</th>
                             <th class="relative px-6 py-3"><span class="sr-only">Actions</span></th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                        @if (orders == null || !orders.Any()) { <tr><td colspan="6" class="px-6 py-4 text-center dark:text-gray-400">No orders found.</td></tr> }
+                    <tbody class="divide-y divide-app-border">
+                        @if (orders == null || !orders.Any()) { <tr><td colspan="6" class="px-6 py-4 text-center text-app-foreground-muted">No orders found.</td></tr> }
                         else
                         {
                             @foreach (var o in orders)
                             {
-                                <tr>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">@o.OrderDate</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                <tr class="app-table-row">
+                                    <td class="app-table-cell">@o.OrderDate</td>
+                                    <td class="app-table-cell text-app-foreground-muted">
                                         @(suppliers.FirstOrDefault(s => s.Id == o.SupplierId)?.Name ?? "Unknown")
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">@o.TotalAmount.ToString("C")</td>
+                                    <td class="app-table-cell">@o.TotalAmount.ToString("C")</td>
                                     <td class="px-6 py-4 whitespace-nowrap">
-                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(o.Status == "completed" ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100" : "bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-100")">
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full @(o.Status == "completed" ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-100" : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-100")">
                                             @o.Status
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 truncate max-w-xs">@o.Notes</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-app-foreground-muted truncate max-w-xs">@o.Notes</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        <button @onclick="() => EditOrder(o)" class="text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 mr-3">Edit</button>
-                                        <button @onclick="() => DeleteOrder(o)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300">Delete</button>
+                                        <button @onclick="() => EditOrder(o)" class="text-app-primary hover:opacity-80 mr-3">Edit</button>
+                                        <button @onclick="() => DeleteOrder(o)" class="text-red-600 hover:opacity-80">Delete</button>
                                     </td>
                                 </tr>
                             }
@@ -150,42 +153,42 @@
 
             <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-gray-200 dark:border-gray-700">
-                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title-supplier">@((editingSupplier.Id.HasValue ? "Edit" : "Add")) Supplier</h3>
+            <div class="inline-block align-bottom app-card text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-app-foreground" id="modal-title-supplier">@((editingSupplier.Id.HasValue ? "Edit" : "Add")) Supplier</h3>
                     <div class="mt-4 grid grid-cols-1 gap-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Name *</label>
-                            <input type="text" @bind="editingSupplier.Name" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" />
+                            <label class="block text-sm font-medium text-app-foreground-muted">Name *</label>
+                            <input type="text" @bind="editingSupplier.Name" class="mt-1 app-input" />
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
-                            <input type="email" @bind="editingSupplier.Email" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" />
+                            <label class="block text-sm font-medium text-app-foreground-muted">Email</label>
+                            <input type="email" @bind="editingSupplier.Email" class="mt-1 app-input" />
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Order Email (for Auto-Orders)</label>
-                            <input type="email" @bind="editingSupplier.OrderEmail" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" placeholder="e.g. orders@supplier.com" />
+                            <label class="block text-sm font-medium text-app-foreground-muted">Order Email (for Auto-Orders)</label>
+                            <input type="email" @bind="editingSupplier.OrderEmail" class="mt-1 app-input" placeholder="e.g. orders@supplier.com" />
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone</label>
-                            <input type="text" @bind="editingSupplier.Phone" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" />
+                            <label class="block text-sm font-medium text-app-foreground-muted">Phone</label>
+                            <input type="text" @bind="editingSupplier.Phone" class="mt-1 app-input" />
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Address</label>
-                            <textarea @bind="editingSupplier.Address" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors"></textarea>
+                            <label class="block text-sm font-medium text-app-foreground-muted">Address</label>
+                            <textarea @bind="editingSupplier.Address" class="mt-1 app-input"></textarea>
                         </div>
                         <div class="flex items-center">
                             <input type="checkbox" @bind="editingSupplier.IsActive" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded transition-colors" />
-                            <label class="ml-2 block text-sm text-gray-900 dark:text-gray-300">Active</label>
+                            <label class="ml-2 block text-sm text-app-foreground">Active</label>
                         </div>
 
                         <!-- Product Assignment -->
-                        <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
-                            <h4 class="text-sm font-medium text-gray-900 dark:text-white mb-2">Assigned Products</h4>
-                            <div class="max-h-40 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-2">
+                        <div class="border-t border-app-border pt-4 mt-4">
+                            <h4 class="text-sm font-medium text-app-foreground mb-2">Assigned Products</h4>
+                            <div class="max-h-40 overflow-y-auto border border-app-border rounded-md p-2">
                                 @if (products == null || !products.Any())
                                 {
-                                    <p class="text-xs text-gray-500 dark:text-gray-400">No products found.</p>
+                                    <p class="text-xs text-app-foreground-muted">No products found.</p>
                                 }
                                 else
                                 {
@@ -196,8 +199,8 @@
                                                    checked="@selectedProductIds.Contains(p.Id ?? 0)"
                                                    @onchange="@(e => ToggleProductSelection(p.Id ?? 0, e.Value))"
                                                    class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded transition-colors" />
-                                            <label class="ml-2 block text-sm text-gray-700 dark:text-gray-300">
-                                                @p.Name <span class="text-xs text-gray-500 dark:text-gray-400">(@(string.IsNullOrEmpty(p.SupplierName) ? "Unassigned" : p.SupplierName))</span>
+                                            <label class="ml-2 block text-sm text-app-foreground-muted">
+                                                @p.Name <span class="text-xs text-app-foreground-muted">(@(string.IsNullOrEmpty(p.SupplierName) ? "Unassigned" : p.SupplierName))</span>
                                             </label>
                                         </div>
                                     }
@@ -206,9 +209,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
-                    <button type="button" @onclick="SaveSupplier" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Save</button>
-                    <button type="button" @onclick="CloseModal" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Cancel</button>
+                <div class="px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-app-border bg-app-surface-muted">
+                    <button type="button" @onclick="SaveSupplier" class="app-button-primary w-full sm:ml-3 sm:w-auto sm:text-sm">Save</button>
+                    <button type="button" @onclick="CloseModal" class="app-button-secondary mt-3 w-full sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
                 </div>
             </div>
         </div>
@@ -225,14 +228,14 @@
 
             <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-gray-200 dark:border-gray-700">
-                <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                    <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-white" id="modal-title-order">@((editingOrder.Id.HasValue ? "Edit" : "Add")) Supplier Order</h3>
+            <div class="inline-block align-bottom app-card text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                <div class="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <h3 class="text-lg leading-6 font-medium text-app-foreground" id="modal-title-order">@((editingOrder.Id.HasValue ? "Edit" : "Add")) Supplier Order</h3>
                     <div class="mt-4 grid grid-cols-1 gap-y-4">
                         <!-- Supplier Selection -->
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Supplier *</label>
-                            <select @bind="editingOrder.SupplierId" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors">
+                            <label class="block text-sm font-medium text-app-foreground-muted">Supplier *</label>
+                            <select @bind="editingOrder.SupplierId" class="mt-1 app-input">
                                 <option value="0">-- Select Supplier --</option>
                                 @foreach (var s in suppliers.Where(x => x.IsActive))
                                 {
@@ -242,10 +245,10 @@
                         </div>
                         
                         <!-- Items Section -->
-                        <div class="border-t border-b border-gray-200 dark:border-gray-700 py-4">
-                            <h4 class="text-sm font-medium text-gray-900 dark:text-white mb-2">Order Items</h4>
+                        <div class="border-t border-b border-app-border py-4">
+                            <h4 class="text-sm font-medium text-app-foreground mb-2">Order Items</h4>
                             <div class="flex space-x-2 mb-2">
-                                <select @bind="newOrderItem.ProductId" class="block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm text-sm px-3 py-2 transition-colors">
+                                <select @bind="newOrderItem.ProductId" class="app-input text-sm">
                                     <option value="0">Select Product...</option>
                                     @if (products != null)
                                     {
@@ -255,30 +258,30 @@
                                         }
                                     }
                                 </select>
-                                <input type="number" @bind="newOrderItem.Quantity" placeholder="Qty" class="block w-20 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm text-sm px-3 py-2 transition-colors" />
-                                <button type="button" @onclick="AddItem" class="px-3 py-2 bg-blue-600 text-white rounded-md text-sm transition-colors">Add</button>
+                                <input type="number" @bind="newOrderItem.Quantity" placeholder="Qty" class="app-input w-20 text-sm" />
+                                <button type="button" @onclick="AddItem" class="app-button-primary text-sm">Add</button>
                             </div>
                             
                             @if (currentOrderItems.Any())
                             {
-                                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                                    <thead class="bg-gray-50 dark:bg-gray-900">
+                                <table class="app-table">
+                                    <thead class="app-table-head">
                                         <tr>
-                                            <th class="px-2 py-1 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Product</th>
-                                            <th class="px-2 py-1 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Qty</th>
-                                            <th class="px-2 py-1 text-right text-xs font-medium text-gray-500 dark:text-gray-400">Total</th>
+                                            <th class="px-2 py-1 text-left">Product</th>
+                                            <th class="px-2 py-1 text-left">Qty</th>
+                                            <th class="px-2 py-1 text-right">Total</th>
                                             <th></th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                    <tbody class="divide-y divide-app-border">
                                         @foreach (var item in currentOrderItems)
                                         {
-                                            <tr>
-                                                <td class="px-2 py-1 text-sm text-gray-900 dark:text-white">@item.ProductName</td>
-                                                <td class="px-2 py-1 text-sm text-gray-500 dark:text-gray-400">@item.Quantity</td>
-                                                <td class="px-2 py-1 text-sm text-right text-gray-900 dark:text-white">@item.TotalPrice.ToString("C")</td>
+                                            <tr class="app-table-row">
+                                                <td class="px-2 py-1 text-sm text-app-foreground">@item.ProductName</td>
+                                                <td class="px-2 py-1 text-sm text-app-foreground-muted">@item.Quantity</td>
+                                                <td class="px-2 py-1 text-sm text-right text-app-foreground">@item.TotalPrice.ToString("C")</td>
                                                 <td class="px-2 py-1 text-right">
-                                                    <button type="button" @onclick="() => RemoveItem(item)" class="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 text-xs transition-colors">Remove</button>
+                                                    <button type="button" @onclick="() => RemoveItem(item)" class="text-red-600 hover:opacity-80 text-xs">Remove</button>
                                                 </td>
                                             </tr>
                                         }
@@ -288,13 +291,13 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Total Amount</label>
-                            <input type="number" step="0.01" @bind="editingOrder.TotalAmount" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" />
+                            <label class="block text-sm font-medium text-app-foreground-muted">Total Amount</label>
+                            <input type="number" step="0.01" @bind="editingOrder.TotalAmount" class="mt-1 app-input" />
                         </div>
                         
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
-                            <select @bind="editingOrder.Status" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors">
+                            <label class="block text-sm font-medium text-app-foreground-muted">Status</label>
+                            <select @bind="editingOrder.Status" class="mt-1 app-input">
                                 <option value="pending">Pending</option>
                                 <option value="sent">Sent</option>
                                 <option value="received">Received</option>
@@ -302,18 +305,18 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Notes</label>
-                            <textarea @bind="editingOrder.Notes" rows="2" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm px-3 py-2 transition-colors" placeholder="Additional notes..."></textarea>
+                            <label class="block text-sm font-medium text-app-foreground-muted">Notes</label>
+                            <textarea @bind="editingOrder.Notes" rows="2" class="mt-1 app-input" placeholder="Additional notes..."></textarea>
                         </div>
                     </div>
                 </div>
-                <div class="bg-gray-50 dark:bg-gray-900 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-200 dark:border-gray-700">
-                    <button type="button" @onclick="SaveOrder" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Save</button>
+                <div class="px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-app-border bg-app-surface-muted">
+                    <button type="button" @onclick="SaveOrder" class="app-button-primary w-full sm:ml-3 sm:w-auto sm:text-sm">Save</button>
                     @if (editingOrder.Id.HasValue && editingOrder.Status != "received" && editingOrder.Status != "cancelled")
                     {
-                        <button type="button" @onclick="ReceiveOrder" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Receive Inventory</button>
+                        <button type="button" @onclick="ReceiveOrder" class="app-button-secondary w-full sm:ml-3 sm:w-auto sm:text-sm">Receive Inventory</button>
                     }
-                    <button type="button" @onclick="CloseOrderModal" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">Cancel</button>
+                    <button type="button" @onclick="CloseOrderModal" class="app-button-secondary mt-3 w-full sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">Cancel</button>
                 </div>
             </div>
         </div>

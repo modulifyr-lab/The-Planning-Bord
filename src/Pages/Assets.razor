@@ -7,12 +7,12 @@
 
 <PageTitle>Assets - The Planning Bord</PageTitle>
 
-<div class="flex justify-between items-center mb-6">
+<div class="app-page-header">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Asset Management</h1>
-        <p class="text-sm text-gray-600 dark:text-gray-400">Track company equipment, IT assets, and other capital items.</p>
+        <h1 class="app-page-title">Asset Management</h1>
+        <p class="app-page-subtitle">Track company equipment, IT assets, and other capital items.</p>
     </div>
-    <button @onclick="OpenAddModal" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+    <button @onclick="OpenAddModal" class="app-button-primary">
         ➕ New Asset
     </button>
 </div>
@@ -25,63 +25,63 @@
 }
 else if (!assets.Any())
 {
-    <div class="bg-white dark:bg-gray-800 shadow rounded-lg p-8 text-center border border-gray-200 dark:border-gray-700">
-        <p class="text-gray-500 dark:text-gray-400">No assets recorded yet. Add your first asset to get started.</p>
+    <div class="app-card p-8 text-center">
+        <p class="text-app-foreground-muted">No assets recorded yet. Add your first asset to get started.</p>
     </div>
 }
 else
 {
-    <div class="bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700 overflow-auto">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
-            <thead class="bg-gray-50 dark:bg-gray-900/50">
+    <div class="app-card overflow-auto">
+        <table class="app-table text-sm">
+            <thead class="app-table-head">
                 <tr>
-                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
-                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Category</th>
-                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
-                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Purchase Date</th>
-                    <th class="px-4 py-2 text-right font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Cost</th>
-                    <th class="px-4 py-2 text-right font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Book Value</th>
-                    <th class="px-4 py-2 text-left font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Depreciation</th>
+                    <th class="px-4 py-2 text-left">Name</th>
+                    <th class="px-4 py-2 text-left">Category</th>
+                    <th class="px-4 py-2 text-left">Location</th>
+                    <th class="px-4 py-2 text-left">Purchase Date</th>
+                    <th class="px-4 py-2 text-right">Cost</th>
+                    <th class="px-4 py-2 text-right">Book Value</th>
+                    <th class="px-4 py-2 text-left">Depreciation</th>
                     <th class="px-4 py-2"></th>
                 </tr>
             </thead>
-            <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody class="divide-y divide-app-border">
                 @foreach (var a in assets)
                 {
-                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
-                        <td class="px-4 py-2 text-gray-900 dark:text-white">
+                    <tr class="app-table-row">
+                        <td class="px-4 py-2 text-app-foreground">
                             <div class="font-medium">@a.Name</div>
                             @if (!string.IsNullOrWhiteSpace(a.SerialNumber))
                             {
-                                <div class="text-xs text-gray-500 dark:text-gray-400">SN: @a.SerialNumber</div>
+                                <div class="text-xs text-app-foreground-muted">SN: @a.SerialNumber</div>
                             }
                         </td>
-                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">@a.Category</td>
-                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">@a.Location</td>
-                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                        <td class="px-4 py-2 text-app-foreground-muted">@a.Category</td>
+                        <td class="px-4 py-2 text-app-foreground-muted">@a.Location</td>
+                        <td class="px-4 py-2 text-app-foreground-muted">
                             @(a.PurchaseDate?.ToString("yyyy-MM-dd") ?? "N/A")
                         </td>
-                        <td class="px-4 py-2 text-right text-gray-900 dark:text-white">@a.PurchaseCost.ToString("C0")</td>
-                        <td class="px-4 py-2 text-right text-gray-900 dark:text-white">@ComputeBookValue(a).ToString("C0")</td>
-                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                        <td class="px-4 py-2 text-right text-app-foreground">@a.PurchaseCost.ToString("C0")</td>
+                        <td class="px-4 py-2 text-right text-app-foreground">@ComputeBookValue(a).ToString("C0")</td>
+                        <td class="px-4 py-2 text-app-foreground-muted">
                             @(a.DepreciationMethod == DepreciationMethods.StraightLine ? "Straight-line" : "None")
                         </td>
-                        <td class="px-4 py-2 text-gray-700 dark:text-gray-300">
+                        <td class="px-4 py-2 text-app-foreground-muted">
                             @if (a.ToolId.HasValue)
                             {
-                                <span class="px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 rounded text-xs">Tool</span>
+                                <span class="px-2 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-100 rounded text-xs">Tool</span>
                             }
                             @if (a.ProductId.HasValue)
                             {
-                                <span class="px-2 py-0.5 bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded text-xs ml-1">Stock</span>
+                                <span class="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-100 rounded text-xs ml-1">Stock</span>
                             }
                         </td>
                         <td class="px-4 py-2 text-right">
-                            <button class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 mr-3 text-xs"
+                            <button class="text-app-primary hover:opacity-80 mr-3 text-xs"
                                     @onclick="() => EditAsset(a)">
                                 Edit
                             </button>
-                            <button class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 text-xs"
+                            <button class="text-red-600 hover:opacity-80 text-xs"
                                     @onclick="() => DeleteAsset(a)">
                                 Delete
                             </button>
@@ -96,24 +96,24 @@ else
 @if (showModal)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-40">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 w-full max-w-lg">
-            <div class="px-4 pt-4 pb-2 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">@((editingAsset.Id.HasValue ? "Edit Asset" : "New Asset"))</h2>
-                <button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" @onclick="CloseModal">✕</button>
+        <div class="app-card w-full max-w-lg">
+            <div class="px-4 pt-4 pb-2 border-b border-app-border flex justify-between items-center">
+                <h2 class="text-lg font-semibold text-app-foreground">@((editingAsset.Id.HasValue ? "Edit Asset" : "New Asset"))</h2>
+                <button class="text-app-foreground-muted hover:text-app-foreground" @onclick="CloseModal">✕</button>
             </div>
             <div class="px-4 py-4 space-y-3">
                 <div>
-                    <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
-                    <input @bind="editingAsset.Name" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                    <label class="text-xs mb-1">Name</label>
+                    <input @bind="editingAsset.Name" class="text-sm" />
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Category</label>
-                        <input @bind="editingAsset.Category" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                        <label class="text-xs mb-1">Category</label>
+                        <input @bind="editingAsset.Category" class="text-sm" />
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Location</label>
-                        <input @bind="editingAsset.Location" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white" />
+                        <label class="text-xs mb-1">Location</label>
+                        <input @bind="editingAsset.Location" class="text-sm" />
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
@@ -325,4 +325,3 @@ else
         return Math.Max(0, bookValue);
     }
 }
-

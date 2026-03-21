@@ -247,6 +247,33 @@ impl Database for PostgresDatabase {
         Ok(())
     }
 
+    async fn get_user_by_api_key(&self, api_key: String) -> Result<Option<User>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        
+        let row = client.query_opt(
+            "SELECT u.id, u.username, u.email, u.full_name, u.role, u.is_active, u.last_login, u.hashed_password
+             FROM users u 
+             JOIN integrations i ON i.user_id = u.id 
+             WHERE i.api_key = $1 AND i.is_connected = TRUE",
+            &[&api_key]
+        ).await.map_err(|e| e.to_string())?;
+
+        match row {
+            Some(row) => Ok(Some(User {
+                id: Some(row.get(0)),
+                username: row.get(1),
+                email: row.get(2),
+                full_name: row.get(3),
+                role: row.get(4),
+                is_active: row.get(5),
+                last_login: format_timestamp(row.get(6)),
+                permissions: None,
+                hashed_password: row.get(7),
+            })),
+            None => Ok(None)
+        }
+    }
+
     async fn get_session_user(&self, token: String) -> Result<Option<User>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let row_opt = client.query_opt(
@@ -680,10 +707,47 @@ impl Database for PostgresDatabase {
                 "INSERT INTO sales (product_id, quantity, total_price, sale_date, notes, user_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
                 &[&sale.product_id, &sale.quantity, &total_price, &sale_date, &sale.notes, &sale.user_id]
             ).await.map_err(|e| format!("Failed to insert sale: {}", e))?;
+            let sale_id: i32 = sale_row.get(0);
+
+            // 4. Record COGS Expense and GL Entries
+            let cost_row = tx.query_one("SELECT cost_price FROM products WHERE id = $1", &[&sale.product_id])
+                .await.map_err(|e| format!("Failed to fetch cost price: {}", e))?;
+            let cost_price: f64 = cost_row.get::<_, Option<f64>>(0).unwrap_or(0.0);
+            let total_cogs = cost_price * sale.quantity as f64;
+
+            if total_cogs > 0.0 {
+                // 4a. Insert into payments for Dashboard visibility
+                tx.execute(
+                    "INSERT INTO payments (amount, payment_type, category, description, status, date, project_id, reference_number) 
+                     VALUES ($1, 'expense', 'COGS', $2, 'completed', $3, NULL, $4)",
+                    &[&total_cogs, &format!("COGS for Sale #{}", sale_id), &sale_date, &format!("SALE-{}", sale_id)]
+                ).await.map_err(|e| format!("Failed to record COGS payment: {}", e))?;
+
+                // 4b. GL Entries (Debit COGS 5000, Credit Inventory 1200)
+                let cogs_acc = tx.query_opt("SELECT id FROM gl_accounts WHERE code = '5000'", &[]).await.map_err(|e| e.to_string())?;
+                let inv_acc = tx.query_opt("SELECT id FROM gl_accounts WHERE code = '1200'", &[]).await.map_err(|e| e.to_string())?;
+
+                if let (Some(cogs), Some(inv)) = (cogs_acc, inv_acc) {
+                    let cogs_id: i32 = cogs.get(0);
+                    let inv_id: i32 = inv.get(0);
+
+                    let entry_row = tx.query_one(
+                        "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'Sale', $2, $3) RETURNING id",
+                        &[&format!("COGS for Sale #{}", sale_id), &sale_id, &sale_date]
+                    ).await.map_err(|e| format!("Failed to create GL entry: {}", e))?;
+                    let entry_id: i32 = entry_row.get(0);
+
+                    tx.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, 'Cost of Goods Sold')", &[&entry_id, &cogs_id, &total_cogs]).await.map_err(|e| e.to_string())?;
+                    tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&total_cogs, &cogs_id]).await.map_err(|e| e.to_string())?;
+
+                    tx.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, 'Inventory Reduction')", &[&entry_id, &inv_id, &total_cogs]).await.map_err(|e| e.to_string())?;
+                    tx.execute("UPDATE gl_accounts SET balance = balance - $1 WHERE id = $2", &[&total_cogs, &inv_id]).await.map_err(|e| e.to_string())?;
+                }
+            }
 
             tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
             
-            Ok(sale_row.get::<_, i32>(0) as i64)
+            Ok(sale_id as i64)
         } else {
             Err("Product not found".to_string())
         }
@@ -1410,9 +1474,53 @@ impl Database for PostgresDatabase {
         let contracts_expiring_soon: i64 = client.query_one("SELECT COUNT(*) FROM service_contracts WHERE status = 'active' AND end_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'", &[])
             .await.map_err(|e| format!("Failed to fetch expiring contracts: {}", e))?.get(0);
 
-        let average_project_margin = 0.22;
-        let resource_availability_rate = 0.75;
+        let average_project_margin: f64 = client.query_one(
+            "SELECT COALESCE(AVG((p.total_revenue - p.total_labor_cost - p.total_material_cost) / NULLIF(p.total_revenue, 0)), 0.0) 
+             FROM (
+                SELECT 
+                    proj.id,
+                    COALESCE(SUM(te.billable_amount), 0) as total_revenue,
+                    COALESCE(SUM(te.duration_hours * COALESCE(e.hourly_cost, 0.0)), 0) as total_labor_cost,
+                    COALESCE((SELECT SUM(amount) FROM payments WHERE project_id = proj.id AND payment_type = 'expense'), 0) as total_material_cost
+                FROM projects proj
+                LEFT JOIN time_entries te ON proj.id = te.project_id
+                LEFT JOIN employees e ON te.employee_id = e.id
+                GROUP BY proj.id
+             ) p", &[]
+        ).await.map_err(|e| format!("Failed to fetch average project margin: {}", e))?.get(0);
+
+        let resource_availability_rate: f64 = client.query_one(
+            "SELECT 1.0 - (COUNT(t.id)::float / (NULLIF((SELECT COUNT(*) FROM employees WHERE status = 'active'), 0) * 5.0))
+             FROM tasks t 
+             WHERE t.status != 'completed' AND t.due_date >= CURRENT_DATE", &[]
+        ).await.map_err(|e| format!("Failed to fetch resource availability: {}", e))?.get(0);
         
+        // Calculate actual inventory turnover and trend
+        let cogs_total: f64 = client.query_one("SELECT balance FROM gl_accounts WHERE code = '5000'", &[])
+            .await.map_err(|e| format!("Failed to fetch total COGS: {}", e))?.get(0);
+
+        let inventory_value: f64 = client.query_one("SELECT COALESCE(SUM(current_quantity * COALESCE(cost_price, 0.0)), 0.0) FROM products", &[])
+            .await.map_err(|e| format!("Failed to fetch inventory value: {}", e))?.get(0);
+
+        let inventory_turnover = if inventory_value > 0.0 { cogs_total / inventory_value } else { 0.0 };
+
+        // Calculate turnover trend (last 30 days vs prev 30 days)
+        let last_30_cogs: f64 = client.query_one(
+            "SELECT COALESCE(SUM(debit), 0.0) FROM gl_entry_lines gel 
+             JOIN gl_entries ge ON gel.entry_id = ge.id 
+             JOIN gl_accounts ga ON gel.account_id = ga.id 
+             WHERE ga.code = '5000' AND ge.transaction_date >= CURRENT_DATE - INTERVAL '30 days'", &[]
+        ).await.map_err(|e| format!("Failed to fetch last 30 days COGS: {}", e))?.get(0);
+
+        let prev_30_cogs: f64 = client.query_one(
+            "SELECT COALESCE(SUM(debit), 0.0) FROM gl_entry_lines gel 
+             JOIN gl_entries ge ON gel.entry_id = ge.id 
+             JOIN gl_accounts ga ON gel.account_id = ga.id 
+             WHERE ga.code = '5000' AND ge.transaction_date BETWEEN CURRENT_DATE - INTERVAL '60 days' AND CURRENT_DATE - INTERVAL '30 days'", &[]
+        ).await.map_err(|e| format!("Failed to fetch previous 30 days COGS: {}", e))?.get(0);
+
+        let turnover_trend = if prev_30_cogs > 0.0 { (last_30_cogs - prev_30_cogs) / prev_30_cogs } else { 0.0 };
+
         Ok(DashboardStats { 
             total_products: total_products as i32, 
             low_stock_items: low_stock_items as i32, 
@@ -1428,6 +1536,8 @@ impl Database for PostgresDatabase {
             average_project_margin,
             resource_availability_rate,
             contracts_expiring_soon: contracts_expiring_soon as i32,
+            inventory_turnover,
+            turnover_trend,
         })
     }
 
@@ -1526,7 +1636,7 @@ impl Database for PostgresDatabase {
     async fn get_report_summary(&self) -> Result<ReportSummary, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
-        let inventory_value: f64 = client.query_one("SELECT COALESCE(SUM(current_quantity * unit_price), 0.0) FROM products", &[])
+        let inventory_value: f64 = client.query_one("SELECT COALESCE(SUM(current_quantity * COALESCE(cost_price, 0.0)), 0.0) FROM products", &[])
             .await.map_err(|e| format!("Failed to fetch inventory value: {}", e))?.get(0);
             
         let income_payments: f64 = client.query_one("SELECT COALESCE(SUM(amount), 0.0) FROM payments WHERE payment_type = 'income' AND status = 'completed'", &[])
@@ -3020,6 +3130,7 @@ impl Database for PostgresDatabase {
                 config_json: row.get(4),
                 connected_at: format_timestamp(row.get(5)),
                 // Defaulting fields not in this specific query but required by struct
+                user_id: None,
                 icon: "extension".to_string(), 
                 description: "Integration".to_string(),
                 provider: "Generic".to_string(),
@@ -5214,6 +5325,15 @@ impl Database for PostgresDatabase {
         // 4. Update SO Status
         tx.execute("UPDATE sales_orders SET status = 'Shipped', updated_at = CURRENT_TIMESTAMP WHERE id = $1", &[&id])
             .await.map_err(|e| format!("Failed to update SO status: {}", e))?;
+
+        // 4a. Record COGS in payments for Dashboard visibility
+        if total_cogs > 0.0 {
+            tx.execute(
+                "INSERT INTO payments (amount, payment_type, category, description, status, date, sales_order_id, reference_number) 
+                 VALUES ($1, 'expense', 'COGS', $2, 'completed', CURRENT_TIMESTAMP, $3, $4)",
+                &[&total_cogs, &format!("COGS for Shipped SO #{}", id), &id, &format!("SHIP-SO-{}", id)]
+            ).await.map_err(|e| format!("Failed to record COGS payment for shipment: {}", e))?;
+        }
 
         // 5. GL Entries
         

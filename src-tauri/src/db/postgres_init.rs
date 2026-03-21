@@ -861,6 +861,17 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
     ).await?;
 
     client.execute(
+        "CREATE TABLE IF NOT EXISTS dashboard_configs (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id),
+            name TEXT NOT NULL,
+            layout_json TEXT,
+            is_default BOOLEAN DEFAULT FALSE
+        )",
+        &[],
+    ).await?;
+
+    client.execute(
         "CREATE TABLE IF NOT EXISTS feature_toggles (
             key TEXT PRIMARY KEY,
             is_enabled BOOLEAN DEFAULT FALSE
@@ -885,6 +896,7 @@ pub async fn init_db(connection_string: &str) -> Result<(), Error> {
         "CREATE TABLE IF NOT EXISTS integrations (
             id SERIAL PRIMARY KEY,
             name TEXT UNIQUE NOT NULL,
+            user_id INTEGER REFERENCES users(id),
             is_connected BOOLEAN DEFAULT FALSE,
             api_key TEXT,
             config_json TEXT,

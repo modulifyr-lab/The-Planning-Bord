@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "ThePlanningBord",
   "resources": {
-    "hash": "sha256-x02bvn5t3Mnnhqr4LzjtHXb+HMZUtDgJi1FWFDv/6lU=",
+    "hash": "sha256-cX+q0WmNd44hNhCvQgfEPF4gobz01D8dImKjJeqNHYU=",
     "jsModuleNative": {
       "dotnet.native.js": "sha256-4g0GzvOXSwZvTLca4PrWJkoeltz+V9IF/hEFDcnVros="
     },
@@ -95,7 +95,7 @@
       "System.wasm": "sha256-YSihFa+YInKtLQNBZCK8pNPmas5a97BeIhBK9Cl2Qx8=",
       "netstandard.wasm": "sha256-XqWMJlmFZfXDhpVZImoKsTm4bQ1QUjZ+DX+FrAPPuEU=",
       "System.Private.CoreLib.wasm": "sha256-Tm2j4hgT4YVPJmIqLjZAI25wDJVO9KSOh5MfAiaPrh4=",
-      "ThePlanningBord.wasm": "sha256-xXiX9Rz24bJlUuds6ClafzvB/TqDf57H52FDfZhpQVs="
+      "ThePlanningBord.wasm": "sha256-CFaLKMFktBU1BhhP1M1OIKqIJUXWgCwTI1YjaP8Cq4A="
     }
   },
   "debugLevel": 0,

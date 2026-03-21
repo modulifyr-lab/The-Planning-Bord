@@ -14,12 +14,12 @@
 
 <PageTitle>Settings - The Planning Bord</PageTitle>
 
-<div class="flex h-full bg-gray-50 dark:bg-gray-900">
+<div class="flex h-full bg-app-bg text-app-foreground">
     <!-- Sidebar -->
-    <div class="w-64 bg-white dark:bg-gray-800 shadow-md flex-shrink-0 flex flex-col">
-        <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-            <h2 class="text-xl font-bold text-gray-800 dark:text-white">Settings</h2>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Manage application preferences</p>
+    <div class="w-64 bg-app-surface border-r border-app-border flex-shrink-0 flex flex-col">
+        <div class="p-6 border-b border-app-border">
+            <h2 class="text-xl font-semibold text-app-foreground">Settings</h2>
+            <p class="text-xs text-app-foreground-muted mt-1">Manage application preferences</p>
         </div>
         <nav class="flex-1 overflow-y-auto py-4">
             <button @onclick='() => ChangeTab("general")' class="@GetTabClass("general") w-full text-left px-6 py-3 text-sm font-medium transition-colors">
@@ -58,40 +58,40 @@
         {
             <div class="max-w-4xl space-y-6">
                 <!-- Inventory Settings -->
-                <section class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
-                    <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                         <h3 class="text-lg font-medium text-gray-900 dark:text-white">Inventory Configuration</h3>
-                         <p class="text-sm text-gray-500 dark:text-gray-400">Manage global inventory and purchasing settings.</p>
+                <section class="app-card overflow-hidden">
+                    <div class="app-card-header">
+                         <h3 class="app-section-title">Inventory Configuration</h3>
+                         <p class="app-page-subtitle">Manage global inventory and purchasing settings.</p>
                     </div>
-                    <div class="p-6">
+                    <div class="app-card-body">
                         <div class="max-w-md">
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Global Order Email</label>
+                            <label>Global Order Email</label>
                             <div class="mt-1 flex rounded-md shadow-sm">
-                                <input type="email" @bind="globalOrderEmail" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white sm:text-sm focus:ring-blue-500 focus:border-blue-500" placeholder="fallback@example.com">
-                                <button type="button" @onclick="SaveGlobalOrderEmail" class="ml-3 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                <input type="email" @bind="globalOrderEmail" class="flex-1 min-w-0" placeholder="fallback@example.com">
+                                <button type="button" @onclick="SaveGlobalOrderEmail" class="ml-3 app-button-primary">
                                     Save
                                 </button>
                             </div>
-                            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">This email will be used for auto-orders if the supplier does not have a specific Order Email defined.</p>
+                            <p class="mt-2 text-sm text-app-foreground-muted">This email will be used for auto-orders if the supplier does not have a specific Order Email defined.</p>
                         </div>
                     </div>
                 </section>
 
                 <!-- License Management -->
-                <section class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
-                    <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                        <h3 class="text-lg font-medium text-gray-900 dark:text-white">License Management</h3>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">View and manage your subscription license.</p>
+                <section class="app-card overflow-hidden">
+                    <div class="app-card-header">
+                        <h3 class="app-section-title">License Management</h3>
+                        <p class="app-page-subtitle">View and manage your subscription license.</p>
                     </div>
-                    <div class="p-6">
+                    <div class="app-card-body">
                         <div class="flex items-center justify-between">
                             <div>
-                                <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Current Plan</p>
-                                <p class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white capitalize">@licenseTier</p>
+                                <p class="text-sm font-medium text-app-foreground-muted">Current Plan</p>
+                                <p class="mt-1 text-2xl font-semibold text-app-foreground capitalize">@licenseTier</p>
                             </div>
                             @if (licenseTier != "enterprise")
                             {
-                                <button @onclick="ShowUpgradeModal" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                                <button @onclick="ShowUpgradeModal" class="app-button-primary">
                                     Upgrade License
                                 </button>
                             }
@@ -102,44 +102,44 @@
                 <!-- Email Configuration (SMTP) - Hidden for Single User -->
                 @if (canAccessSmtp)
                 {
-                    <section class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
-                        <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                             <h3 class="text-lg font-medium text-gray-900 dark:text-white">Email Configuration (SMTP)</h3>
-                             <p class="text-sm text-gray-500 dark:text-gray-400">Configure outbound email settings (Gmail, Outlook, etc.).</p>
+                    <section class="app-card overflow-hidden">
+                        <div class="app-card-header">
+                             <h3 class="app-section-title">Email Configuration (SMTP)</h3>
+                             <p class="app-page-subtitle">Configure outbound email settings (Gmail, Outlook, etc.).</p>
                         </div>
-                        <div class="p-6 space-y-4">
+                        <div class="app-card-body space-y-4">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">SMTP Host</label>
-                                    <input type="text" @bind="smtpConfig.Host" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="smtp.gmail.com">
+                                    <label>SMTP Host</label>
+                                    <input type="text" @bind="smtpConfig.Host" class="mt-1" placeholder="smtp.gmail.com">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Port</label>
-                                    <input type="number" @bind="smtpConfig.Port" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="587">
+                                    <label>Port</label>
+                                    <input type="number" @bind="smtpConfig.Port" class="mt-1" placeholder="587">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Username</label>
-                                    <input type="text" @bind="smtpConfig.Username" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="your_email@gmail.com">
+                                    <label>Username</label>
+                                    <input type="text" @bind="smtpConfig.Username" class="mt-1" placeholder="your_email@gmail.com">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Password / App Password</label>
-                                    <input type="password" @bind="smtpConfig.Password" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="App Password">
+                                    <label>Password / App Password</label>
+                                    <input type="password" @bind="smtpConfig.Password" class="mt-1" placeholder="App Password">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">From Email</label>
-                                    <input type="email" @bind="smtpConfig.FromEmail" class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="your_email@gmail.com">
+                                    <label>From Email</label>
+                                    <input type="email" @bind="smtpConfig.FromEmail" class="mt-1" placeholder="your_email@gmail.com">
                                 </div>
                                 <div class="flex items-center pt-6">
                                     <input id="use_ssl" type="checkbox" @bind="smtpConfig.UseSsl" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded">
-                                    <label for="use_ssl" class="ml-2 block text-sm text-gray-900 dark:text-gray-300">Use SSL (Implicit, port 465)</label>
+                                    <label for="use_ssl" class="ml-2 block text-sm text-app-foreground">Use SSL (Implicit, port 465)</label>
                                 </div>
                             </div>
                             <div class="flex justify-end pt-4">
-                                <button type="button" @onclick="SaveSmtpConfig" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+                                <button type="button" @onclick="SaveSmtpConfig" class="app-button-primary">
                                     Save SMTP Settings
                                 </button>
                             </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                            <p class="text-xs text-app-foreground-muted">
                                 Note: For Gmail, use "smtp.gmail.com", port 587 (STARTTLS) or 465 (SSL). Enable "App Passwords" in your Google Account Security settings if 2FA is on.
                             </p>
                         </div>
@@ -147,52 +147,52 @@
                 }
 
                 <!-- Appearance -->
-                <section class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
-                    <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                         <h3 class="text-lg font-medium text-gray-900 dark:text-white">Appearance</h3>
-                         <p class="text-sm text-gray-500 dark:text-gray-400">Customize the look and feel of the application.</p>
+                <section class="app-card overflow-hidden">
+                    <div class="app-card-header">
+                         <h3 class="app-section-title">Appearance</h3>
+                         <p class="app-page-subtitle">Customize the look and feel of the application.</p>
                     </div>
-                    <div class="p-6">
+                    <div class="app-card-body">
                         <div class="mb-4">
-                            <h4 class="text-sm font-medium text-gray-900 dark:text-white">Theme Preference</h4>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">Choose your preferred theme.</p>
+                            <h4 class="text-sm font-medium text-app-foreground">Theme Preference</h4>
+                            <p class="text-sm text-app-foreground-muted">Choose your preferred theme.</p>
                         </div>
                         <div class="flex items-center space-x-6">
                             <label class="inline-flex items-center cursor-pointer">
                                 <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
                                        checked="@(themePreference == "light")" 
                                        @onchange="@(() => SetTheme("light"))">
-                                <span class="ml-2 text-gray-700 dark:text-gray-300">Light</span>
+                                <span class="ml-2 text-app-foreground">Light</span>
                             </label>
                             <label class="inline-flex items-center cursor-pointer">
                                 <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
                                        checked="@(themePreference == "dark")" 
                                        @onchange="@(() => SetTheme("dark"))">
-                                <span class="ml-2 text-gray-700 dark:text-gray-300">Dark</span>
+                                <span class="ml-2 text-app-foreground">Dark</span>
                             </label>
                             <label class="inline-flex items-center cursor-pointer">
                                 <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
                                        checked="@(themePreference == "system")" 
                                        @onchange="@(() => SetTheme("system"))">
-                                <span class="ml-2 text-gray-700 dark:text-gray-300">System</span>
+                                <span class="ml-2 text-app-foreground">System</span>
                             </label>
                         </div>
                     </div>
                 </section>
 
                 <!-- Notifications -->
-                <section class="bg-white dark:bg-gray-800 shadow rounded-lg overflow-hidden">
-                    <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                         <h3 class="text-lg font-medium text-gray-900 dark:text-white">Notifications</h3>
-                         <p class="text-sm text-gray-500 dark:text-gray-400">Manage how you receive alerts and updates.</p>
+                <section class="app-card overflow-hidden">
+                    <div class="app-card-header">
+                         <h3 class="app-section-title">Notifications</h3>
+                         <p class="app-page-subtitle">Manage how you receive alerts and updates.</p>
                     </div>
-                    <div class="p-6 flex items-center justify-between">
+                    <div class="app-card-body flex items-center justify-between">
                         <div>
-                            <h4 class="text-sm font-medium text-gray-900 dark:text-white">Push Notifications</h4>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">Get notified when stock is low or tasks are due.</p>
+                            <h4 class="text-sm font-medium text-app-foreground">Push Notifications</h4>
+                            <p class="text-sm text-app-foreground-muted">Get notified when stock is low or tasks are due.</p>
                         </div>
                         <div class="flex items-center">
-                            <button type="button" @onclick="ToggleNotifications" class="@(notificationsEnabled ? "bg-blue-600" : "bg-gray-200 dark:bg-gray-700") relative inline-flex flex-shrink-0 h-6 w-11 border-2 border-transparent rounded-full cursor-pointer transition-colors ease-in-out duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <button type="button" @onclick="ToggleNotifications" class="@(notificationsEnabled ? "bg-app-primary" : "bg-app-border") relative inline-flex flex-shrink-0 h-6 w-11 border-2 border-transparent rounded-full cursor-pointer transition-colors ease-in-out duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-app-ring">
                                 <span class="@(notificationsEnabled ? "translate-x-5" : "translate-x-0") pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform ring-0 transition ease-in-out duration-200"></span>
                             </button>
                         </div>
@@ -695,6 +695,31 @@
     private string? mobilePairingCode;
     private string? mobileQrCodeImage;
     
+    private async Task GeneratePairingCode()
+    {
+        try
+        {
+            var pairingData = await SystemService.GenerateMobilePairingCodeAsync();
+            if (pairingData != null)
+            {
+                mobilePairingCode = pairingData.Code;
+                mobileQrCodeImage = pairingData.QrCodeImage;
+            }
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Failed to generate pairing code: " + ex.Message);
+        }
+    }
+
+    private async Task GenerateNewPairingCode()
+    {
+        mobilePairingCode = null;
+        mobileQrCodeImage = null;
+        await GeneratePairingCode();
+    }
+    
     private async Task LoadLicenseLimits()
     {
         try
@@ -869,8 +894,8 @@
     private string GetTabClass(string tab)
     {
         return activeTab == tab 
-            ? "bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-r-4 border-blue-600" 
-            : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white";
+            ? "bg-app-surface-muted text-app-primary border-r-4 border-app-primary" 
+            : "text-app-foreground-muted hover:bg-app-surface-muted hover:text-app-foreground";
     }
 
     private void ChangeTab(string tab)
@@ -1267,25 +1292,5 @@
         await LoadAuditLogs();
     }
 
-    private async Task GeneratePairingCode()
-    {
-        try
-        {
-            var pairingData = await SystemService.GenerateMobilePairingCodeAsync();
-            if (pairingData != null)
-            {
-                mobilePairingCode = pairingData.Code;
-                mobileQrCodeImage = pairingData.QrCodeImage;
-            }
-        }
-        catch (Exception ex)
-        {
-            NotificationService.ShowError("Failed to generate pairing code: " + ex.Message);
-        }
-    }
 
-    private async Task GenerateNewPairingCode()
-    {
-        await GeneratePairingCode();
-    }
 }
