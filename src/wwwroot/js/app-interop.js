@@ -8,19 +8,29 @@ window.appInterop = {
             } else {
                 root.classList.remove('dark');
             }
-            // Persist for next load (if not system)
             if (theme !== 'system') {
                 localStorage.setItem('theme_preference', theme);
             } else {
                 localStorage.removeItem('theme_preference');
             }
         },
+        applyAccent: (accentTheme) => {
+            const root = document.documentElement;
+            const nextAccent = accentTheme || 'default';
+            root.setAttribute('data-theme', nextAccent);
+            localStorage.setItem('theme_accent', nextAccent);
+        },
         getPreference: () => {
-            return localStorage.getItem('theme_preference') || 'light';
+            return localStorage.getItem('theme_preference') || 'system';
+        },
+        getAccentPreference: () => {
+            return localStorage.getItem('theme_accent') || 'default';
         },
         init: (dotNetHelper) => {
             const pref = window.appInterop.theme.getPreference();
+            const accent = window.appInterop.theme.getAccentPreference();
             window.appInterop.theme.apply(pref);
+            window.appInterop.theme.applyAccent(accent);
 
             window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
                 if (window.appInterop.theme.getPreference() === 'system') {
@@ -171,6 +181,7 @@ window.getMachineId = () => {
 window.resetApp = () => {
     // Preserve critical device settings
     const theme = localStorage.getItem('theme_preference');
+    const themeAccent = localStorage.getItem('theme_accent');
     const machineId = localStorage.getItem('tpb_machine_id');
     
     // Clear all storage
@@ -179,6 +190,7 @@ window.resetApp = () => {
     
     // Restore device settings
     if (theme) localStorage.setItem('theme_preference', theme);
+    if (themeAccent) localStorage.setItem('theme_accent', themeAccent);
     if (machineId) localStorage.setItem('tpb_machine_id', machineId);
 };
 
