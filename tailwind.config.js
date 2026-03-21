@@ -26,8 +26,9 @@ module.exports = {
         sans: ['Inter', ...defaultTheme.fontFamily.sans],
       },
       boxShadow: {
-        card: '0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.08)',
-        'card-hover': '0 10px 15px -3px rgb(0 0 0 / 0.12), 0 4px 6px -4px rgb(0 0 0 / 0.12)',
+        card: 'var(--app-shadow-card)',
+        'card-hover': 'var(--app-shadow-card-hover)',
+        clay: 'var(--app-shadow-clay)',
       },
       borderRadius: {
         xl: '1rem',

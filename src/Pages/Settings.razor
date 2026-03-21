@@ -150,32 +150,103 @@
                 <section class="app-card overflow-hidden">
                     <div class="app-card-header">
                          <h3 class="app-section-title">Appearance</h3>
-                         <p class="app-page-subtitle">Customize the look and feel of the application.</p>
+                         <p class="app-page-subtitle">Switch between soft clay surfaces and choose a color story that fits your workspace.</p>
                     </div>
-                    <div class="app-card-body">
-                        <div class="mb-4">
-                            <h4 class="text-sm font-medium text-app-foreground">Theme Preference</h4>
-                            <p class="text-sm text-app-foreground-muted">Choose your preferred theme.</p>
+                    <div class="app-card-body space-y-6">
+                        <div>
+                            <div class="mb-4">
+                                <h4 class="text-sm font-medium text-app-foreground">Display Mode</h4>
+                                <p class="text-sm text-app-foreground-muted">Control whether the clay surfaces stay bright, dim, or follow your device.</p>
+                            </div>
+                            <div class="app-theme-grid">
+                                <button type="button" class='@GetThemeOptionClass("light")' @onclick='() => SetTheme("light")'>
+                                    <span class="app-theme-preview">☀️</span>
+                                    <span>
+                                        <span class="block text-sm font-semibold text-app-foreground">Light</span>
+                                        <span class="mt-1 block text-xs text-app-foreground-muted">Bright frosted panels with gentle highlights.</span>
+                                    </span>
+                                </button>
+                                <button type="button" class='@GetThemeOptionClass("dark")' @onclick='() => SetTheme("dark")'>
+                                    <span class="app-theme-preview">🌙</span>
+                                    <span>
+                                        <span class="block text-sm font-semibold text-app-foreground">Dark</span>
+                                        <span class="mt-1 block text-xs text-app-foreground-muted">Moody glass panels with deeper shadows.</span>
+                                    </span>
+                                </button>
+                                <button type="button" class='@GetThemeOptionClass("system")' @onclick='() => SetTheme("system")'>
+                                    <span class="app-theme-preview">🖥️</span>
+                                    <span>
+                                        <span class="block text-sm font-semibold text-app-foreground">System</span>
+                                        <span class="mt-1 block text-xs text-app-foreground-muted">Automatically matches your OS preference.</span>
+                                    </span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex items-center space-x-6">
-                            <label class="inline-flex items-center cursor-pointer">
-                                <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
-                                       checked="@(themePreference == "light")" 
-                                       @onchange="@(() => SetTheme("light"))">
-                                <span class="ml-2 text-app-foreground">Light</span>
-                            </label>
-                            <label class="inline-flex items-center cursor-pointer">
-                                <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
-                                       checked="@(themePreference == "dark")" 
-                                       @onchange="@(() => SetTheme("dark"))">
-                                <span class="ml-2 text-app-foreground">Dark</span>
-                            </label>
-                            <label class="inline-flex items-center cursor-pointer">
-                                <input type="radio" class="form-radio text-blue-600 focus:ring-blue-500 h-4 w-4" name="theme" 
-                                       checked="@(themePreference == "system")" 
-                                       @onchange="@(() => SetTheme("system"))">
-                                <span class="ml-2 text-app-foreground">System</span>
-                            </label>
+
+                        <div>
+                            <div class="mb-4 flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
+                                <div>
+                                    <h4 class="text-sm font-medium text-app-foreground">Color Themes</h4>
+                                    <p class="text-sm text-app-foreground-muted">Pick from six claymorphism palettes for accents, glows, and gradients.</p>
+                                </div>
+                                <span class="app-badge">@GetAccentThemeLabel(accentThemePreference)</span>
+                            </div>
+                            <div class="app-palette-grid">
+                                <button type="button" class='@GetAccentOptionClass("default")' @onclick='() => SetAccentTheme("default")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #6366f1, #f472b6);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #bfdbfe, #c4b5fd);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #f9a8d4, #818cf8);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Aurora</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Indigo, ice blue, and soft pink highlights.</span>
+                                </button>
+                                <button type="button" class='@GetAccentOptionClass("ocean")' @onclick='() => SetAccentTheme("ocean")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #0ea5e9, #22d3ee);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #7dd3fc, #99f6e4);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #38bdf8, #2dd4bf);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Ocean</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Fresh aqua tones with cool glass reflections.</span>
+                                </button>
+                                <button type="button" class='@GetAccentOptionClass("forest")' @onclick='() => SetAccentTheme("forest")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #22c55e, #10b981);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #86efac, #bbf7d0);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #4ade80, #84cc16);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Forest</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Organic greens for calmer dashboards and forms.</span>
+                                </button>
+                                <button type="button" class='@GetAccentOptionClass("sunset")' @onclick='() => SetAccentTheme("sunset")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #f97316, #f472b6);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #fdba74, #fed7aa);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #fb923c, #fbbf24);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Sunset</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Warm amber and coral accents with energetic glow.</span>
+                                </button>
+                                <button type="button" class='@GetAccentOptionClass("midnight")' @onclick='() => SetAccentTheme("midnight")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #6366f1, #a855f7);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #818cf8, #c4b5fd);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #a855f7, #f472b6);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Midnight</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Deep indigo and violet for a luxe night mode feel.</span>
+                                </button>
+                                <button type="button" class='@GetAccentOptionClass("rose")' @onclick='() => SetAccentTheme("rose")'>
+                                    <span class="app-palette-swatch">
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #ec4899, #fb7185);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #fbcfe8, #fecdd3);"></span>
+                                        <span class="app-palette-dot" style="background: linear-gradient(135deg, #f472b6, #c084fc);"></span>
+                                    </span>
+                                    <span class="block text-sm font-semibold text-app-foreground">Rose</span>
+                                    <span class="mt-1 block text-xs text-app-foreground-muted">Soft pink gradients with playful lavender depth.</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -685,6 +756,7 @@
     private string globalOrderEmail = "";
     private SmtpConfig smtpConfig = new();
     private string themePreference = "system";
+    private string accentThemePreference = "default";
     private bool isM365Connected;
     private LicenseLimits? licenseLimits;
     private bool canAccessSmtp => licenseLimits?.HasSmtp == true;
@@ -859,6 +931,7 @@
         try { await LoadSmtpConfig(); } catch { }
 
         try { themePreference = await ThemeService.GetThemePreferenceAsync(); } catch { }
+        try { accentThemePreference = await ThemeService.GetAccentThemePreferenceAsync(); } catch { }
         
         try { isM365Connected = await GraphService.IsConnected(); } catch { }
 
@@ -893,9 +966,35 @@
 
     private string GetTabClass(string tab)
     {
-        return activeTab == tab 
-            ? "bg-app-surface-muted text-app-primary border-r-4 border-app-primary" 
-            : "text-app-foreground-muted hover:bg-app-surface-muted hover:text-app-foreground";
+        return activeTab == tab
+            ? "bg-app-surface-muted/70 text-app-primary border-r-4 border-app-primary shadow-card"
+            : "text-app-foreground-muted hover:bg-app-surface-muted/60 hover:text-app-foreground";
+    }
+
+    private string GetThemeOptionClass(string theme)
+    {
+        var isActive = themePreference == theme;
+        return $"app-theme-option {(isActive ? "active" : string.Empty)}";
+    }
+
+    private string GetAccentOptionClass(string accentTheme)
+    {
+        var isActive = accentThemePreference == accentTheme;
+        return $"app-palette-option {(isActive ? "active" : string.Empty)}";
+    }
+
+    private string GetAccentThemeLabel(string accentTheme)
+    {
+        return accentTheme switch
+        {
+            "default" => "Aurora",
+            "ocean" => "Ocean",
+            "forest" => "Forest",
+            "sunset" => "Sunset",
+            "midnight" => "Midnight",
+            "rose" => "Rose",
+            _ => "Aurora"
+        };
     }
 
     private void ChangeTab(string tab)
@@ -966,7 +1065,12 @@
     {
         themePreference = theme;
         await ThemeService.SetThemeAsync(theme);
-        // Optional: Show a toast? Probably not needed for immediate feedback.
+    }
+
+    private async Task SetAccentTheme(string accentTheme)
+    {
+        accentThemePreference = accentTheme;
+        await ThemeService.SetAccentThemeAsync(accentTheme);
     }
 
     private async Task ToggleNotifications()
