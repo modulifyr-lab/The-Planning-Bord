@@ -11,6 +11,7 @@ use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey}
 use serde::{Deserialize, Serialize};
 use crate::{AppState, models::{User, LoginResponse, Invite}};
 use crate::db::postgres_init;
+use crate::rate_limiter;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct InviteClaims {
@@ -19,6 +20,34 @@ pub struct InviteClaims {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exp: Option<usize>,
+}
+
+/// Validate user input to prevent injection and ensure data quality.
+fn validate_username(username: &str) -> Result<(), String> {
+    if username.len() < 3 || username.len() > 64 {
+        return Err("Username must be 3-64 characters".to_string());
+    }
+    if !username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        return Err("Username contains invalid characters".to_string());
+    }
+    Ok(())
+}
+
+fn validate_password(password: &str) -> Result<(), String> {
+    if password.len() < 8 {
+        return Err("Password must be at least 8 characters".to_string());
+    }
+    Ok(())
+}
+
+fn validate_email(email: &str) -> Result<(), String> {
+    if email.len() > 256 {
+        return Err("Email too long".to_string());
+    }
+    if !email.contains('@') || !email.contains('.') {
+        return Err("Invalid email format".to_string());
+    }
+    Ok(())
 }
 
 pub async fn check_auth(state: &State<'_, AppState>, token: &str, allowed_roles: Vec<&str>) -> Result<User, String> {
@@ -45,6 +74,20 @@ pub async fn get_client_info(state: &State<'_, AppState>, token: &str) -> (Optio
 
 #[tauri::command]
 pub async fn login(state: State<'_, AppState>, username: String, password_plain: String) -> Result<LoginResponse, String> {
+    // Input validation
+    validate_username(&username)?;
+    validate_password(&password_plain)?;
+    
+    // Rate limiting / account lockout
+    if rate_limiter::is_account_locked(&username) {
+        return Err("Account temporarily locked due to too many failed attempts. Try again in 5 minutes.".to_string());
+    }
+    
+    // Cooldown between attempts (1 second)
+    if !rate_limiter::check_login_cooldown(&username) {
+        return Err("Too many login attempts. Please wait a moment.".to_string());
+    }
+    
     let db = state.db.read().await;
     let user_opt = db.get_user_by_username(username.clone()).await?;
     
@@ -52,6 +95,9 @@ pub async fn login(state: State<'_, AppState>, username: String, password_plain:
         let parsed_hash = PasswordHash::new(&user.hashed_password).map_err(|e| e.to_string())?;
         if Argon2::default().verify_password(password_plain.as_bytes(), &parsed_hash).is_ok() {
             let _ = db.update_user_last_login(user.id.unwrap()).await;
+            
+            // Clear failed attempts on success
+            rate_limiter::clear_failed_attempts(&username);
 
             let token = Uuid::new_v4().to_string();
             
@@ -63,9 +109,16 @@ pub async fn login(state: State<'_, AppState>, username: String, password_plain:
 
             Ok(LoginResponse { user, token })
         } else {
+            // Record failed attempt
+            let locked = rate_limiter::record_failed_login(&username);
+            if locked {
+                tracing::warn!("Account locked due to brute force: {}", username);
+            }
             Err("Invalid credentials".to_string())
         }
     } else {
+        // Record failed attempt even if user doesn't exist (prevents user enumeration)
+        let _ = rate_limiter::record_failed_login(&username);
         Err("Invalid credentials".to_string())
     }
 }
@@ -98,6 +151,18 @@ pub async fn update_client_info(state: State<'_, AppState>, ip_address: String, 
 
 #[tauri::command]
 pub async fn register_user(state: State<'_, AppState>, mut user: User, password_plain: String) -> Result<i64, String> {
+    // Input validation
+    validate_username(&user.username)?;
+    validate_password(&password_plain)?;
+    if let Some(ref email) = user.email {
+        validate_email(email)?;
+    }
+    if let Some(ref full_name) = user.full_name {
+        if full_name.len() > 128 {
+            return Err("Full name too long".to_string());
+        }
+    }
+    
     let salt = SaltString::generate(&mut OsRng);
     let argon2 = Argon2::default();
     let password_hash = argon2.hash_password(password_plain.as_bytes(), &salt).map_err(|e| e.to_string())?.to_string();

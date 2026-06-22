@@ -2,16 +2,41 @@ using System.Text.Json.Serialization;
 
 namespace ThePlanningBord.Models
 {
+    /// <summary>
+    /// Returned by /api/validate on the license server.
+    /// Extended to carry subscription fields introduced in v2.
+    /// </summary>
     public class LicenseCheckResult
     {
-        [JsonPropertyName("tier")]
-        public string Tier { get; set; } = "single";
-
         [JsonPropertyName("valid")]
         public bool Valid { get; set; }
 
+        [JsonPropertyName("tier")]
+        public string Tier { get; set; } = "single";
+
+        [JsonPropertyName("billing_cycle")]
+        public string? BillingCycle { get; set; }
+
+        [JsonPropertyName("subscription_status")]
+        public string? SubscriptionStatus { get; set; }
+
+        [JsonPropertyName("next_billing_date")]
+        public string? NextBillingDate { get; set; }
+
+        [JsonPropertyName("expires_at")]
+        public string? ExpiresAt { get; set; }
+
+        [JsonPropertyName("max_activations")]
+        public int? MaxActivations { get; set; }
+
+        [JsonPropertyName("activation_count")]
+        public int? ActivationCount { get; set; }
+
         [JsonPropertyName("message")]
         public string? Message { get; set; }
+
+        [JsonPropertyName("error")]
+        public string? Error { get; set; }
 
         [JsonPropertyName("error_code")]
         public string? ErrorCode { get; set; }
@@ -33,6 +58,12 @@ namespace ThePlanningBord.Models
 
         [JsonPropertyName("activated_at")]
         public string? ActivatedAt { get; set; }
+
+        [JsonPropertyName("billing_cycle")]
+        public string? BillingCycle { get; set; }
+
+        [JsonPropertyName("next_billing_date")]
+        public string? NextBillingDate { get; set; }
     }
 
     public class LicenseLimits

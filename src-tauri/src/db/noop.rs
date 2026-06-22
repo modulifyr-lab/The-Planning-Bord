@@ -225,6 +225,7 @@ impl Database for NoOpDatabase {
     async fn add_gl_account(&self, _account: GlAccount) -> Result<i64, String> { Err("DB not configured".into()) }
     async fn get_gl_entries(&self, _start_date: Option<String>, _end_date: Option<String>) -> Result<Vec<GlEntry>, String> { Err("DB not configured".into()) }
     async fn add_gl_entry(&self, _entry: GlEntry) -> Result<i64, String> { Err("DB not configured".into()) }
+    async fn get_invoice_aging(&self) -> Result<Vec<InvoiceAgingBucket>, String> { Err("DB not configured".into()) }
 
     // ERP - Purchase Orders
     async fn get_purchase_orders(&self) -> Result<Vec<PurchaseOrder>, String> { Err("DB not configured".into()) }

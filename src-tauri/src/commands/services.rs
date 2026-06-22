@@ -185,7 +185,7 @@ pub async fn create_sales_order(state: State<'_, AppState>, mut order: SalesOrde
 
     // Trigger automation
     if let Err(e) = state.automation.process_event("sales_order_created", "sales_order", id as i32, &json!(order)).await {
-        println!("Automation error: {}", e);
+        tracing::debug!("Automation error: {}", e);
     }
 
     Ok(id)
@@ -211,7 +211,7 @@ pub async fn update_sales_order_status(state: State<'_, AppState>, id: i32, stat
     // Construct minimal object or fetch fresh? Fetching is safer for conditions.
     if let Ok(Some(order)) = db.get_sales_order(id).await {
          if let Err(e) = state.automation.process_event("sales_order_updated", "sales_order", id, &json!(order)).await {
-            println!("Automation error: {}", e);
+            tracing::debug!("Automation error: {}", e);
         }
     }
 

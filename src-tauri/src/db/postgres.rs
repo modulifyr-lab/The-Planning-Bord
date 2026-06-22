@@ -96,41 +96,41 @@ fn format_timestamp(ts: Option<NaiveDateTime>) -> Option<String> {
 fn parse_timestamp(ts: Option<String>) -> Option<NaiveDateTime> {
     if let Some(s) = ts {
         if s.trim().is_empty() { 
-            println!("parse_timestamp: Empty string provided");
+            tracing::debug!("parse_timestamp: Empty string provided");
             return None; 
         }
-        println!("parse_timestamp: Attempting to parse timestamp: '{}'", s);
+        tracing::debug!("parse_timestamp: Attempting to parse timestamp: '{}'", s);
         
         // Try RFC3339 (ISO 8601 with timezone) e.g. "2026-02-10T21:00:34.196+05:45"
         if let Ok(dt) = DateTime::parse_from_rfc3339(&s) {
-            println!("parse_timestamp: Successfully parsed as RFC3339: {:?}", dt);
+            tracing::debug!("parse_timestamp: Successfully parsed as RFC3339: {:?}", dt);
             return Some(dt.naive_utc());
         }
 
         // Try ISO format with milliseconds (no timezone) e.g. "2026-02-10T21:00:34.196"
         if let Ok(dt) = NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M:%S%.f") {
-            println!("parse_timestamp: Successfully parsed as ISO format with millis: {:?}", dt);
+            tracing::debug!("parse_timestamp: Successfully parsed as ISO format with millis: {:?}", dt);
             return Some(dt);
         }
 
         // Try ISO format first (with 'T')
         if let Ok(dt) = NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M:%S") {
-            println!("parse_timestamp: Successfully parsed as ISO format: {:?}", dt);
+            tracing::debug!("parse_timestamp: Successfully parsed as ISO format: {:?}", dt);
             return Some(dt);
         }
         // Try space format
         if let Ok(dt) = NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S") {
-            println!("parse_timestamp: Successfully parsed as space format: {:?}", dt);
+            tracing::debug!("parse_timestamp: Successfully parsed as space format: {:?}", dt);
             return Some(dt);
         }
         // Try just date
         if let Ok(d) = NaiveDate::parse_from_str(&s, "%Y-%m-%d") {
-            println!("parse_timestamp: Successfully parsed as date only: {:?}", d);
+            tracing::debug!("parse_timestamp: Successfully parsed as date only: {:?}", d);
             return d.and_hms_opt(0, 0, 0);
         }
-        println!("parse_timestamp: Failed to parse timestamp: '{}'", s);
+        tracing::debug!("parse_timestamp: Failed to parse timestamp: '{}'", s);
     } else {
-        println!("parse_timestamp: None value provided");
+        tracing::debug!("parse_timestamp: None value provided");
     }
     None
 }
@@ -436,13 +436,13 @@ impl Database for PostgresDatabase {
     }
 
     async fn add_product(&self, product: Product) -> Result<i64, String> {
-        println!("postgres.add_product: Attempting to add product '{:?}' with SKU '{:?}'", product.name, product.sku);
+        tracing::debug!("postgres.add_product: Attempting to add product '{:?}' with SKU '{:?}'", product.name, product.sku);
         let client = self.pool.get().await.map_err(|e| {
-            println!("postgres.add_product: Failed to get db connection - {}", e);
+            tracing::debug!("postgres.add_product: Failed to get db connection - {}", e);
             format!("Failed to get db connection: {}", e)
         })?;
         
-        println!("postgres.add_product: Product data - name: '{:?}', sku: '{:?}', category: '{:?}', current_quantity: {:?}, minimum_quantity: {:?}, unit_price: {:?}, cost_price: {:?}", 
+        tracing::debug!("postgres.add_product: Product data - name: '{:?}', sku: '{:?}', category: '{:?}', current_quantity: {:?}, minimum_quantity: {:?}, unit_price: {:?}, cost_price: {:?}", 
                  product.name, product.sku, product.category, product.current_quantity, product.minimum_quantity, product.unit_price, product.cost_price);
         
         // Check if SKU already exists (if SKU is provided)
@@ -451,12 +451,12 @@ impl Database for PostgresDatabase {
                 "SELECT COUNT(*) FROM products WHERE sku = $1",
                 &[&sku]
             ).await.map_err(|e| {
-                println!("postgres.add_product: Error checking existing SKU - {}", e);
+                tracing::debug!("postgres.add_product: Error checking existing SKU - {}", e);
                 format!("Failed to check existing SKU: {}", e)
             })?.get(0);
             
             if existing_count > 0 {
-                println!("postgres.add_product: SKU '{}' already exists", sku);
+                tracing::info!("postgres.add_product: SKU '{}' already exists", sku);
                 return Err(format!("Product with SKU '{}' already exists. Please use a different SKU or update the existing product.", sku));
             }
         }
@@ -479,12 +479,12 @@ impl Database for PostgresDatabase {
                 &product.item_type,
             ],
         ).await.map_err(|e| {
-            println!("postgres.add_product: Database insert error - {}", e);
+            tracing::debug!("postgres.add_product: Database insert error - {}", e);
             format!("Failed to add product: {}", e)
         })?;
 
         let id: i32 = row.get(0);
-        println!("postgres.add_product: Successfully added product with ID: {}", id);
+        tracing::debug!("postgres.add_product: Successfully added product with ID: {}", id);
         Ok(id as i64)
     }
 
@@ -500,7 +500,7 @@ impl Database for PostgresDatabase {
                 ).await.ok().map(|row| row.get(0));
                 
                 if let Some(existing_id) = existing_id {
-                    println!("postgres.update_product: SKU '{}' already exists for product ID {}", sku, existing_id);
+                    tracing::info!("postgres.update_product: SKU '{}' already exists for product ID {}", sku, existing_id);
                     return Err(format!("Product with SKU '{}' already exists for a different product. Please use a different SKU.", sku));
                 }
             }
@@ -756,7 +756,7 @@ impl Database for PostgresDatabase {
     // --- Employee Commands ---
     async fn get_employees(&self) -> Result<Vec<Employee>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let rows = client.query("SELECT id, employee_id, first_name, last_name, full_name, email, phone, role, department, position, manager_id, format_timestamp(hire_date) as hire_date, salary, hourly_cost, status, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM employees", &[]).await.map_err(|e| format!("Failed to fetch employees: {}", e))?;
+        let rows = client.query("SELECT id, employee_id, first_name, last_name, full_name, email, phone, role, department, position, manager_id, hire_date, salary, hourly_cost, status, created_at, updated_at FROM employees", &[]).await.map_err(|e| format!("Failed to fetch employees: {}", e))?;
         
         let mut employees = Vec::new();
         for row in rows {
@@ -772,12 +772,12 @@ impl Database for PostgresDatabase {
                 department: row.get("department"),
                 position: row.get("position"),
                 manager_id: row.get("manager_id"),
-                hire_date: row.get("hire_date"),
+                hire_date: format_timestamp(row.get("hire_date")),
                 salary: row.get("salary"),
                 hourly_cost: row.get("hourly_cost"),
                 status: row.get("status"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
             });
         }
         Ok(employees)
@@ -785,7 +785,7 @@ impl Database for PostgresDatabase {
 
     async fn get_employee_by_email(&self, email: String) -> Result<Option<Employee>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let rows = client.query("SELECT id, employee_id, first_name, last_name, full_name, email, phone, role, department, position, manager_id, format_timestamp(hire_date) as hire_date, salary, hourly_cost, status, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM employees WHERE email = $1", &[&email]).await.map_err(|e| format!("Failed to fetch employee by email: {}", e))?;
+        let rows = client.query("SELECT id, employee_id, first_name, last_name, full_name, email, phone, role, department, position, manager_id, hire_date, salary, hourly_cost, status, created_at, updated_at FROM employees WHERE email = $1", &[&email]).await.map_err(|e| format!("Failed to fetch employee by email: {}", e))?;
         
         if rows.is_empty() {
             return Ok(None);
@@ -804,12 +804,12 @@ impl Database for PostgresDatabase {
             department: row.get("department"),
             position: row.get("position"),
             manager_id: row.get("manager_id"),
-            hire_date: row.get("hire_date"),
+            hire_date: format_timestamp(row.get("hire_date")),
             salary: row.get("salary"),
             hourly_cost: row.get("hourly_cost"),
             status: row.get("status"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
+            created_at: format_timestamp(row.get("created_at")),
+            updated_at: format_timestamp(row.get("updated_at")),
         }))
     }
 
@@ -867,23 +867,23 @@ impl Database for PostgresDatabase {
     }
 
     async fn delete_employee(&self, id: i32) -> Result<(), String> {
-        println!("Deleting employee {}", id);
+        tracing::info!("Deleting employee {}", id);
         let mut client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let tx = client.transaction().await.map_err(|e| format!("Failed to start transaction: {}", e))?;
         
-        if let Err(e) = tx.execute("UPDATE tasks SET employee_id = NULL WHERE employee_id = $1", &[&id]).await { println!("Error updating tasks: {:?}", e); return Err(format!("Failed to update tasks: {}", e)); }
-        if let Err(e) = tx.execute("UPDATE project_tasks SET assigned_to = NULL WHERE assigned_to = $1", &[&id]).await { println!("Error updating project_tasks: {:?}", e); return Err(format!("Failed to update project tasks: {}", e)); }
-        if let Err(e) = tx.execute("UPDATE payments SET employee_id = NULL WHERE employee_id = $1", &[&id]).await { println!("Error updating payments: {:?}", e); return Err(format!("Failed to update payments: {}", e)); }
-        if let Err(e) = tx.execute("UPDATE projects SET manager_id = NULL WHERE manager_id = $1", &[&id]).await { println!("Error updating projects: {:?}", e); return Err(format!("Failed to update projects: {}", e)); }
+        if let Err(e) = tx.execute("UPDATE tasks SET employee_id = NULL WHERE employee_id = $1", &[&id]).await { tracing::debug!("Error updating tasks: {:?}", e); return Err(format!("Failed to update tasks: {}", e)); }
+        if let Err(e) = tx.execute("UPDATE project_tasks SET assigned_to = NULL WHERE assigned_to = $1", &[&id]).await { tracing::debug!("Error updating project_tasks: {:?}", e); return Err(format!("Failed to update project tasks: {}", e)); }
+        if let Err(e) = tx.execute("UPDATE payments SET employee_id = NULL WHERE employee_id = $1", &[&id]).await { tracing::debug!("Error updating payments: {:?}", e); return Err(format!("Failed to update payments: {}", e)); }
+        if let Err(e) = tx.execute("UPDATE projects SET manager_id = NULL WHERE manager_id = $1", &[&id]).await { tracing::debug!("Error updating projects: {:?}", e); return Err(format!("Failed to update projects: {}", e)); }
         
         // 1. Attendance deletion with SAVEPOINT
         if let Err(_) = tx.execute("SAVEPOINT attendance_del", &[]).await { return Err("Failed to create savepoint".to_string()); }
         if let Err(e) = tx.execute("DELETE FROM attendance WHERE employee_id = $1", &[&id]).await { 
             if e.code() == Some(&SqlState::UNDEFINED_TABLE) {
-                println!("Attendance table missing, skipping deletion.");
+                tracing::info!("Attendance table missing, skipping deletion.");
                 if let Err(_) = tx.execute("ROLLBACK TO SAVEPOINT attendance_del", &[]).await { return Err("Failed to rollback savepoint".to_string()); }
             } else {
-                println!("Error deleting attendance: {:?}", e);
+                tracing::debug!("Error deleting attendance: {:?}", e);
                 return Err(format!("Failed to delete attendance: {:?}", e));
             }
         } else {
@@ -894,26 +894,26 @@ impl Database for PostgresDatabase {
         if let Err(_) = tx.execute("SAVEPOINT tool_assign_del", &[]).await { return Err("Failed to create savepoint".to_string()); }
         if let Err(e) = tx.execute("DELETE FROM tool_assignments WHERE employee_id = $1", &[&id]).await { 
             if e.code() == Some(&SqlState::UNDEFINED_TABLE) {
-                println!("Tool assignments table missing, skipping deletion.");
+                tracing::info!("Tool assignments table missing, skipping deletion.");
                 if let Err(_) = tx.execute("ROLLBACK TO SAVEPOINT tool_assign_del", &[]).await { return Err("Failed to rollback savepoint".to_string()); }
             } else {
-                println!("Error deleting tool_assignments: {:?}", e); 
+                tracing::debug!("Error deleting tool_assignments: {:?}", e); 
                 return Err(format!("Failed to delete tool assignments: {}", e)); 
             }
         } else {
             tx.execute("RELEASE SAVEPOINT tool_assign_del", &[]).await.ok();
         }
 
-        if let Err(e) = tx.execute("UPDATE tools SET assigned_to_employee_id = NULL WHERE assigned_to_employee_id = $1", &[&id]).await { println!("Error updating tools: {:?}", e); return Err(format!("Failed to update tools: {}", e)); }
+        if let Err(e) = tx.execute("UPDATE tools SET assigned_to_employee_id = NULL WHERE assigned_to_employee_id = $1", &[&id]).await { tracing::debug!("Error updating tools: {:?}", e); return Err(format!("Failed to update tools: {}", e)); }
         
         // 3. Project Assignments deletion with SAVEPOINT
         if let Err(_) = tx.execute("SAVEPOINT project_assign_del", &[]).await { return Err("Failed to create savepoint".to_string()); }
         if let Err(e) = tx.execute("DELETE FROM project_assignments WHERE employee_id = $1", &[&id]).await { 
             if e.code() == Some(&SqlState::UNDEFINED_TABLE) {
-                println!("Project assignments table missing, skipping deletion.");
+                tracing::info!("Project assignments table missing, skipping deletion.");
                 if let Err(_) = tx.execute("ROLLBACK TO SAVEPOINT project_assign_del", &[]).await { return Err("Failed to rollback savepoint".to_string()); }
             } else {
-                println!("Error deleting project_assignments: {:?}", e); 
+                tracing::debug!("Error deleting project_assignments: {:?}", e); 
                 return Err(format!("Failed to delete project assignments: {}", e)); 
             }
         } else {
@@ -921,15 +921,15 @@ impl Database for PostgresDatabase {
         }
         
         if let Err(e) = tx.execute("DELETE FROM employees WHERE id = $1", &[&id]).await { 
-            println!("Error deleting employee record: {:?}", e); 
+            tracing::debug!("Error deleting employee record: {:?}", e); 
             return Err(format!("Failed to delete employee record: {:?}", e)); 
         }
         
         if let Err(e) = tx.commit().await {
-            println!("Error committing transaction: {:?}", e);
+            tracing::debug!("Error committing transaction: {:?}", e);
             return Err(format!("Failed to commit transaction: {}", e));
         }
-        println!("Employee {} deleted successfully", id);
+        tracing::info!("Employee {} deleted successfully", id);
         Ok(())
     }
 
@@ -1027,17 +1027,106 @@ impl Database for PostgresDatabase {
     }
 
     async fn update_payment(&self, payment: Payment) -> Result<(), String> {
-        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        let payment_date = parse_timestamp(payment.payment_date);
-        let due_date = parse_timestamp(payment.due_date);
+        let mut client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let tx = client.transaction().await.map_err(|e| format!("Failed to start transaction: {}", e))?;
+        let payment_date = parse_timestamp(payment.payment_date.clone());
+        let due_date = parse_timestamp(payment.due_date.clone());
+        let date = payment_date.unwrap_or_else(|| chrono::Local::now().naive_local());
         if let Some(id) = payment.id {
-            client.execute(
+            tx.execute(
                 "UPDATE payments SET payment_type = $1, amount = $2, currency = $3, description = $4, status = $5, payment_method = $6, payment_date = $7, due_date = $8, reference_number = $9, employee_id = $10, supplier_name = $11, project_id = $12, invoice_id = $13, sales_order_id = $14, purchase_order_id = $15 WHERE id = $16",
                 &[
                     &payment.payment_type, &payment.amount, &payment.currency, &payment.description, &payment.status,
                     &payment.payment_method, &payment_date, &due_date, &payment.reference_number, &payment.employee_id, &payment.supplier_name, &payment.project_id, &payment.invoice_id, &payment.sales_order_id, &payment.purchase_order_id, &id
                 ]
             ).await.map_err(|e| format!("Failed to update payment: {}", e))?;
+
+            // --- Reverse existing GL entry if present ---
+            let existing_entry = tx.query_opt(
+                "SELECT id FROM gl_entries WHERE reference_type = 'Payment' AND reference_id = $1",
+                &[&id]
+            ).await.map_err(|e| format!("Failed to lookup existing GL entry: {}", e))?;
+
+            if let Some(entry_row) = existing_entry {
+                let entry_id: i32 = entry_row.get(0);
+                tracing::info!("Reversing existing GL entry {} for Payment #{}", entry_id, id);
+
+                let lines = tx.query(
+                    "SELECT account_id, debit, credit FROM gl_entry_lines WHERE entry_id = $1",
+                    &[&entry_id]
+                ).await.map_err(|e| format!("Failed to fetch GL entry lines: {}", e))?;
+
+                let reversal_date = chrono::Local::now().naive_local();
+                let reversal_entry_id: i32 = tx.query_one(
+                    "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'Payment', $2, $3) RETURNING id",
+                    &[&format!("Reversal of Payment #{}", id), &id, &reversal_date]
+                ).await.map_err(|e| format!("Failed to create reversal GL entry: {}", e))?.get(0);
+
+                for line in lines {
+                    let account_id: i32 = line.get(0);
+                    let debit: f64 = line.get(1);
+                    let credit: f64 = line.get(2);
+
+                    // Swap debit and credit
+                    tx.execute(
+                        "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit) VALUES ($1, $2, $3, $4)",
+                        &[&reversal_entry_id, &account_id, &credit, &debit]
+                    ).await.map_err(|e| format!("Failed to insert reversal GL line: {}", e))?;
+
+                    // Update balance: reverse the original effect
+                    let acc_row = tx.query_one("SELECT account_type FROM gl_accounts WHERE id = $1", &[&account_id])
+                        .await.map_err(|e| format!("Failed to fetch account type: {}", e))?;
+                    let acc_type: String = acc_row.get(0);
+
+                    let balance_change = match acc_type.as_str() {
+                        "Asset" | "Expense" => credit - debit,
+                        "Liability" | "Equity" | "Revenue" => debit - credit,
+                        _ => 0.0,
+                    };
+
+                    tx.execute(
+                        "UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2",
+                        &[&balance_change, &account_id]
+                    ).await.map_err(|e| format!("Failed to update account balance on reversal: {}", e))?;
+                }
+            }
+
+            // --- Create new GL entry for updated payment ---
+            let type_str = payment.payment_type.as_str();
+            let (dr_code, cr_code) = match type_str {
+                "income" => ("1000", "4000"),
+                "salary" => ("5200", "1000"),
+                _ => ("5100", "1000"),
+            };
+
+            let dr_opt = tx.query_opt("SELECT id FROM gl_accounts WHERE code = $1", &[&dr_code]).await.map_err(|e| e.to_string())?;
+            let cr_opt = tx.query_opt("SELECT id FROM gl_accounts WHERE code = $1", &[&cr_code]).await.map_err(|e| e.to_string())?;
+
+            if let (Some(dr_row), Some(cr_row)) = (dr_opt, cr_opt) {
+                let dr_id: i32 = dr_row.get(0);
+                let cr_id: i32 = cr_row.get(0);
+
+                let entry_id: i32 = tx.query_one(
+                    "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'Payment', $2, $3) RETURNING id",
+                    &[&format!("Payment #{} ({})", id, type_str), &id, &date]
+                ).await.map_err(|e| e.to_string())?.get(0);
+
+                tx.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit) VALUES ($1, $2, $3, 0)", &[&entry_id, &dr_id, &payment.amount]).await.map_err(|e| e.to_string())?;
+                tx.execute("INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit) VALUES ($1, $2, 0, $3)", &[&entry_id, &cr_id, &payment.amount]).await.map_err(|e| e.to_string())?;
+
+                if type_str == "income" {
+                     tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&payment.amount, &dr_id]).await.map_err(|e| e.to_string())?;
+                     tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&payment.amount, &cr_id]).await.map_err(|e| e.to_string())?;
+                } else {
+                     tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&payment.amount, &dr_id]).await.map_err(|e| e.to_string())?;
+                     tx.execute("UPDATE gl_accounts SET balance = balance - $1 WHERE id = $2", &[&payment.amount, &cr_id]).await.map_err(|e| e.to_string())?;
+                }
+                tracing::info!("Created new GL entry {} for updated Payment #{}", entry_id, id);
+            } else {
+                tracing::error!("Could not find GL accounts for payment type {}", type_str);
+            }
+
+            tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
             Ok(())
         } else {
             Err("ID required".to_string())
@@ -1045,9 +1134,65 @@ impl Database for PostgresDatabase {
     }
 
     async fn delete_payment(&self, id: i32) -> Result<(), String> {
-        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
-        client.execute("DELETE FROM payments WHERE id = $1", &[&id])
+        let mut client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let tx = client.transaction().await.map_err(|e| format!("Failed to start transaction: {}", e))?;
+
+        // --- Reverse existing GL entry if present ---
+        let existing_entry = tx.query_opt(
+            "SELECT id FROM gl_entries WHERE reference_type = 'Payment' AND reference_id = $1",
+            &[&id]
+        ).await.map_err(|e| format!("Failed to lookup existing GL entry: {}", e))?;
+
+        if let Some(entry_row) = existing_entry {
+            let entry_id: i32 = entry_row.get(0);
+            tracing::info!("Reversing existing GL entry {} for Payment #{}", entry_id, id);
+
+            let lines = tx.query(
+                "SELECT account_id, debit, credit FROM gl_entry_lines WHERE entry_id = $1",
+                &[&entry_id]
+            ).await.map_err(|e| format!("Failed to fetch GL entry lines: {}", e))?;
+
+            let reversal_date = chrono::Local::now().naive_local();
+            let reversal_entry_id: i32 = tx.query_one(
+                "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'Payment', $2, $3) RETURNING id",
+                &[&format!("Reversal of Payment #{}", id), &id, &reversal_date]
+            ).await.map_err(|e| format!("Failed to create reversal GL entry: {}", e))?.get(0);
+
+            for line in lines {
+                let account_id: i32 = line.get(0);
+                let debit: f64 = line.get(1);
+                let credit: f64 = line.get(2);
+
+                // Swap debit and credit
+                tx.execute(
+                    "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit) VALUES ($1, $2, $3, $4)",
+                    &[&reversal_entry_id, &account_id, &credit, &debit]
+                ).await.map_err(|e| format!("Failed to insert reversal GL line: {}", e))?;
+
+                // Update balance: reverse the original effect
+                let acc_row = tx.query_one("SELECT account_type FROM gl_accounts WHERE id = $1", &[&account_id])
+                    .await.map_err(|e| format!("Failed to fetch account type: {}", e))?;
+                let acc_type: String = acc_row.get(0);
+
+                let balance_change = match acc_type.as_str() {
+                    "Asset" | "Expense" => credit - debit,
+                    "Liability" | "Equity" | "Revenue" => debit - credit,
+                    _ => 0.0,
+                };
+
+                tx.execute(
+                    "UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2",
+                    &[&balance_change, &account_id]
+                ).await.map_err(|e| format!("Failed to update account balance on reversal: {}", e))?;
+            }
+        }
+
+        tx.execute("DELETE FROM payments WHERE id = $1", &[&id])
             .await.map_err(|e| format!("Failed to delete payment: {}", e))?;
+        
+        tracing::info!("Deleted Payment #{}", id);
+
+        tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
         Ok(())
     }
 
@@ -1093,16 +1238,16 @@ impl Database for PostgresDatabase {
     }
 
     async fn add_task(&self, task: Task) -> Result<i64, String> {
-        println!("postgres.add_task: Attempting to add task '{}' with priority '{}' and status '{}'", task.title, task.priority, task.status);
+        tracing::debug!("postgres.add_task: Attempting to add task '{}' with priority '{}' and status '{}'", task.title, task.priority, task.status);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.add_task: Connection error - {}", err);
+            tracing::debug!("postgres.add_task: Connection error - {}", err);
             err
         })?;
         let due_date = parse_timestamp(task.due_date);
         let assigned_date = parse_timestamp(task.assigned_date);
         let completed_date = parse_timestamp(task.completed_date);
-        println!("postgres.add_task: Parsed dates - due: {:?}, assigned: {:?}, completed: {:?}", due_date, assigned_date, completed_date);
+        tracing::debug!("postgres.add_task: Parsed dates - due: {:?}, assigned: {:?}, completed: {:?}", due_date, assigned_date, completed_date);
         
         let row = client.query_one(
             "INSERT INTO tasks (employee_id, title, description, due_date, status, priority, assigned_date, completed_date) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
@@ -1112,31 +1257,31 @@ impl Database for PostgresDatabase {
             ],
         ).await.map_err(|e| {
             let err = format!("Failed to add task: {}", e);
-            println!("postgres.add_task: Database insert error - {}", err);
-            println!("postgres.add_task: Task data - employee_id: {:?}, title: '{:?}', description: '{:?}', status: '{:?}', priority: '{:?}'", 
+            tracing::debug!("postgres.add_task: Database insert error - {}", err);
+            tracing::debug!("postgres.add_task: Task data - employee_id: {:?}, title: '{:?}', description: '{:?}', status: '{:?}', priority: '{:?}'", 
                      task.employee_id, task.title, task.description, task.status, task.priority);
             err
         })?;
         
         let task_id = row.get::<_, i32>(0) as i64;
-        println!("postgres.add_task: Successfully added task with ID: {}", task_id);
+        tracing::debug!("postgres.add_task: Successfully added task with ID: {}", task_id);
         Ok(task_id)
     }
 
     async fn update_task(&self, task: Task) -> Result<(), String> {
-        println!("postgres.update_task: Attempting to update task '{}' (ID: {:?})", task.title, task.id);
+        tracing::debug!("postgres.update_task: Attempting to update task '{}' (ID: {:?})", task.title, task.id);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.update_task: Connection error - {}", err);
+            tracing::debug!("postgres.update_task: Connection error - {}", err);
             err
         })?;
         let due_date = parse_timestamp(task.due_date);
         let assigned_date = parse_timestamp(task.assigned_date);
         let completed_date = parse_timestamp(task.completed_date);
-        println!("postgres.update_task: Parsed dates - due: {:?}, assigned: {:?}, completed: {:?}", due_date, assigned_date, completed_date);
+        tracing::debug!("postgres.update_task: Parsed dates - due: {:?}, assigned: {:?}, completed: {:?}", due_date, assigned_date, completed_date);
         
         if let Some(id) = task.id {
-            println!("postgres.update_task: Updating task with ID: {}", id);
+            tracing::debug!("postgres.update_task: Updating task with ID: {}", id);
             client.execute(
                 "UPDATE tasks SET employee_id = $1, title = $2, description = $3, due_date = $4, status = $5, priority = $6, assigned_date = $7, completed_date = $8 WHERE id = $9",
                 &[
@@ -1145,15 +1290,15 @@ impl Database for PostgresDatabase {
                 ],
             ).await.map_err(|e| {
                 let err = format!("Failed to update task: {}", e);
-                println!("postgres.update_task: Database update error - {}", err);
-                println!("postgres.update_task: Task data - employee_id: {:?}, title: '{:?}', description: '{:?}', status: '{:?}', priority: '{:?}', id: {}", 
+                tracing::debug!("postgres.update_task: Database update error - {}", err);
+                tracing::debug!("postgres.update_task: Task data - employee_id: {:?}, title: '{:?}', description: '{:?}', status: '{:?}', priority: '{:?}', id: {}", 
                          task.employee_id, task.title, task.description, task.status, task.priority, id);
                 err
             })?;
-            println!("postgres.update_task: Successfully updated task {}", id);
+            tracing::debug!("postgres.update_task: Successfully updated task {}", id);
             Ok(())
         } else {
-            println!("postgres.update_task: Error - Task ID is required for update");
+            tracing::debug!("postgres.update_task: Error - Task ID is required for update");
             Err("Task ID is required for update".to_string())
         }
     }
@@ -1192,51 +1337,51 @@ impl Database for PostgresDatabase {
     }
 
     async fn clock_in(&self, attendance: Attendance) -> Result<i64, String> {
-        println!("postgres.clock_in: Starting clock in for employee {:?}", attendance.employee_id);
+        tracing::debug!("postgres.clock_in: Starting clock in for employee {:?}", attendance.employee_id);
         let client = self.pool.get().await.map_err(|e| {
-            println!("postgres.clock_in: Failed to get db connection - {}", e);
+            tracing::debug!("postgres.clock_in: Failed to get db connection - {}", e);
             format!("Failed to get db connection: {}", e)
         })?;
         let check_in = parse_timestamp(Some(attendance.check_in)).unwrap_or(chrono::Local::now().naive_local());
-        println!("postgres.clock_in: Parsed check-in time: {:?}", check_in);
+        tracing::debug!("postgres.clock_in: Parsed check-in time: {:?}", check_in);
         let row = client.query_one(
             "INSERT INTO attendance (employee_id, check_in, status, notes, location) VALUES ($1, $2, $3, $4, $5) RETURNING id",
             &[&attendance.employee_id, &check_in, &attendance.status, &attendance.notes, &attendance.location],
         ).await.map_err(|e| {
-            println!("postgres.clock_in: Database error - {}", e);
+            tracing::debug!("postgres.clock_in: Database error - {}", e);
             format!("Failed to clock in: {}", e)
         })?;
         let id = row.get::<_, i32>(0) as i64;
-        println!("postgres.clock_in: Successfully clocked in with ID: {}", id);
+        tracing::debug!("postgres.clock_in: Successfully clocked in with ID: {}", id);
         Ok(id)
     }
 
     async fn clock_out(&self, attendance: Attendance) -> Result<(), String> {
-        println!("postgres.clock_out: Starting clock out for attendance ID {:?} and employee {:?}", attendance.id, attendance.employee_id);
+        tracing::debug!("postgres.clock_out: Starting clock out for attendance ID {:?} and employee {:?}", attendance.id, attendance.employee_id);
         let client = self.pool.get().await.map_err(|e| {
-            println!("postgres.clock_out: Failed to get db connection - {}", e);
+            tracing::debug!("postgres.clock_out: Failed to get db connection - {}", e);
             format!("Failed to get db connection: {}", e)
         })?;
         let check_out = parse_timestamp(attendance.check_out).unwrap_or(chrono::Local::now().naive_local());
-        println!("postgres.clock_out: Parsed check-out time: {:?}", check_out);
+        tracing::debug!("postgres.clock_out: Parsed check-out time: {:?}", check_out);
         if let Some(id) = attendance.id {
-            println!("postgres.clock_out: Attempting to update attendance record ID: {}", id);
+            tracing::debug!("postgres.clock_out: Attempting to update attendance record ID: {}", id);
             let result = client.execute(
                 "UPDATE attendance SET check_out = $1, status = $2, notes = $3 WHERE id = $4 AND employee_id = $5",
                 &[&check_out, &attendance.status, &attendance.notes, &id, &attendance.employee_id],
             ).await.map_err(|e| {
-                println!("postgres.clock_out: Database error - {}", e);
+                tracing::debug!("postgres.clock_out: Database error - {}", e);
                 format!("Failed to clock out: {}", e)
             })?;
             
             if result == 0 {
-                println!("postgres.clock_out: Error - Attendance record not found or permission denied");
+                tracing::debug!("postgres.clock_out: Error - Attendance record not found or permission denied");
                 return Err("Attendance record not found or permission denied".to_string());
             }
-            println!("postgres.clock_out: Successfully clocked out");
+            tracing::debug!("postgres.clock_out: Successfully clocked out");
             Ok(())
         } else {
-            println!("postgres.clock_out: Error - Attendance ID is required for clock out");
+            tracing::debug!("postgres.clock_out: Error - Attendance ID is required for clock out");
             Err("Attendance ID is required for clock out".to_string())
         }
     }
@@ -1754,10 +1899,10 @@ impl Database for PostgresDatabase {
 
     // --- Tools ---
     async fn get_tools(&self, search: Option<String>, page: Option<i32>, page_size: Option<i32>) -> Result<serde_json::Value, String> {
-        println!("postgres.get_tools: Fetching tools from database with search: {:?}, page: {:?}, size: {:?}", search, page, page_size);
+        tracing::info!("postgres.get_tools: Fetching tools from database with search: {:?}, page: {:?}, size: {:?}", search, page, page_size);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.get_tools: Connection error - {}", err);
+            tracing::debug!("postgres.get_tools: Connection error - {}", err);
             err
         })?;
 
@@ -1777,11 +1922,11 @@ impl Database for PostgresDatabase {
             &[&search_pattern, &limit, &offset]
         ).await.map_err(|e| {
             let err = format!("Failed to fetch tools: {}", e);
-            println!("postgres.get_tools: Query error - {}", err);
+            tracing::debug!("postgres.get_tools: Query error - {}", err);
             err
         })?;
 
-        println!("postgres.get_tools: Found {} tool rows", rows.len());
+        tracing::debug!("postgres.get_tools: Found {} tool rows", rows.len());
         let mut tools = Vec::new();
         for row in rows {
             let tool = Tool {
@@ -1806,28 +1951,28 @@ impl Database for PostgresDatabase {
     }
 
     async fn add_tool(&self, tool: Tool) -> Result<i64, String> {
-        println!("postgres.add_tool: Attempting to add tool '{}' of type '{}'", tool.name, tool.type_name);
+        tracing::debug!("postgres.add_tool: Attempting to add tool '{}' of type '{}'", tool.name, tool.type_name);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.add_tool: Connection error - {}", err);
+            tracing::debug!("postgres.add_tool: Connection error - {}", err);
             err
         })?;
         let purchase_date = parse_timestamp(tool.purchase_date);
-        println!("postgres.add_tool: Parsed purchase_date: {:?}", purchase_date);
+        tracing::debug!("postgres.add_tool: Parsed purchase_date: {:?}", purchase_date);
         
         let row = client.query_one(
             "INSERT INTO tools (name, type_name, status, assigned_to_employee_id, purchase_date, condition, product_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             &[&tool.name, &tool.type_name, &tool.status, &tool.assigned_to_employee_id, &purchase_date, &tool.condition, &tool.product_id]
         ).await.map_err(|e| {
             let err = format!("Failed to add tool: {}", e);
-            println!("postgres.add_tool: Database insert error - {}", err);
-            println!("postgres.add_tool: Tool data - name: '{}', type_name: '{}', status: '{}', assigned_to_employee_id: {:?}, purchase_date: {:?}, condition: {:?}, product_id: {:?}", 
+            tracing::debug!("postgres.add_tool: Database insert error - {}", err);
+            tracing::debug!("postgres.add_tool: Tool data - name: '{}', type_name: '{}', status: '{}', assigned_to_employee_id: {:?}, purchase_date: {:?}, condition: {:?}, product_id: {:?}", 
                      tool.name, tool.type_name, tool.status, tool.assigned_to_employee_id, purchase_date, tool.condition, tool.product_id);
             err
         })?;
         
         let tool_id = row.get::<_, i32>(0) as i64;
-        println!("postgres.add_tool: Successfully added tool with ID: {}", tool_id);
+        tracing::debug!("postgres.add_tool: Successfully added tool with ID: {}", tool_id);
         Ok(tool_id)
     }
 
@@ -1846,7 +1991,7 @@ impl Database for PostgresDatabase {
     }
 
     async fn delete_tool(&self, id: i32) -> Result<(), String> {
-        println!("Deleting tool {}", id);
+        tracing::info!("Deleting tool {}", id);
         let mut client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let tx = client.transaction().await.map_err(|e| format!("Failed to start transaction: {}", e))?;
         
@@ -1854,10 +1999,10 @@ impl Database for PostgresDatabase {
         if let Err(_) = tx.execute("SAVEPOINT tool_assign_del", &[]).await { return Err("Failed to create savepoint".to_string()); }
         if let Err(e) = tx.execute("DELETE FROM tool_assignments WHERE tool_id = $1", &[&id]).await {
             if e.code() == Some(&SqlState::UNDEFINED_TABLE) {
-                println!("Tool assignments table missing, skipping deletion.");
+                tracing::info!("Tool assignments table missing, skipping deletion.");
                 if let Err(_) = tx.execute("ROLLBACK TO SAVEPOINT tool_assign_del", &[]).await { return Err("Failed to rollback savepoint".to_string()); }
             } else {
-                println!("Error deleting tool_assignments: {:?}", e);
+                tracing::debug!("Error deleting tool_assignments: {:?}", e);
                 return Err(format!("Failed to delete tool assignments: {}", e));
             }
         } else {
@@ -1865,66 +2010,66 @@ impl Database for PostgresDatabase {
         }
         
         if let Err(e) = tx.execute("DELETE FROM tools WHERE id = $1", &[&id]).await {
-            println!("Error deleting tool: {:?}", e);
+            tracing::debug!("Error deleting tool: {:?}", e);
             if let Some(code) = e.code() {
-                println!("Error code: {:?}", code);
+                tracing::debug!("Error code: {:?}", code);
             }
             return Err(format!("Failed to delete tool: {}", e));
         }
         
         if let Err(e) = tx.commit().await {
-            println!("Error committing transaction: {:?}", e);
+            tracing::debug!("Error committing transaction: {:?}", e);
             return Err(format!("Failed to commit transaction: {}", e));
         }
         
-        println!("Tool {} deleted successfully", id);
+        tracing::info!("Tool {} deleted successfully", id);
         Ok(())
     }
 
     async fn assign_tool(&self, assignment: ToolAssignment) -> Result<i64, String> {
-        println!("postgres.assign_tool: Attempting to assign tool {:?} to employee {:?}", assignment.tool_id, assignment.employee_id);
+        tracing::debug!("postgres.assign_tool: Attempting to assign tool {:?} to employee {:?}", assignment.tool_id, assignment.employee_id);
         let mut client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.assign_tool: Connection error - {}", err);
+            tracing::debug!("postgres.assign_tool: Connection error - {}", err);
             err
         })?;
         let tx = client.transaction().await.map_err(|e| {
             let err = format!("Failed to start transaction: {}", e);
-            println!("postgres.assign_tool: Transaction error - {}", err);
+            tracing::info!("postgres.assign_tool: Transaction error - {}", err);
             err
         })?;
         
-        println!("postgres.assign_tool: Updating tool status to assigned...");
+        tracing::debug!("postgres.assign_tool: Updating tool status to assigned...");
         tx.execute("UPDATE tools SET assigned_to_employee_id = $1, status = 'assigned' WHERE id = $2", &[&assignment.employee_id, &assignment.tool_id])
             .await.map_err(|e| {
                 let err = format!("Failed to update tool status: {}", e);
-                println!("postgres.assign_tool: Tool update error - {}", err);
+                tracing::debug!("postgres.assign_tool: Tool update error - {}", err);
                 err
             })?;
         
-        println!("postgres.assign_tool: Creating tool assignment record...");
+        tracing::debug!("postgres.assign_tool: Creating tool assignment record...");
         let row = tx.query_one(
             "INSERT INTO tool_assignments (tool_id, employee_id, condition_on_assignment) VALUES ($1, $2, $3) RETURNING id", 
             &[&assignment.tool_id, &assignment.employee_id, &assignment.condition_on_assignment]
         ).await.map_err(|e| {
             let err = format!("Failed to create tool assignment: {}", e);
-            println!("postgres.assign_tool: Assignment insert error - {}", err);
+            tracing::info!("postgres.assign_tool: Assignment insert error - {}", err);
             err
         })?;
         
         let assignment_id = row.get::<_, i32>(0) as i64;
-        println!("postgres.assign_tool: Committing transaction...");
+        tracing::debug!("postgres.assign_tool: Committing transaction...");
         tx.commit().await.map_err(|e| {
             let err = format!("Failed to commit transaction: {}", e);
-            println!("postgres.assign_tool: Commit error - {}", err);
+            tracing::info!("postgres.assign_tool: Commit error - {}", err);
             err
         })?;
-        println!("postgres.assign_tool: Successfully assigned tool with assignment ID: {}", assignment_id);
+        tracing::debug!("postgres.assign_tool: Successfully assigned tool with assignment ID: {}", assignment_id);
         Ok(assignment_id)
     }
 
     async fn return_tool(&self, tool_id: i32, user_id: i32, condition: String) -> Result<(), String> {
-        println!("postgres.return_tool: Attempting to return tool {} with condition: '{}'", tool_id, condition);
+        tracing::debug!("postgres.return_tool: Attempting to return tool {} with condition: '{}'", tool_id, condition);
         
         // Validate input parameters
         if tool_id <= 0 {
@@ -1933,21 +2078,21 @@ impl Database for PostgresDatabase {
         
         let mut client = self.pool.get().await.map_err(|e| {
             let err = format!("Database connection error: Cannot connect to database pool - {}", e);
-            println!("postgres.return_tool: Connection error - {}", err);
+            tracing::debug!("postgres.return_tool: Connection error - {}", err);
             err
         })?;
         let tx = client.transaction().await.map_err(|e| {
             let err = format!("Database transaction error: Failed to start transaction - {}", e);
-            println!("postgres.return_tool: Transaction error - {}", err);
+            tracing::info!("postgres.return_tool: Transaction error - {}", err);
             err
         })?;
         
         // First check if the tool exists and is assigned
-        println!("postgres.return_tool: Checking tool status...");
+        tracing::debug!("postgres.return_tool: Checking tool status...");
         let tool_check = tx.query_opt("SELECT assigned_to_employee_id, status FROM tools WHERE id = $1", &[&tool_id])
             .await.map_err(|e| {
                 let err = format!("Database query error: Failed to check tool status - {}", e);
-                println!("postgres.return_tool: Tool check error - {}", err);
+                tracing::info!("postgres.return_tool: Tool check error - {}", err);
                 err
             })?;
             
@@ -1955,83 +2100,83 @@ impl Database for PostgresDatabase {
             Some(row) => {
                 let assigned_to: Option<i32> = row.get(0);
                 let status: String = row.get(1);
-                println!("postgres.return_tool: Tool {} - Status: '{}', Assigned to: {:?}", tool_id, status, assigned_to);
+                tracing::info!("postgres.return_tool: Tool {} - Status: '{}', Assigned to: {:?}", tool_id, status, assigned_to);
                 
                 // Validate that the tool is actually assigned
                 if assigned_to.is_none() || status != "assigned" {
-                    println!("postgres.return_tool: Tool {} is not assigned (status: {}, assigned_to: {:?})", tool_id, status, assigned_to);
+                    tracing::debug!("postgres.return_tool: Tool {} is not assigned (status: {}, assigned_to: {:?})", tool_id, status, assigned_to);
                     return Err(format!("Cannot return tool {}: Tool is not currently assigned (status: {}). Tools can only be returned if they are in 'assigned' status.", tool_id, status));
                 }
                 
                 // Check if the current user is the assigned employee
                 if let Some(assigned_employee_id) = assigned_to {
                     if assigned_employee_id != user_id {
-                        println!("postgres.return_tool: Permission denied - Tool {} is assigned to employee {}, but user {} is trying to return it", tool_id, assigned_employee_id, user_id);
+                        tracing::debug!("postgres.return_tool: Permission denied - Tool {} is assigned to employee {}, but user {} is trying to return it", tool_id, assigned_employee_id, user_id);
                         return Err(format!("Permission denied: Tool {} is assigned to employee {} (you are employee {}). Only the assigned employee can return this tool.", tool_id, assigned_employee_id, user_id));
                     }
                 }
             }
             None => {
-                println!("postgres.return_tool: Tool {} not found", tool_id);
+                tracing::debug!("postgres.return_tool: Tool {} not found", tool_id);
                 return Err(format!("Cannot return tool {}: Tool does not exist in the database", tool_id));
             }
         }
         
-        println!("postgres.return_tool: Updating tool status to available...");
+        tracing::debug!("postgres.return_tool: Updating tool status to available...");
         let tool_update_result = tx.execute("UPDATE tools SET assigned_to_employee_id = NULL, status = 'available', condition = COALESCE($1, condition) WHERE id = $2", &[&condition, &tool_id])
             .await;
             
         match tool_update_result {
             Ok(rows) => {
-                println!("postgres.return_tool: Tool update affected {} rows", rows);
+                tracing::info!("postgres.return_tool: Tool update affected {} rows", rows);
                 if rows == 0 {
-                    println!("postgres.return_tool: WARNING - No tool rows were updated!");
+                    tracing::warn!("postgres.return_tool: WARNING - No tool rows were updated!");
                 }
             }
             Err(e) => {
-                println!("postgres.return_tool: === TOOL UPDATE ERROR DETAILS ===");
-                println!("postgres.return_tool: Tool update error: {}", e);
+                tracing::debug!("postgres.return_tool: === TOOL UPDATE ERROR DETAILS ===");
+                tracing::debug!("postgres.return_tool: Tool update error: {}", e);
                 
                 if let Some(db_error) = e.as_db_error() {
-                    println!("postgres.return_tool: Tool DB Error - Code: {:?}", db_error.code());
-                    println!("postgres.return_tool: Tool DB Error - Message: {:?}", db_error.message());
-                    println!("postgres.return_tool: Tool DB Error - Detail: {:?}", db_error.detail());
-                    println!("postgres.return_tool: Tool DB Error - Constraint: {:?}", db_error.constraint());
+                    tracing::debug!("postgres.return_tool: Tool DB Error - Code: {:?}", db_error.code());
+                    tracing::debug!("postgres.return_tool: Tool DB Error - Message: {:?}", db_error.message());
+                    tracing::debug!("postgres.return_tool: Tool DB Error - Detail: {:?}", db_error.detail());
+                    tracing::debug!("postgres.return_tool: Tool DB Error - Constraint: {:?}", db_error.constraint());
                 }
-                println!("postgres.return_tool: Tool SQL State: {:?}", e.code());
-                println!("postgres.return_tool: === END TOOL ERROR DETAILS ===");
+                tracing::debug!("postgres.return_tool: Tool SQL State: {:?}", e.code());
+                tracing::debug!("postgres.return_tool: === END TOOL ERROR DETAILS ===");
                 
                 let err = format!("Database system error while updating tool status: {}", e);
                 
                 // Try to rollback the transaction
                 if let Err(rollback_err) = tx.rollback().await {
-                    println!("postgres.return_tool: Failed to rollback transaction: {}", rollback_err);
+                    tracing::debug!("postgres.return_tool: Failed to rollback transaction: {}", rollback_err);
                 }
                 return Err(err);
             }
         }
             
-        println!("postgres.return_tool: Checking for active assignment...");
-        println!("postgres.return_tool: Query: SELECT id FROM tool_assignments WHERE tool_id = {} AND returned_at IS NULL", tool_id);
+        tracing::debug!("postgres.return_tool: Checking for active assignment...");
+        tracing::info!("postgres.return_tool: Query: SELECT id FROM tool_assignments WHERE tool_id = {} AND returned_at IS NULL", tool_id);
         let assignment_rows = tx.query("SELECT id FROM tool_assignments WHERE tool_id = $1 AND returned_at IS NULL", &[&tool_id])
             .await.map_err(|e| {
                 let err = format!("Database query error: Failed to check for active assignment - {}", e);
-                println!("postgres.return_tool: Assignment check error - {}", err);
-                println!("postgres.return_tool: Assignment check error type: {}", std::any::type_name_of_val(&e));
+                tracing::debug!("postgres.return_tool: Assignment check error - {}", err);
+                tracing::debug!("postgres.return_tool: Assignment check error type: {}", std::any::type_name_of_val(&e));
                 if let Some(db_error) = e.as_db_error() {
-                    println!("postgres.return_tool: Assignment check DB Error - Code: {:?}", db_error.code());
-                    println!("postgres.return_tool: Assignment check DB Error - Message: {:?}", db_error.message());
-                    println!("postgres.return_tool: Assignment check DB Error - Detail: {:?}", db_error.detail());
+                    tracing::debug!("postgres.return_tool: Assignment check DB Error - Code: {:?}", db_error.code());
+                    tracing::debug!("postgres.return_tool: Assignment check DB Error - Message: {:?}", db_error.message());
+                    tracing::debug!("postgres.return_tool: Assignment check DB Error - Detail: {:?}", db_error.detail());
                 }
                 err
             })?;
         
         if assignment_rows.is_empty() {
-            println!("postgres.return_tool: No active assignment found for tool {}", tool_id);
+            tracing::debug!("postgres.return_tool: No active assignment found for tool {}", tool_id);
             return Err(format!("Cannot return tool {}: No active assignment found. This tool may have already been returned or the assignment record is missing.", tool_id));
         }
         
-        println!("postgres.return_tool: Found {} active assignment(s), updating...", assignment_rows.len());
+        tracing::debug!("postgres.return_tool: Found {} active assignment(s), updating...", assignment_rows.len());
         
         // Handle empty condition by using a default value
         let condition_value = if condition.trim().is_empty() {
@@ -2047,72 +2192,72 @@ impl Database for PostgresDatabase {
         
         match update_result {
             Ok(rows) => {
-                println!("postgres.return_tool: Assignment update affected {} rows", rows);
+                tracing::info!("postgres.return_tool: Assignment update affected {} rows", rows);
                 if rows == 0 {
-                    println!("postgres.return_tool: WARNING - No assignment rows were updated!");
+                    tracing::warn!("postgres.return_tool: WARNING - No assignment rows were updated!");
                     return Err(format!("Cannot return tool {}: Database update failed - no assignment records were updated. This may indicate a concurrent operation or data inconsistency.", tool_id));
                 }
             }
             Err(e) => {
                 // Capture comprehensive error details
-                println!("postgres.return_tool: === DATABASE ERROR DETAILS ===");
-                println!("postgres.return_tool: Error type: {}", std::any::type_name_of_val(&e));
-                println!("postgres.return_tool: Error message: {}", e);
+                tracing::debug!("postgres.return_tool: === DATABASE ERROR DETAILS ===");
+                tracing::debug!("postgres.return_tool: Error type: {}", std::any::type_name_of_val(&e));
+                tracing::debug!("postgres.return_tool: Error message: {}", e);
                 
                 // Check if it's a tokio-postgres error and extract details
                 if let Some(db_error) = e.as_db_error() {
-                    println!("postgres.return_tool: DB Error - Severity: {:?}", db_error.severity());
-                    println!("postgres.return_tool: DB Error - Code: {:?}", db_error.code());
-                    println!("postgres.return_tool: DB Error - Message: {:?}", db_error.message());
-                    println!("postgres.return_tool: DB Error - Detail: {:?}", db_error.detail());
-                    println!("postgres.return_tool: DB Error - Hint: {:?}", db_error.hint());
-                    println!("postgres.return_tool: DB Error - Schema: {:?}", db_error.schema());
-                    println!("postgres.return_tool: DB Error - Table: {:?}", db_error.table());
-                    println!("postgres.return_tool: DB Error - Column: {:?}", db_error.column());
-                    println!("postgres.return_tool: DB Error - Constraint: {:?}", db_error.constraint());
+                    tracing::debug!("postgres.return_tool: DB Error - Severity: {:?}", db_error.severity());
+                    tracing::debug!("postgres.return_tool: DB Error - Code: {:?}", db_error.code());
+                    tracing::debug!("postgres.return_tool: DB Error - Message: {:?}", db_error.message());
+                    tracing::debug!("postgres.return_tool: DB Error - Detail: {:?}", db_error.detail());
+                    tracing::debug!("postgres.return_tool: DB Error - Hint: {:?}", db_error.hint());
+                    tracing::debug!("postgres.return_tool: DB Error - Schema: {:?}", db_error.schema());
+                    tracing::debug!("postgres.return_tool: DB Error - Table: {:?}", db_error.table());
+                    tracing::debug!("postgres.return_tool: DB Error - Column: {:?}", db_error.column());
+                    tracing::debug!("postgres.return_tool: DB Error - Constraint: {:?}", db_error.constraint());
                 }
                 
-                println!("postgres.return_tool: SQL State: {:?}", e.code());
-                println!("postgres.return_tool: === END ERROR DETAILS ===");
+                tracing::debug!("postgres.return_tool: SQL State: {:?}", e.code());
+                tracing::debug!("postgres.return_tool: === END ERROR DETAILS ===");
                 
                 let err = format!("Database system error while updating tool assignment: {}", e);
                 
                 // Try to rollback the transaction
                 if let Err(rollback_err) = tx.rollback().await {
-                    println!("postgres.return_tool: Failed to rollback transaction: {}", rollback_err);
+                    tracing::debug!("postgres.return_tool: Failed to rollback transaction: {}", rollback_err);
                 }
                 return Err(err);
             }
         }
             
-        println!("postgres.return_tool: Committing transaction...");
+        tracing::debug!("postgres.return_tool: Committing transaction...");
         match tx.commit().await {
             Ok(_) => {
-                println!("postgres.return_tool: Successfully returned tool {}", tool_id);
+                tracing::debug!("postgres.return_tool: Successfully returned tool {}", tool_id);
                 Ok(())
             }
             Err(e) => {
                 let err = format!("Database system error: Failed to commit transaction - {}", e);
-                println!("postgres.return_tool: Commit error - {}", err);
+                tracing::info!("postgres.return_tool: Commit error - {}", err);
                 Err(err)
             }
         }
     }
 
     async fn get_tool_history(&self, tool_id: i32) -> Result<Vec<ToolAssignment>, String> {
-        println!("postgres.get_tool_history: Fetching history for tool {}", tool_id);
+        tracing::info!("postgres.get_tool_history: Fetching history for tool {}", tool_id);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.get_tool_history: Connection error - {}", err);
+            tracing::debug!("postgres.get_tool_history: Connection error - {}", err);
             err
         })?;
         let rows = client.query("SELECT id, tool_id, employee_id, assigned_at, returned_at, condition_on_assignment, condition_on_return, notes FROM tool_assignments WHERE tool_id = $1 ORDER BY assigned_at DESC", &[&tool_id])
             .await.map_err(|e| {
                 let err = format!("Failed to fetch tool history: {}", e);
-                println!("postgres.get_tool_history: Query error - {}", err);
+                tracing::debug!("postgres.get_tool_history: Query error - {}", err);
                 err
             })?;
-        println!("postgres.get_tool_history: Found {} history rows", rows.len());
+        tracing::debug!("postgres.get_tool_history: Found {} history rows", rows.len());
         let mut history = Vec::new();
         for row in rows {
             let assignment = ToolAssignment {
@@ -2125,11 +2270,11 @@ impl Database for PostgresDatabase {
                 condition_on_return: row.get(6),
                 notes: row.get(7),
             };
-            println!("postgres.get_tool_history: Found assignment - ID: {:?}, Tool ID: {:?}, Employee ID: {:?}, Assigned: {:?}, Returned: {:?}", 
+            tracing::debug!("postgres.get_tool_history: Found assignment - ID: {:?}, Tool ID: {:?}, Employee ID: {:?}, Assigned: {:?}, Returned: {:?}", 
                      assignment.id, assignment.tool_id, assignment.employee_id, assignment.assigned_at, assignment.returned_at);
             history.push(assignment);
         }
-        println!("postgres.get_tool_history: Returning {} history entries", history.len());
+        tracing::info!("postgres.get_tool_history: Returning {} history entries", history.len());
         Ok(history)
     }
 
@@ -2138,7 +2283,7 @@ impl Database for PostgresDatabase {
     async fn get_assets(&self) -> Result<Vec<Asset>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, name, category, location, format_timestamp(purchase_date), purchase_cost, useful_life_months, depreciation_method, serial_number, notes, tool_id, product_id, format_timestamp(created_at), format_timestamp(updated_at) FROM assets ORDER BY name",
+            "SELECT id, name, category, location, purchase_date, purchase_cost, useful_life_months, depreciation_method, serial_number, notes, tool_id, product_id, created_at, updated_at FROM assets ORDER BY name",
             &[]
         ).await.map_err(|e| format!("Failed to fetch assets: {}", e))?;
 
@@ -2149,7 +2294,7 @@ impl Database for PostgresDatabase {
                 name: row.get(1),
                 category: row.get(2),
                 location: row.get(3),
-                purchase_date: row.get(4),
+                purchase_date: format_timestamp(row.get(4)),
                 purchase_cost: row.get(5),
                 useful_life_months: row.get(6),
                 depreciation_method: row.get(7),
@@ -2157,8 +2302,8 @@ impl Database for PostgresDatabase {
                 notes: row.get(9),
                 tool_id: row.get(10),
                 product_id: row.get(11),
-                created_at: row.get(12),
-                updated_at: row.get(13),
+                created_at: format_timestamp(row.get(12)),
+                updated_at: format_timestamp(row.get(13)),
             });
         }
         Ok(assets)
@@ -2416,17 +2561,17 @@ impl Database for PostgresDatabase {
     }
 
     async fn seed_demo_data(&self) -> Result<(), String> {
-        println!("Seeding demo data from CSV files...");
+        tracing::info!("Seeding demo data from CSV files...");
         
         // 0. Clear existing data to avoid unique constraint violations
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection for clearing: {}", e))?;
-        println!("Clearing existing services, clients, employees, and products (cascading)...");
+        tracing::debug!("Clearing existing services, clients, employees, and products (cascading)...");
         client.batch_execute("
             TRUNCATE TABLE services, clients, employees, products CASCADE;
         ").await.map_err(|e| format!("Failed to clear existing data: {}", e))?;
 
         if let Ok(cwd) = std::env::current_dir() {
-            println!("Current working directory: {:?}", cwd);
+            tracing::debug!("Current working directory: {:?}", cwd);
         }
 
         // Try to find the seed directory
@@ -2453,7 +2598,7 @@ impl Database for PostgresDatabase {
             seed_dir = std::path::PathBuf::from(r"d:\Projects\The planning bord collection\The-Planning-Bord\seed");
         }
 
-        println!("Using seed directory: {:?}", seed_dir);
+        tracing::debug!("Using seed directory: {:?}", seed_dir);
 
         if !seed_dir.exists() {
             return Err(format!("Could not find seed directory. Tried 'seed', '../seed', and absolute path. CWD: {:?}", std::env::current_dir().ok()));
@@ -2462,7 +2607,7 @@ impl Database for PostgresDatabase {
         // 1. Seed Services
         let services_path = seed_dir.join("services.csv");
         if let Ok(mut reader) = csv::Reader::from_path(&services_path) {
-            println!("Reading services from {:?}", services_path);
+            tracing::debug!("Reading services from {:?}", services_path);
             for result in reader.records() {
                 if let Ok(record) = result {
                     let service_code = record.get(0).unwrap_or("").trim().to_string();
@@ -2470,7 +2615,7 @@ impl Database for PostgresDatabase {
                     let category = record.get(2).unwrap_or("").trim().to_string();
 
                     if name.is_empty() {
-                        println!("Skipping service record: Name is required (record: {:?})", record);
+                        tracing::debug!("Skipping service record: Name is required (record: {:?})", record);
                         continue;
                     }
 
@@ -2491,20 +2636,20 @@ impl Database for PostgresDatabase {
                         created_at: None,
                         updated_at: None,
                     };
-                    println!("Adding service: {:?}", service);
+                    tracing::debug!("Adding service: {:?}", service);
                     if let Err(e) = self.add_service(service).await {
-                        println!("Error adding service: {}", e);
+                        tracing::debug!("Error adding service: {}", e);
                     }
                 }
             }
         } else {
-            println!("Failed to open {:?}", services_path);
+            tracing::debug!("Failed to open {:?}", services_path);
         }
 
         // 2. Seed Clients
         let clients_path = seed_dir.join("clients.csv");
         if let Ok(mut reader) = csv::Reader::from_path(&clients_path) {
-            println!("Reading clients from {:?}", clients_path);
+            tracing::debug!("Reading clients from {:?}", clients_path);
             for result in reader.records() {
                 if let Ok(record) = result {
                     let company_name = record.get(1).unwrap_or("").trim().to_string();
@@ -2512,7 +2657,7 @@ impl Database for PostgresDatabase {
                     let email = record.get(4).unwrap_or("").trim().to_string();
 
                     if company_name.is_empty() || contact_name.is_empty() || email.is_empty() {
-                        println!("Skipping client record: Company name, Contact name, and Email are required");
+                        tracing::debug!("Skipping client record: Company name, Contact name, and Email are required");
                         continue;
                     }
 
@@ -2538,18 +2683,18 @@ impl Database for PostgresDatabase {
                         updated_at: None,
                     };
                     if let Err(e) = self.add_client(client).await {
-                        println!("Error adding client: {}", e);
+                        tracing::debug!("Error adding client: {}", e);
                     }
                 }
             }
         } else {
-            println!("Failed to open {:?}", clients_path);
+            tracing::debug!("Failed to open {:?}", clients_path);
         }
 
         // 3. Seed Employees
         let employees_path = seed_dir.join("employees.csv");
         if let Ok(mut reader) = csv::Reader::from_path(&employees_path) {
-            println!("Reading employees from {:?}", employees_path);
+            tracing::debug!("Reading employees from {:?}", employees_path);
             
             // First, ensure all roles exist
             let mut roles = std::collections::HashSet::new();
@@ -2572,7 +2717,7 @@ impl Database for PostgresDatabase {
                 if let Ok(record) = result {
                     let full_name_raw = record.get(1).unwrap_or("").trim().to_string();
                     if full_name_raw.is_empty() {
-                        println!("Skipping employee record: Full name is required");
+                        tracing::debug!("Skipping employee record: Full name is required");
                         continue;
                     }
 
@@ -2585,7 +2730,7 @@ impl Database for PostgresDatabase {
                     };
 
                     if first_name.is_empty() {
-                         println!("Skipping employee record: First name could not be parsed from '{}'", full_name_raw);
+                         tracing::debug!("Skipping employee record: First name could not be parsed from '{}'", full_name_raw);
                          continue;
                     }
 
@@ -2609,25 +2754,25 @@ impl Database for PostgresDatabase {
                         created_at: None,
                         updated_at: None,
                     };
-                    println!("Adding employee: {:?}", employee);
+                    tracing::debug!("Adding employee: {:?}", employee);
                     if let Err(e) = self.add_employee(employee).await {
-                        println!("Error adding employee: {}", e);
+                        tracing::debug!("Error adding employee: {}", e);
                     }
                 }
             }
         } else {
-            println!("Failed to open {:?}", employees_path);
+            tracing::debug!("Failed to open {:?}", employees_path);
         }
 
         // 4. Seed Products
         let products_path = seed_dir.join("products.csv");
         if let Ok(mut reader) = csv::Reader::from_path(&products_path) {
-            println!("Reading products from {:?}", products_path);
+            tracing::debug!("Reading products from {:?}", products_path);
             for result in reader.records() {
                 if let Ok(record) = result {
                     let name = record.get(1).unwrap_or("").trim().to_string();
                     if name.is_empty() {
-                        println!("Skipping product record: Name is required");
+                        tracing::debug!("Skipping product record: Name is required");
                         continue;
                     }
 
@@ -2649,12 +2794,12 @@ impl Database for PostgresDatabase {
                         updated_at: None,
                     };
                     if let Err(e) = self.add_product(product).await {
-                        println!("Error adding product: {}", e);
+                        tracing::debug!("Error adding product: {}", e);
                     }
                 }
             }
         } else {
-            println!("Failed to open {:?}", products_path);
+            tracing::debug!("Failed to open {:?}", products_path);
         }
 
 
@@ -2816,59 +2961,59 @@ impl Database for PostgresDatabase {
     }
 
     async fn add_project(&self, project: Project) -> Result<i64, String> {
-        println!("postgres.add_project: Attempting to add project '{:?}' with status '{:?}'", project.name, project.status);
+        tracing::debug!("postgres.add_project: Attempting to add project '{:?}' with status '{:?}'", project.name, project.status);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.add_project: Connection error - {}", err);
+            tracing::debug!("postgres.add_project: Connection error - {}", err);
             err
         })?;
         let start_date = parse_timestamp(project.start_date);
         let end_date = parse_timestamp(project.end_date);
-        println!("postgres.add_project: Parsed dates - start: {:?}, end: {:?}", start_date, end_date);
+        tracing::debug!("postgres.add_project: Parsed dates - start: {:?}, end: {:?}", start_date, end_date);
         
         let row = client.query_one(
             "INSERT INTO projects (name, description, start_date, end_date, status, manager_id, client_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             &[&project.name, &project.description, &start_date, &end_date, &project.status, &project.manager_id, &project.client_id]
         ).await.map_err(|e| {
             let err = format!("Failed to add project: {}", e);
-            println!("postgres.add_project: Database insert error - {}", err);
-            println!("postgres.add_project: Project data - name: '{:?}', description: '{:?}', status: '{:?}', manager_id: {:?}, client_id: {:?}", 
+            tracing::debug!("postgres.add_project: Database insert error - {}", err);
+            tracing::debug!("postgres.add_project: Project data - name: '{:?}', description: '{:?}', status: '{:?}', manager_id: {:?}, client_id: {:?}", 
                      project.name, project.description, project.status, project.manager_id, project.client_id);
             err
         })?;
         
         let project_id = row.get::<_, i32>(0) as i64;
-        println!("postgres.add_project: Successfully added project with ID: {}", project_id);
+        tracing::debug!("postgres.add_project: Successfully added project with ID: {}", project_id);
         Ok(project_id)
     }
 
     async fn update_project(&self, project: Project) -> Result<(), String> {
-        println!("postgres.update_project: Attempting to update project '{:?}' (ID: {:?})", project.name, project.id);
+        tracing::debug!("postgres.update_project: Attempting to update project '{:?}' (ID: {:?})", project.name, project.id);
         let client = self.pool.get().await.map_err(|e| {
             let err = format!("Failed to get db connection: {}", e);
-            println!("postgres.update_project: Connection error - {}", err);
+            tracing::debug!("postgres.update_project: Connection error - {}", err);
             err
         })?;
         let start_date = parse_timestamp(project.start_date);
         let end_date = parse_timestamp(project.end_date);
-        println!("postgres.update_project: Parsed dates - start: {:?}, end: {:?}", start_date, end_date);
+        tracing::debug!("postgres.update_project: Parsed dates - start: {:?}, end: {:?}", start_date, end_date);
         
         if let Some(id) = project.id {
-            println!("postgres.update_project: Updating project with ID: {}", id);
+            tracing::debug!("postgres.update_project: Updating project with ID: {}", id);
             client.execute(
                 "UPDATE projects SET name = $1, description = $2, start_date = $3, end_date = $4, status = $5, manager_id = $6, client_id = $7 WHERE id = $8",
                 &[&project.name, &project.description, &start_date, &end_date, &project.status, &project.manager_id, &project.client_id, &id]
             ).await.map_err(|e| {
                 let err = format!("Failed to update project: {}", e);
-                println!("postgres.update_project: Database update error - {}", err);
-                println!("postgres.update_project: Project data - name: '{:?}', description: '{:?}', status: '{:?}', manager_id: {:?}, client_id: {:?}, id: {}", 
+                tracing::debug!("postgres.update_project: Database update error - {}", err);
+                tracing::debug!("postgres.update_project: Project data - name: '{:?}', description: '{:?}', status: '{:?}', manager_id: {:?}, client_id: {:?}, id: {}", 
                          project.name, project.description, project.status, project.manager_id, project.client_id, id);
                 err
             })?;
-            println!("postgres.update_project: Successfully updated project {}", id);
+            tracing::debug!("postgres.update_project: Successfully updated project {}", id);
             Ok(())
         } else {
-            println!("postgres.update_project: Error - Project ID is required for update");
+            tracing::debug!("postgres.update_project: Error - Project ID is required for update");
             Err("Project ID is required for update".to_string())
         }
     }
@@ -2941,31 +3086,31 @@ impl Database for PostgresDatabase {
     }
 
     async fn update_project_task(&self, task: ProjectTask) -> Result<(), String> {
-        println!("postgres.update_project_task: Attempting to update project task '{:?}' (ID: {:?}) for project {:?}", task.name, task.id, task.project_id);
+        tracing::debug!("postgres.update_project_task: Attempting to update project task '{:?}' (ID: {:?}) for project {:?}", task.name, task.id, task.project_id);
         let client = self.pool.get().await.map_err(|e| {
-            println!("postgres.update_project_task: Failed to get db connection - {}", e);
+            tracing::debug!("postgres.update_project_task: Failed to get db connection - {}", e);
             format!("Failed to get db connection: {}", e)
         })?;
         let start_date = parse_timestamp(task.start_date);
         let due_date = parse_timestamp(task.due_date);
-        println!("postgres.update_project_task: Parsed dates - start: {:?}, due: {:?}", start_date, due_date);
+        tracing::debug!("postgres.update_project_task: Parsed dates - start: {:?}, due: {:?}", start_date, due_date);
         if let Some(id) = task.id {
-            println!("postgres.update_project_task: Updating task with ID: {}", id);
+            tracing::debug!("postgres.update_project_task: Updating task with ID: {}", id);
             let result = client.execute(
                 "UPDATE project_tasks SET project_id = $1, name = $2, description = $3, assigned_to = $4, status = $5, priority = $6, start_date = $7, due_date = $8 WHERE id = $9",
                 &[&task.project_id, &task.name, &task.description, &task.assigned_to, &task.status, &task.priority, &start_date, &due_date, &id]
             ).await.map_err(|e| {
-                println!("postgres.update_project_task: Database update error - {}", e);
+                tracing::debug!("postgres.update_project_task: Database update error - {}", e);
                 e.to_string()
             })?;
             if result == 0 {
-                println!("postgres.update_project_task: Error - Task not found or no changes made");
+                tracing::debug!("postgres.update_project_task: Error - Task not found or no changes made");
                 return Err("Task not found or no changes made".to_string());
             }
-            println!("postgres.update_project_task: Successfully updated task {}", id);
+            tracing::debug!("postgres.update_project_task: Successfully updated task {}", id);
             Ok(())
         } else {
-            println!("postgres.update_project_task: Error - Task ID required");
+            tracing::debug!("postgres.update_project_task: Error - Task ID required");
             Err("Task ID required".to_string())
         }
     }
@@ -3627,7 +3772,7 @@ impl Database for PostgresDatabase {
     async fn get_services(&self) -> Result<Vec<Service>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, service_code, name, description, category, unit_price, flat_price, billing_type, estimated_hours, typical_duration, duration_unit, sla_terms, is_active, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at 
+            "SELECT id, service_code, name, description, category, unit_price, flat_price, billing_type, estimated_hours, typical_duration, duration_unit, sla_terms, is_active, created_at, updated_at 
              FROM services WHERE is_active = true ORDER BY name",
             &[]
         ).await.map_err(|e| format!("Failed to fetch services: {}", e))?;
@@ -3646,8 +3791,8 @@ impl Database for PostgresDatabase {
             duration_unit: row.get("duration_unit"),
             sla_terms: row.get("sla_terms"),
             is_active: row.get("is_active"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
+            created_at: format_timestamp(row.get("created_at")),
+            updated_at: format_timestamp(row.get("updated_at")),
         }).collect())
     }
 
@@ -4208,7 +4353,7 @@ impl Database for PostgresDatabase {
     async fn get_gl_accounts(&self) -> Result<Vec<GlAccount>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, code, name, account_type, balance, is_active, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM gl_accounts ORDER BY code", 
+            "SELECT id, code, name, account_type, balance, is_active, created_at, updated_at FROM gl_accounts ORDER BY code", 
             &[]
         ).await.map_err(|e| format!("Failed to fetch GL accounts: {}", e))?;
 
@@ -4221,8 +4366,8 @@ impl Database for PostgresDatabase {
                 account_type: row.get("account_type"),
                 balance: row.get("balance"),
                 is_active: row.get("is_active"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
             });
         }
         Ok(accounts)
@@ -4242,7 +4387,7 @@ impl Database for PostgresDatabase {
     async fn get_gl_entries(&self, start_date: Option<String>, end_date: Option<String>) -> Result<Vec<GlEntry>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
-        let mut query = "SELECT id, format_timestamp(transaction_date) as transaction_date, description, reference_type, reference_id, posted_by, format_timestamp(created_at) as created_at FROM gl_entries".to_string();
+        let mut query = "SELECT id, transaction_date, description, reference_type, reference_id, posted_by, created_at FROM gl_entries".to_string();
         
         let rows = if let (Some(start), Some(end)) = (&start_date, &end_date) {
             query.push_str(" WHERE transaction_date BETWEEN $1 AND $2");
@@ -4292,12 +4437,12 @@ impl Database for PostgresDatabase {
 
             entries.push(GlEntry {
                 id: Some(id),
-                transaction_date: row.get("transaction_date"),
+                transaction_date: format_timestamp(row.get("transaction_date")),
                 description: row.get("description"),
                 reference_type: row.get("reference_type"),
                 reference_id: row.get("reference_id"),
                 posted_by: row.get("posted_by"),
-                created_at: row.get("created_at"),
+                created_at: format_timestamp(row.get("created_at")),
                 lines: Some(lines), 
             });
         }
@@ -4347,11 +4492,41 @@ impl Database for PostgresDatabase {
         Ok(entry_id as i64)
     }
 
+    async fn get_invoice_aging(&self) -> Result<Vec<InvoiceAgingBucket>, String> {
+        let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
+        let rows = client.query(
+            "SELECT 
+                CASE 
+                    WHEN CURRENT_DATE - invoice_date <= 30 THEN '0-30'
+                    WHEN CURRENT_DATE - invoice_date <= 60 THEN '31-60'
+                    WHEN CURRENT_DATE - invoice_date <= 90 THEN '61-90'
+                    ELSE '90+'
+                END AS bucket,
+                SUM(total_amount) AS amount,
+                COUNT(*) AS count
+            FROM invoices
+            WHERE status != 'Paid'
+            GROUP BY bucket
+            ORDER BY bucket",
+            &[]
+        ).await.map_err(|e| format!("Failed to fetch invoice aging: {}", e))?;
+
+        let mut buckets = Vec::new();
+        for row in rows {
+            buckets.push(InvoiceAgingBucket {
+                bucket: row.get("bucket"),
+                amount: row.get("amount"),
+                count: row.get::<_, i64>("count") as i32,
+            });
+        }
+        Ok(buckets)
+    }
+
     // ERP - Purchase Orders
     async fn get_purchase_orders(&self) -> Result<Vec<PurchaseOrder>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, supplier_id, status, format_timestamp(order_date) as order_date, format_timestamp(expected_delivery_date) as expected_delivery_date, total_amount, notes, created_by_user_id, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM purchase_orders ORDER BY order_date DESC", 
+            "SELECT id, supplier_id, status, order_date, expected_delivery_date, total_amount, notes, created_by_user_id, created_at, updated_at FROM purchase_orders ORDER BY order_date DESC", 
             &[]
         ).await.map_err(|e| format!("Failed to fetch purchase orders: {}", e))?;
 
@@ -4361,13 +4536,13 @@ impl Database for PostgresDatabase {
                 id: Some(row.get("id")),
                 supplier_id: row.get("supplier_id"),
                 status: row.get("status"),
-                order_date: row.get("order_date"),
-                expected_delivery_date: row.get("expected_delivery_date"),
+                order_date: format_timestamp(row.get("order_date")),
+                expected_delivery_date: format_timestamp(row.get("expected_delivery_date")),
                 total_amount: row.get("total_amount"),
                 notes: row.get("notes"),
                 created_by_user_id: row.get("created_by_user_id"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
                 lines: None,
             });
         }
@@ -4378,7 +4553,7 @@ impl Database for PostgresDatabase {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
         let row = client.query_opt(
-            "SELECT id, supplier_id, status, format_timestamp(order_date) as order_date, format_timestamp(expected_delivery_date) as expected_delivery_date, total_amount, notes, created_by_user_id, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM purchase_orders WHERE id = $1", 
+            "SELECT id, supplier_id, status, order_date, expected_delivery_date, total_amount, notes, created_by_user_id, created_at, updated_at FROM purchase_orders WHERE id = $1", 
             &[&id]
         ).await.map_err(|e| format!("Failed to fetch purchase order: {}", e))?;
 
@@ -4406,13 +4581,13 @@ impl Database for PostgresDatabase {
                 id: Some(row.get("id")),
                 supplier_id: row.get("supplier_id"),
                 status: row.get("status"),
-                order_date: row.get("order_date"),
-                expected_delivery_date: row.get("expected_delivery_date"),
+                order_date: format_timestamp(row.get("order_date")),
+                expected_delivery_date: format_timestamp(row.get("expected_delivery_date")),
                 total_amount: row.get("total_amount"),
                 notes: row.get("notes"),
                 created_by_user_id: row.get("created_by_user_id"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
                 lines: Some(lines),
             }))
         } else {
@@ -4496,39 +4671,53 @@ impl Database for PostgresDatabase {
             &[&id]
         ).await.map_err(|e| e.to_string())?;
 
-        // Get expense account (假设有一个 expense 类型的账户)
-        let expense_account_id: Option<i32> = client.query_opt(
-            "SELECT id FROM gl_accounts WHERE account_type = 'Expense' LIMIT 1",
+        // Get inventory account (code 1200)
+        let inventory_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE code = '1200'",
             &[]
         ).await.map_err(|e| e.to_string())?
         .map(|r| r.get(0));
 
-        // Get cash/bank account (for payment)
-        let bank_account_id: Option<i32> = client.query_opt(
-            "SELECT id FROM gl_accounts WHERE account_type = 'Asset' AND name LIKE '%Cash%' LIMIT 1",
+        // Get AP account (code 2100, or fallback any Liability)
+        let ap_account_id: Option<i32> = if let Some(row) = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE code = '2100'",
             &[]
-        ).await.map_err(|e| e.to_string())?
-        .map(|r| r.get(0));
+        ).await.map_err(|e| e.to_string())? {
+            Some(row.get(0))
+        } else {
+            client.query_opt(
+                "SELECT id FROM gl_accounts WHERE account_type = 'Liability' LIMIT 1",
+                &[]
+            ).await.map_err(|e| e.to_string())?
+            .map(|r| r.get(0))
+        };
 
         // Create journal entry for the purchase
-        if let (Some(expense_id), Some(bank_id)) = (expense_account_id, bank_account_id) {
-            let entry_id: i32 = client.query_one(
-                "INSERT INTO gl_entries (entry_date, description, reference, created_at) 
-                 VALUES (CURRENT_DATE, $1, $2, CURRENT_TIMESTAMP) RETURNING id",
-                &[&format!("Purchase Order #{} Received", id), &format!("PO-{}", id)]
-            ).await.map_err(|e| e.to_string())?
-            .get(0);
+        if let (Some(inv_id), Some(ap_id)) = (inventory_account_id, ap_account_id) {
+            let entry_row = client.query_one(
+                "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'PurchaseOrder', $2, CURRENT_TIMESTAMP) RETURNING id",
+                &[&format!("Purchase Order #{} Received", id), &id]
+            ).await.map_err(|e| e.to_string())?;
+            let entry_id: i32 = entry_row.get(0);
 
-            // Debit expense account
+            // Debit Inventory
             client.execute(
                 "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, $4)",
-                &[&entry_id, &expense_id, &total_amount, &format!("PO #{} - Inventory Purchase", id)]
+                &[&entry_id, &inv_id, &total_amount, &format!("PO #{} - Inventory Received", id)]
+            ).await.map_err(|e| e.to_string())?;
+            client.execute(
+                "UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2",
+                &[&total_amount, &inv_id]
             ).await.map_err(|e| e.to_string())?;
 
-            // Credit bank/cash account
+            // Credit Accounts Payable
             client.execute(
                 "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, $4)",
-                &[&entry_id, &bank_id, &total_amount, &format!("PO #{} - Payment", id)]
+                &[&entry_id, &ap_id, &total_amount, &format!("PO #{} - Accounts Payable", id)]
+            ).await.map_err(|e| e.to_string())?;
+            client.execute(
+                "UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2",
+                &[&total_amount, &ap_id]
             ).await.map_err(|e| e.to_string())?;
         }
 
@@ -4575,39 +4764,53 @@ impl Database for PostgresDatabase {
             &[&id]
         ).await.map_err(|e| e.to_string())?;
 
-        // Get expense account 
-        let expense_account_id: Option<i32> = client.query_opt(
-            "SELECT id FROM gl_accounts WHERE account_type = 'Expense' LIMIT 1",
+        // Get inventory account (code 1200)
+        let inventory_account_id: Option<i32> = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE code = '1200'",
             &[]
         ).await.map_err(|e| e.to_string())?
         .map(|r| r.get(0));
 
-        // Get cash/bank account 
-        let bank_account_id: Option<i32> = client.query_opt(
-            "SELECT id FROM gl_accounts WHERE account_type = 'Asset' AND name LIKE '%Cash%' LIMIT 1",
+        // Get AP account (code 2100, or fallback any Liability)
+        let ap_account_id: Option<i32> = if let Some(row) = client.query_opt(
+            "SELECT id FROM gl_accounts WHERE code = '2100'",
             &[]
-        ).await.map_err(|e| e.to_string())?
-        .map(|r| r.get(0));
+        ).await.map_err(|e| e.to_string())? {
+            Some(row.get(0))
+        } else {
+            client.query_opt(
+                "SELECT id FROM gl_accounts WHERE account_type = 'Liability' LIMIT 1",
+                &[]
+            ).await.map_err(|e| e.to_string())?
+            .map(|r| r.get(0))
+        };
 
         // Create journal entry for the return
-        if let (Some(expense_id), Some(bank_id)) = (expense_account_id, bank_account_id) {
-            let entry_id: i32 = client.query_one(
-                "INSERT INTO gl_entries (entry_date, description, reference, created_at) 
-                 VALUES (CURRENT_DATE, $1, $2, CURRENT_TIMESTAMP) RETURNING id",
-                &[&format!("Purchase Order #{} Returned", id), &format!("PO-{}", id)]
-            ).await.map_err(|e| e.to_string())?
-            .get(0);
+        if let (Some(inv_id), Some(ap_id)) = (inventory_account_id, ap_account_id) {
+            let entry_row = client.query_one(
+                "INSERT INTO gl_entries (description, reference_type, reference_id, transaction_date) VALUES ($1, 'PurchaseOrder', $2, CURRENT_TIMESTAMP) RETURNING id",
+                &[&format!("Purchase Order #{} Returned", id), &id]
+            ).await.map_err(|e| e.to_string())?;
+            let entry_id: i32 = entry_row.get(0);
 
-            // Reverse: Credit expense account (reduce expense)
+            // Credit Inventory (reduce inventory)
             client.execute(
                 "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, 0, $3, $4)",
-                &[&entry_id, &expense_id, &total_amount, &format!("PO #{} - Return Refund", id)]
+                &[&entry_id, &inv_id, &total_amount, &format!("PO #{} - Inventory Returned", id)]
+            ).await.map_err(|e| e.to_string())?;
+            client.execute(
+                "UPDATE gl_accounts SET balance = balance - $1 WHERE id = $2",
+                &[&total_amount, &inv_id]
             ).await.map_err(|e| e.to_string())?;
 
-            // Debit bank/cash account (receive refund)
+            // Debit Accounts Payable (reduce liability)
             client.execute(
                 "INSERT INTO gl_entry_lines (entry_id, account_id, debit, credit, description) VALUES ($1, $2, $3, 0, $4)",
-                &[&entry_id, &bank_id, &total_amount, &format!("PO #{} - Return Refund", id)]
+                &[&entry_id, &ap_id, &total_amount, &format!("PO #{} - AP Reduction", id)]
+            ).await.map_err(|e| e.to_string())?;
+            client.execute(
+                "UPDATE gl_accounts SET balance = balance - $1 WHERE id = $2",
+                &[&total_amount, &ap_id]
             ).await.map_err(|e| e.to_string())?;
         }
 
@@ -4618,9 +4821,9 @@ impl Database for PostgresDatabase {
     async fn get_leave_requests(&self, employee_id: Option<i32>) -> Result<Vec<LeaveRequest>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let query = if let Some(eid) = employee_id {
-            format!("SELECT id, employee_id, leave_type, format_timestamp(start_date), format_timestamp(end_date), status, reason, manager_notes, approved_by_user_id, format_timestamp(created_at), format_timestamp(updated_at) FROM leave_requests WHERE employee_id = {} ORDER BY start_date DESC", eid)
+            format!("SELECT id, employee_id, leave_type, start_date, end_date, status, reason, manager_notes, approved_by_user_id, created_at, updated_at FROM leave_requests WHERE employee_id = {} ORDER BY start_date DESC", eid)
         } else {
-            "SELECT id, employee_id, leave_type, format_timestamp(start_date), format_timestamp(end_date), status, reason, manager_notes, approved_by_user_id, format_timestamp(created_at), format_timestamp(updated_at) FROM leave_requests ORDER BY start_date DESC".to_string()
+            "SELECT id, employee_id, leave_type, start_date, end_date, status, reason, manager_notes, approved_by_user_id, created_at, updated_at FROM leave_requests ORDER BY start_date DESC".to_string()
         };
 
         let rows = client.query(&query, &[]).await.map_err(|e| format!("Failed to fetch leave requests: {}", e))?;
@@ -4631,14 +4834,14 @@ impl Database for PostgresDatabase {
                 id: Some(row.get(0)),
                 employee_id: row.get(1),
                 leave_type: row.get(2),
-                start_date: row.get(3),
-                end_date: row.get(4),
+                start_date: format_timestamp(row.get(3)).unwrap_or_default(),
+                end_date: format_timestamp(row.get(4)).unwrap_or_default(),
                 status: row.get(5),
                 reason: row.get(6),
                 manager_notes: row.get(7),
                 approved_by_user_id: row.get(8),
-                created_at: row.get(9),
-                updated_at: row.get(10),
+                created_at: format_timestamp(row.get(9)),
+                updated_at: format_timestamp(row.get(10)),
             });
         }
         Ok(requests)
@@ -4670,9 +4873,9 @@ impl Database for PostgresDatabase {
     async fn get_expenses(&self, employee_id: Option<i32>) -> Result<Vec<Expense>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let query = if let Some(eid) = employee_id {
-            format!("SELECT id, employee_id, description, amount, currency, category, format_timestamp(date), status, receipt_path, approved_by, format_timestamp(created_at) FROM expenses WHERE employee_id = {} ORDER BY date DESC", eid)
+            format!("SELECT id, employee_id, description, amount, currency, category, date, status, receipt_path, approved_by, created_at FROM expenses WHERE employee_id = {} ORDER BY date DESC", eid)
         } else {
-            "SELECT id, employee_id, description, amount, currency, category, format_timestamp(date), status, receipt_path, approved_by, format_timestamp(created_at) FROM expenses ORDER BY date DESC".to_string()
+            "SELECT id, employee_id, description, amount, currency, category, date, status, receipt_path, approved_by, created_at FROM expenses ORDER BY date DESC".to_string()
         };
 
         let rows = client.query(&query, &[]).await.map_err(|e| format!("Failed to fetch expenses: {}", e))?;
@@ -4686,11 +4889,11 @@ impl Database for PostgresDatabase {
                 amount: row.get(3),
                 currency: row.get(4),
                 category: row.get(5),
-                date: row.get(6),
+                date: format_timestamp(row.get(6)).unwrap_or_default(),
                 status: row.get(7),
                 receipt_path: row.get(8),
                 approved_by: row.get(9),
-                created_at: row.get(10),
+                created_at: format_timestamp(row.get(10)),
             });
         }
         Ok(expenses)
@@ -4809,7 +5012,7 @@ impl Database for PostgresDatabase {
         let mut backup = serde_json::Map::new();
         
         // Export users
-        let rows = client.query("SELECT id, username, email, full_name, role, is_active, format_timestamp(last_login) as last_login, permissions FROM users", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, username, email, full_name, role, is_active, last_login, permissions FROM users", &[]).await.map_err(|e| e.to_string())?;
         let users: Vec<serde_json::Value> = rows.iter().map(|row| {
             serde_json::json!({
                 "id": row.get::<_, Option<i32>>("id"),
@@ -4818,14 +5021,14 @@ impl Database for PostgresDatabase {
                 "full_name": row.get::<_, Option<String>>("full_name"),
                 "role": row.get::<_, String>("role"),
                 "is_active": row.get::<_, bool>("is_active"),
-                "last_login": row.get::<_, Option<String>>("last_login"),
+                "last_login": format_timestamp(row.get("last_login")),
                 "permissions": row.get::<_, Option<String>>("permissions"),
             })
         }).collect();
         backup.insert("users".to_string(), serde_json::Value::Array(users));
 
         // Export products
-        let rows = client.query("SELECT id, name, sku, category, description, unit_price, cost_price, current_quantity, minimum_quantity, reorder_quantity, supplier_name, format_timestamp(created_at) as created_at FROM products", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, name, sku, category, description, unit_price, cost_price, current_quantity, minimum_quantity, reorder_quantity, supplier_name, created_at FROM products", &[]).await.map_err(|e| e.to_string())?;
         let products: Vec<serde_json::Value> = rows.iter().map(|row| {
             serde_json::json!({
                 "id": row.get::<_, Option<i32>>("id"),
@@ -4839,13 +5042,13 @@ impl Database for PostgresDatabase {
                 "minimum_quantity": row.get::<_, Option<i32>>("minimum_quantity"),
                 "reorder_quantity": row.get::<_, Option<i32>>("reorder_quantity"),
                 "supplier_name": row.get::<_, Option<String>>("supplier_name"),
-                "created_at": row.get::<_, Option<String>>("created_at"),
+                "created_at": format_timestamp(row.get("created_at")),
             })
         }).collect();
         backup.insert("products".to_string(), serde_json::Value::Array(products));
 
         // Export clients
-        let rows = client.query("SELECT id, name, company_name, email, phone, address, industry, contact_name, total_sales, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, format_timestamp(created_at) as created_at FROM clients", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, name, company_name, email, phone, address, industry, contact_name, total_sales, notes, annual_contract_value, primary_products_purchased, primary_product_ids, subscribed_service_ids, created_at FROM clients", &[]).await.map_err(|e| e.to_string())?;
         let clients: Vec<serde_json::Value> = rows.iter().map(|row| {
             let primary_product_ids: Option<Vec<i32>> = row.get("primary_product_ids");
             let subscribed_service_ids: Option<Vec<i32>> = row.get("subscribed_service_ids");
@@ -4865,7 +5068,7 @@ impl Database for PostgresDatabase {
                 "primary_products_purchased": row.get::<_, Option<String>>("primary_products_purchased"),
                 "primary_product_ids": primary_product_ids,
                 "subscribed_service_ids": subscribed_service_ids,
-                "created_at": row.get::<_, Option<String>>("created_at"),
+                "created_at": format_timestamp(row.get("created_at")),
             })
         }).collect();
         backup.insert("clients".to_string(), serde_json::Value::Array(clients));
@@ -4889,14 +5092,14 @@ impl Database for PostgresDatabase {
         backup.insert("employees".to_string(), serde_json::Value::Array(employees));
 
         // Export projects
-        let rows = client.query("SELECT id, name, description, format_timestamp(start_date) as start_date, format_timestamp(end_date) as end_date, status, manager_id, client_id FROM projects", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, name, description, start_date, end_date, status, manager_id, client_id FROM projects", &[]).await.map_err(|e| e.to_string())?;
         let projects: Vec<serde_json::Value> = rows.iter().map(|row| {
             serde_json::json!({
                 "id": row.get::<_, Option<i32>>("id"),
                 "name": row.get::<_, String>("name"),
                 "description": row.get::<_, Option<String>>("description"),
-                "start_date": row.get::<_, Option<String>>("start_date"),
-                "end_date": row.get::<_, Option<String>>("end_date"),
+                "start_date": format_timestamp(row.get("start_date")),
+                "end_date": format_timestamp(row.get("end_date")),
                 "status": row.get::<_, String>("status"),
                 "manager_id": row.get::<_, Option<i32>>("manager_id"),
                 "client_id": row.get::<_, Option<i32>>("client_id"),
@@ -4963,7 +5166,7 @@ impl Database for PostgresDatabase {
         backup.insert("accounts".to_string(), serde_json::Value::Array(accounts));
 
         // Export business configuration
-        let rows = client.query("SELECT id, business_type, company_name, contact_email, contact_phone, address, tax_id, fiscal_year_start, currency, timezone, logo_url, format_timestamp(created_at) as created_at FROM business_configuration", &[]).await.map_err(|e| e.to_string())?;
+        let rows = client.query("SELECT id, business_type, company_name, contact_email, contact_phone, address, tax_id, fiscal_year_start, currency, timezone, logo_url, created_at FROM business_configuration", &[]).await.map_err(|e| e.to_string())?;
         let configs: Vec<serde_json::Value> = rows.iter().map(|row| {
             serde_json::json!({
                 "id": row.get::<_, Option<i32>>("id"),
@@ -4977,7 +5180,7 @@ impl Database for PostgresDatabase {
                 "currency": row.get::<_, Option<String>>("currency"),
                 "timezone": row.get::<_, Option<String>>("timezone"),
                 "logo_url": row.get::<_, Option<String>>("logo_url"),
-                "created_at": row.get::<_, Option<String>>("created_at"),
+                "created_at": format_timestamp(row.get("created_at")),
             })
         }).collect();
         backup.insert("business_configuration".to_string(), serde_json::Value::Array(configs));
@@ -5157,7 +5360,7 @@ impl Database for PostgresDatabase {
     async fn get_sales_orders(&self) -> Result<Vec<SalesOrder>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, client_id, project_id, status, format_timestamp(order_date) as order_date, format_timestamp(expected_shipment_date) as expected_shipment_date, total_amount, notes, created_by_user_id, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM sales_orders ORDER BY order_date DESC",
+            "SELECT id, client_id, project_id, status, order_date, expected_shipment_date, total_amount, notes, created_by_user_id, created_at, updated_at FROM sales_orders ORDER BY order_date DESC",
             &[]
         ).await.map_err(|e| format!("Failed to fetch sales orders: {}", e))?;
 
@@ -5168,13 +5371,13 @@ impl Database for PostgresDatabase {
                 client_id: row.get("client_id"),
                 project_id: row.get("project_id"),
                 status: row.get("status"),
-                order_date: row.get("order_date"),
-                expected_shipment_date: row.get("expected_shipment_date"),
+                order_date: format_timestamp(row.get("order_date")),
+                expected_shipment_date: format_timestamp(row.get("expected_shipment_date")),
                 total_amount: row.get("total_amount"),
                 notes: row.get("notes"),
                 created_by_user_id: row.get("created_by_user_id"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
                 lines: None,
             });
         }
@@ -5185,7 +5388,7 @@ impl Database for PostgresDatabase {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
         let row = client.query_opt(
-            "SELECT id, client_id, project_id, status, format_timestamp(order_date) as order_date, format_timestamp(expected_shipment_date) as expected_shipment_date, total_amount, notes, created_by_user_id, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM sales_orders WHERE id = $1",
+            "SELECT id, client_id, project_id, status, order_date, expected_shipment_date, total_amount, notes, created_by_user_id, created_at, updated_at FROM sales_orders WHERE id = $1",
             &[&id]
         ).await.map_err(|e| format!("Failed to fetch sales order: {}", e))?;
 
@@ -5214,13 +5417,13 @@ impl Database for PostgresDatabase {
                 client_id: row.get("client_id"),
                 project_id: row.get("project_id"),
                 status: row.get("status"),
-                order_date: row.get("order_date"),
-                expected_shipment_date: row.get("expected_shipment_date"),
+                order_date: format_timestamp(row.get("order_date")),
+                expected_shipment_date: format_timestamp(row.get("expected_shipment_date")),
                 total_amount: row.get("total_amount"),
                 notes: row.get("notes"),
                 created_by_user_id: row.get("created_by_user_id"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
+                created_at: format_timestamp(row.get("created_at")),
+                updated_at: format_timestamp(row.get("updated_at")),
                 lines: Some(lines),
             }))
         } else {
@@ -5318,7 +5521,7 @@ impl Database for PostgresDatabase {
                 // For now, we assume 0 COGS for services in this shipment context, 
                 // as service fulfillment is usually time-based.
                 // You might want to update a "delivered" status on a service contract here if applicable.
-                println!("Processing service line item: service_id={}, quantity={}", sid, quantity);
+                tracing::info!("Processing service line item: service_id={}, quantity={}", sid, quantity);
             }
         }
 
@@ -5375,7 +5578,7 @@ impl Database for PostgresDatabase {
              tx.execute("UPDATE gl_accounts SET balance = balance + $1 WHERE id = $2", &[&total_amount, &rev_id]).await.map_err(|e| e.to_string())?;
 
         } else {
-             println!("Warning: One or more GL accounts (5000, 1200, 1100, 4000) missing. Skipping GL entries for SO #{}", id);
+             tracing::warn!("Warning: One or more GL accounts (5000, 1200, 1100, 4000) missing. Skipping GL entries for SO #{}", id);
         }
 
         tx.commit().await.map_err(|e| format!("Failed to commit transaction: {}", e))?;
@@ -5475,7 +5678,7 @@ impl Database for PostgresDatabase {
     async fn get_workflows(&self) -> Result<Vec<Workflow>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, name, description, entity_type, is_active, created_by, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM workflows ORDER BY created_at DESC",
+            "SELECT id, name, description, entity_type, is_active, created_by, created_at, updated_at FROM workflows ORDER BY created_at DESC",
             &[]
         ).await.map_err(|e| format!("Failed to fetch workflows: {}", e))?;
 
@@ -5488,8 +5691,8 @@ impl Database for PostgresDatabase {
                 entity_type: row.get(3),
                 is_active: row.get(4),
                 created_by: row.get(5),
-                created_at: row.get(6),
-                updated_at: row.get(7),
+                created_at: format_timestamp(row.get(6)),
+                updated_at: format_timestamp(row.get(7)),
             });
         }
         Ok(workflows)
@@ -5652,8 +5855,8 @@ impl Database for PostgresDatabase {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
         let query = match workflow_id {
-            Some(_) => "SELECT id, workflow_id, trigger_type, entity_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, error_message, execution_log FROM workflow_executions WHERE workflow_id = $1 ORDER BY started_at DESC LIMIT 100",
-            None => "SELECT id, workflow_id, trigger_type, entity_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, error_message, execution_log FROM workflow_executions ORDER BY started_at DESC LIMIT 100",
+            Some(_) => "SELECT id, workflow_id, trigger_type, entity_id, status, started_at, completed_at, error_message, execution_log FROM workflow_executions WHERE workflow_id = $1 ORDER BY started_at DESC LIMIT 100",
+            None => "SELECT id, workflow_id, trigger_type, entity_id, status, started_at, completed_at, error_message, execution_log FROM workflow_executions ORDER BY started_at DESC LIMIT 100",
         };
         
         let rows = if let Some(wid) = workflow_id {
@@ -5670,8 +5873,8 @@ impl Database for PostgresDatabase {
                 trigger_type: row.get(2),
                 entity_id: row.get(3),
                 status: row.get(4),
-                started_at: row.get::<_, String>(5),
-                completed_at: row.get(6),
+                started_at: format_timestamp(row.get(5)).unwrap_or_default(),
+                completed_at: format_timestamp(row.get(6)),
                 error_message: row.get(7),
                 execution_log: row.get(8),
             });
@@ -5684,7 +5887,7 @@ impl Database for PostgresDatabase {
     async fn get_approval_chains(&self) -> Result<Vec<ApprovalChain>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, name, description, entity_type, is_active, format_timestamp(created_at) as created_at FROM approval_chains ORDER BY created_at DESC",
+            "SELECT id, name, description, entity_type, is_active, created_at FROM approval_chains ORDER BY created_at DESC",
             &[]
         ).await.map_err(|e| format!("Failed to fetch approval chains: {}", e))?;
 
@@ -5696,7 +5899,7 @@ impl Database for PostgresDatabase {
                 description: row.get(2),
                 entity_type: row.get(3),
                 is_active: row.get(4),
-                created_at: row.get(5),
+                created_at: format_timestamp(row.get(5)),
             });
         }
         Ok(chains)
@@ -5826,7 +6029,7 @@ impl Database for PostgresDatabase {
     async fn get_pending_approvals(&self, user_id: Option<i32>, role: Option<String>) -> Result<Vec<ApprovalRequest>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         
-        let query = "SELECT ar.id, ar.chain_id, ar.entity_type, ar.entity_id, ar.current_step, ar.status, ar.requested_by, format_timestamp(ar.requested_at) as requested_at, format_timestamp(ar.completed_at) as completed_at, ar.notes 
+        let query = "SELECT ar.id, ar.chain_id, ar.entity_type, ar.entity_id, ar.current_step, ar.status, ar.requested_by, ar.requested_at, ar.completed_at, ar.notes 
                      FROM approval_requests ar
                      JOIN approval_steps ast ON ar.chain_id = ast.chain_id AND ar.current_step = ast.step_order
                      WHERE ar.status = 'pending' 
@@ -5845,8 +6048,8 @@ impl Database for PostgresDatabase {
                 current_step: row.get(4),
                 status: row.get(5),
                 requested_by: row.get(6),
-                requested_at: row.get::<_, String>(7),
-                completed_at: row.get(8),
+                requested_at: format_timestamp(row.get(7)).unwrap_or_default(),
+                completed_at: format_timestamp(row.get(8)),
                 notes: row.get(9),
             });
         }
@@ -5858,7 +6061,7 @@ impl Database for PostgresDatabase {
     async fn get_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, name, description, task_type, cron_expression, config_json, is_active, format_timestamp(last_run) as last_run, format_timestamp(next_run) as next_run, timezone, created_by, format_timestamp(created_at) as created_at FROM scheduled_tasks ORDER BY created_at DESC",
+            "SELECT id, name, description, task_type, cron_expression, config_json, is_active, last_run, next_run, timezone, created_by, created_at FROM scheduled_tasks ORDER BY created_at DESC",
             &[]
         ).await.map_err(|e| format!("Failed to fetch scheduled tasks: {}", e))?;
 
@@ -5872,11 +6075,11 @@ impl Database for PostgresDatabase {
                 cron_expression: row.get(4),
                 config_json: row.get(5),
                 is_active: row.get(6),
-                last_run: row.get(7),
-                next_run: row.get(8),
+                last_run: format_timestamp(row.get(7)),
+                next_run: format_timestamp(row.get(8)),
                 timezone: row.get(9),
                 created_by: row.get(10),
-                created_at: row.get(11),
+                created_at: format_timestamp(row.get(11)),
             });
         }
         Ok(tasks)
@@ -5935,7 +6138,7 @@ impl Database for PostgresDatabase {
     async fn get_scheduled_task_logs(&self, task_id: i32) -> Result<Vec<ScheduledTaskLog>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, task_id, status, format_timestamp(started_at) as started_at, format_timestamp(completed_at) as completed_at, output, error_message FROM scheduled_task_logs WHERE task_id = $1 ORDER BY started_at DESC LIMIT 100",
+            "SELECT id, task_id, status, started_at, completed_at, output, error_message FROM scheduled_task_logs WHERE task_id = $1 ORDER BY started_at DESC LIMIT 100",
             &[&task_id]
         ).await.map_err(|e| format!("Failed to fetch scheduled task logs: {}", e))?;
 
@@ -5945,8 +6148,8 @@ impl Database for PostgresDatabase {
                 id: Some(row.get(0)),
                 task_id: row.get(1),
                 status: row.get(2),
-                started_at: row.get::<_, String>(3),
-                completed_at: row.get(4),
+                started_at: format_timestamp(row.get(3)).unwrap_or_default(),
+                completed_at: format_timestamp(row.get(4)),
                 output: row.get(5),
                 error_message: row.get(6),
             });
@@ -5959,7 +6162,7 @@ impl Database for PostgresDatabase {
     async fn get_notification_templates(&self) -> Result<Vec<NotificationTemplate>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, name, template_type, subject, body_template, is_active, format_timestamp(created_at) as created_at FROM notification_templates ORDER BY created_at DESC",
+            "SELECT id, name, template_type, subject, body_template, is_active, created_at FROM notification_templates ORDER BY created_at DESC",
             &[]
         ).await.map_err(|e| format!("Failed to fetch notification templates: {}", e))?;
 
@@ -5972,7 +6175,7 @@ impl Database for PostgresDatabase {
                 subject: row.get(3),
                 body_template: row.get(4),
                 is_active: row.get(5),
-                created_at: row.get(6),
+                created_at: format_timestamp(row.get(6)),
             });
         }
         Ok(templates)
@@ -6084,7 +6287,7 @@ impl Database for PostgresDatabase {
     async fn get_comments(&self, entity_type: String, entity_id: i32) -> Result<Vec<Comment>, String> {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let rows = client.query(
-            "SELECT id, entity_type, entity_id, author_id, content, parent_id, mentions, is_edited, format_timestamp(created_at) as created_at, format_timestamp(updated_at) as updated_at FROM comments WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at ASC",
+            "SELECT id, entity_type, entity_id, author_id, content, parent_id, mentions, is_edited, created_at, updated_at FROM comments WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at ASC",
             &[&entity_type, &entity_id]
         ).await.map_err(|e| format!("Failed to fetch comments: {}", e))?;
 
@@ -6099,8 +6302,8 @@ impl Database for PostgresDatabase {
                 parent_id: row.get(5),
                 mentions: row.get(6),
                 is_edited: row.get(7),
-                created_at: row.get(8),
-                updated_at: row.get(9),
+                created_at: format_timestamp(row.get(8)),
+                updated_at: format_timestamp(row.get(9)),
             });
         }
         Ok(comments)
@@ -6141,7 +6344,7 @@ impl Database for PostgresDatabase {
         let client = self.pool.get().await.map_err(|e| format!("Failed to get db connection: {}", e))?;
         let limit_val = limit.unwrap_or(50) as i64;
         let rows = client.query(
-            "SELECT id, user_id, user_name, action, entity_type, entity_id, entity_name, details, ip_address, format_timestamp(created_at) as created_at FROM activity_feed ORDER BY created_at DESC LIMIT $1",
+            "SELECT id, user_id, user_name, action, entity_type, entity_id, entity_name, details, ip_address, created_at FROM activity_feed ORDER BY created_at DESC LIMIT $1",
             &[&limit_val]
         ).await.map_err(|e| format!("Failed to fetch activity feed: {}", e))?;
 
@@ -6157,7 +6360,7 @@ impl Database for PostgresDatabase {
                 entity_name: row.get(6),
                 details: row.get(7),
                 ip_address: row.get(8),
-                created_at: row.get(9),
+                created_at: format_timestamp(row.get(9)),
             });
         }
         Ok(items)
@@ -6179,13 +6382,13 @@ impl Database for PostgresDatabase {
         
         let query = match (user_id, folder.as_deref()) {
             (Some(uid), Some("sent")) => {
-                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages WHERE sender_id = $1 AND sender_deleted = false ORDER BY sent_at DESC LIMIT 100"
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, read_at, sender_deleted, recipient_deleted, sent_at FROM internal_messages WHERE sender_id = $1 AND sender_deleted = false ORDER BY sent_at DESC LIMIT 100"
             },
             (Some(uid), _) => {
-                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages WHERE recipient_id = $1 AND recipient_deleted = false ORDER BY sent_at DESC LIMIT 100"
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, read_at, sender_deleted, recipient_deleted, sent_at FROM internal_messages WHERE recipient_id = $1 AND recipient_deleted = false ORDER BY sent_at DESC LIMIT 100"
             },
             _ => {
-                "SELECT id, sender_id, recipient_id, subject, body, is_read, format_timestamp(read_at) as read_at, sender_deleted, recipient_deleted, format_timestamp(sent_at) as sent_at FROM internal_messages ORDER BY sent_at DESC LIMIT 100"
+                "SELECT id, sender_id, recipient_id, subject, body, is_read, read_at, sender_deleted, recipient_deleted, sent_at FROM internal_messages ORDER BY sent_at DESC LIMIT 100"
             }
         };
         
@@ -6204,10 +6407,10 @@ impl Database for PostgresDatabase {
                 subject: row.get(3),
                 body: row.get(4),
                 is_read: row.get(5),
-                read_at: row.get(6),
+                read_at: format_timestamp(row.get(6)),
                 sender_deleted: row.get(7),
                 recipient_deleted: row.get(8),
-                sent_at: row.get(9),
+                sent_at: format_timestamp(row.get(9)),
             });
         }
         Ok(messages)
@@ -6273,7 +6476,7 @@ mod tests {
         let conn_str = match std::env::var("DATABASE_URL") {
             Ok(url) => url,
             Err(_) => {
-                println!("Skipping test_delete_employee_and_tool: DATABASE_URL not set");
+                tracing::info!("Skipping test_delete_employee_and_tool: DATABASE_URL not set");
                 return;
             }
         };
@@ -6309,7 +6512,7 @@ mod tests {
             updated_at: None,
         };
         let emp_id = db.add_employee(emp).await.expect("Failed to add employee");
-        println!("Created employee: {}", emp_id);
+        tracing::info!("Created employee: {}", emp_id);
 
         // 2. Create Tool assigned to Employee
         let tool = Tool {
@@ -6323,18 +6526,18 @@ mod tests {
             condition: None,
         };
         let tool_id = db.add_tool(tool).await.expect("Failed to add tool");
-        println!("Created tool: {}", tool_id);
+        tracing::info!("Created tool: {}", tool_id);
 
         // 3. Delete Tool
         match db.delete_tool(tool_id as i32).await {
-            Ok(_) => println!("Tool deleted successfully"),
-            Err(e) => println!("Failed to delete tool: {}", e),
+            Ok(_) => tracing::info!("Tool deleted successfully"),
+            Err(e) => tracing::error!("Failed to delete tool: {}", e),
         }
 
         // 4. Delete Employee
         match db.delete_employee(emp_id as i32).await {
-            Ok(_) => println!("Employee deleted successfully"),
-            Err(e) => println!("Failed to delete employee: {}", e),
+            Ok(_) => tracing::info!("Employee deleted successfully"),
+            Err(e) => tracing::error!("Failed to delete employee: {}", e),
         }
     }
 }

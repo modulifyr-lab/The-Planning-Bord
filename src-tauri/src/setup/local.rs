@@ -195,38 +195,43 @@ async fn start_system_postgres(app: &tauri::AppHandle) -> Result<String, String>
         .stderr(Stdio::null())
         .status();
 
-    let secret_path = crate::app_data_dir(app).join("secrets.json");
-    let db_password = if secret_path.exists() {
-        if let Ok(content) = fs::read_to_string(&secret_path) {
+    let secret_path = crate::app_data_dir(app).join("secrets.enc");
+    let old_secret_path = crate::app_data_dir(app).join("secrets.json");
+    
+    // Migrate from old plaintext format if present
+    let mut db_password = String::new();
+    if old_secret_path.exists() {
+        if let Ok(content) = fs::read_to_string(&old_secret_path) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                json["db_password"].as_str().unwrap_or("").to_string()
-            } else { "".to_string() }
-        } else { "".to_string() }
-    } else { "".to_string() };
+                db_password = json["db_password"].as_str().unwrap_or("").to_string();
+            }
+        }
+        // Encrypt and save to new location
+        let _ = crate::secure_storage::SecureStorage::write_json(
+            &secret_path,
+            &serde_json::json!({ "db_password": &db_password })
+        );
+        let _ = fs::remove_file(&old_secret_path);
+        tracing::info!("Migrated secrets.json to encrypted secrets.enc");
+    }
+    
+    if db_password.is_empty() {
+        if let Some(json) = crate::secure_storage::SecureStorage::read_json::<serde_json::Value>(&secret_path) {
+            db_password = json["db_password"].as_str().unwrap_or("").to_string();
+        }
+    }
+    
     let db_password = if db_password.is_empty() {
         let gen_pwd: String = (0..16)
             .map(|_| rand::thread_rng().r#gen::<u8>())
             .map(|b| format!("{:02x}", b))
             .collect();
-        let merged = if secret_path.exists() {
-            if let Ok(content) = fs::read_to_string(&secret_path) {
-                if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&content) {
-                    json["db_password"] = serde_json::Value::String(gen_pwd.clone());
-                    if let Ok(out) = serde_json::to_string_pretty(&json) {
-                        let _ = fs::write(&secret_path, out);
-                    }
-                }
-            }
-            gen_pwd.clone()
-        } else {
-            let json = serde_json::json!({ "db_password": gen_pwd });
-            if let Ok(out) = serde_json::to_string_pretty(&json) {
-                let _ = fs::write(&secret_path, out);
-            }
-            gen_pwd.clone()
-        };
-        merged
-    } else { db_password };
+        let json = serde_json::json!({ "db_password": &gen_pwd });
+        let _ = crate::secure_storage::SecureStorage::write_json(&secret_path, &json);
+        gen_pwd
+    } else {
+        db_password
+    };
     let psql = bin.join(if cfg!(target_os = "windows") { "psql.exe" } else { "psql" });
     if psql.exists() {
         let _ = Command::new(&psql)

@@ -332,6 +332,32 @@
                 </tbody>
             </table>
         </div>
+
+        <div class="mt-8 bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+            <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-6">Invoice Aging</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                @if (overview?.InvoiceAging != null && overview.InvoiceAging.Any())
+                {
+                    @foreach (var bucket in overview.InvoiceAging)
+                    {
+                        var count = GetInvoiceAgingCount(bucket.Label);
+                        <div class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-lg border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">@bucket.Label days</span>
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-medium @(GetAgingBadgeClass(bucket.Label))">
+                                    @count invoices
+                                </span>
+                            </div>
+                            <div class="text-2xl font-bold text-gray-900 dark:text-white">@bucket.Value.ToString("C")</div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="col-span-full text-gray-400 dark:text-gray-500 text-center py-8 italic text-sm">No aging data available</div>
+                }
+            </div>
+        </div>
     }
     else if (activeTab == "gl_accounts")
     {

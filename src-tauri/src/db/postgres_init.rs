@@ -1,13 +1,13 @@
 use tokio_postgres::{NoTls, Error};
 
 pub async fn init_db(connection_string: &str) -> Result<(), Error> {
-    println!("Initializing database schema...");
+    tracing::info!("Initializing database schema...");
     ensure_database_exists(connection_string).await?;
     let (client, connection) = tokio_postgres::connect(connection_string, NoTls).await?;
 
     tokio::spawn(async move {
         if let Err(e) = connection.await {
-            eprintln!("connection error: {}", e);
+            tracing::error!("connection error: {}", e);
         }
     });
 
@@ -1197,13 +1197,13 @@ async fn ensure_database_exists(connection_string: &str) -> Result<(), Error> {
         
         tokio::spawn(async move {
             if let Err(e) = connection.await {
-                eprintln!("maintenance connection error: {}", e);
+                tracing::error!("maintenance connection error: {}", e);
             }
         });
         
         let rows = client.query("SELECT 1 FROM pg_database WHERE datname = $1", &[&db_name_clean]).await?;
         if rows.is_empty() {
-            println!("Database '{}' does not exist. Creating...", db_name_clean);
+            tracing::debug!("Database '{}' does not exist. Creating...", db_name_clean);
             client.execute(&format!("CREATE DATABASE \"{}\"", db_name_clean), &[]).await?;
         }
     }

@@ -19,7 +19,7 @@ fn os_dir() -> &'static str {
 
 fn resource_bin(app: &tauri::AppHandle) -> Option<PathBuf> {
     let dir = app.path().resource_dir().ok()?;
-    println!("Resource Dir: {:?}", dir);
+    tracing::debug!("Resource Dir: {:?}", dir);
     
     // Potential paths to check
     let mut paths = vec![
@@ -36,9 +36,9 @@ fn resource_bin(app: &tauri::AppHandle) -> Option<PathBuf> {
     }
 
     for path in paths {
-        println!("Checking bin path: {:?}", path);
+        tracing::debug!("Checking bin path: {:?}", path);
         if path.join(exe_name("postgres")).exists() {
-            println!("Found postgres at: {:?}", path);
+            tracing::debug!("Found postgres at: {:?}", path);
             
             // On Windows, the UNC prefix (\\?\) can confuse some tools like pg_ctl
             #[cfg(windows)]
@@ -130,7 +130,7 @@ fn create_db_if_missing(app: &tauri::AppHandle, port: i32) -> Result<(), String>
             Ok(output) if output.status.success() => {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 if !stdout.contains("planning_bord") {
-                    println!("Database 'planning_bord' not found. Creating...");
+                    tracing::debug!("Database 'planning_bord' not found. Creating...");
                     let create_status = Command::new(&createdb)
                         .args([
                             "-p", &port.to_string(),
@@ -145,7 +145,7 @@ fn create_db_if_missing(app: &tauri::AppHandle, port: i32) -> Result<(), String>
                     if !create_status.success() {
                         return Err("failed to create planning_bord database".to_string());
                     }
-                    println!("Database 'planning_bord' created successfully.");
+                    tracing::debug!("Database 'planning_bord' created successfully.");
                 }
                 return Ok(());
             }
@@ -224,7 +224,7 @@ async fn start_embedded_postgres_internal(app: &tauri::AppHandle) -> Result<Stri
     
     // Use pg_ctl to start the database. This is more reliable on Windows as it handles the service wrapper.
     // We use "start" and wait for it to be ready.
-    println!("Starting Postgres via pg_ctl on port {}...", port);
+    tracing::debug!("Starting Postgres via pg_ctl on port {}...", port);
     
     // Stop any existing instance first
     let _ = Command::new(&pg_ctl)
@@ -234,7 +234,7 @@ async fn start_embedded_postgres_internal(app: &tauri::AppHandle) -> Result<Stri
     // Force remove postmaster.pid if it still exists (stale lock)
     let pid_lock = data.join("postmaster.pid");
     if pid_lock.exists() {
-        println!("Found stale postmaster.pid, removing...");
+        tracing::debug!("Found stale postmaster.pid, removing...");
         let _ = fs::remove_file(pid_lock);
     }
 

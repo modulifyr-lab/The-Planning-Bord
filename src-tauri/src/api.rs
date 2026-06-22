@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::get,
+    routing::{get, post, put, delete},
     extract::{State, Path, Query},
     http::StatusCode,
     response::{Json, IntoResponse},
@@ -582,7 +582,7 @@ async fn handle_result<T>(result: Result<T, String>) -> ApiResult<T> {
 
 // --- Auth Endpoints ---
 
-async fn _api_login(
+pub async fn api_login(
     State(state): State<ApiState>,
     Json(payload): Json<ApiLoginRequest>,
 ) -> ApiResult<ApiUser> {
@@ -616,7 +616,7 @@ async fn _api_login(
     }
 }
 
-async fn _api_logout(
+pub async fn api_logout(
     State(state): State<ApiState>,
     Json(payload): Json<ApiTokenRequest>,
 ) -> ApiResult<()> {
@@ -625,7 +625,7 @@ async fn _api_logout(
     Ok(Json(ApiResponse::ok(())))
 }
 
-async fn _api_auth_api_key(
+pub async fn api_auth_api_key(
     State(state): State<ApiState>,
     Json(payload): Json<ApiKeyRequest>,
 ) -> ApiResult<ApiKeyResponse> {
@@ -1561,7 +1561,7 @@ async fn api_get_time_entries(
     })).await
 }
 
-async fn _api_clock_in(
+pub async fn api_clock_in(
     State(state): State<ApiState>,
     Json(payload): Json<CreateTimeEntryRequest>,
     headers: axum::http::HeaderMap,
@@ -1593,7 +1593,7 @@ async fn _api_clock_in(
     })))
 }
 
-async fn _api_clock_out(
+pub async fn api_clock_out(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
     Json(payload): Json<UpdateTimeEntryRequest>,
@@ -1640,15 +1640,41 @@ async fn api_health() -> Json<serde_json::Value> {
 pub fn create_router(state: ApiState) -> Router {
     Router::new()
         .route("/health", get(api_health))
+        .route("/api/auth/login", post(api_login))
+        .route("/api/auth/logout", post(api_logout))
+        .route("/api/auth/api-key", post(api_auth_api_key))
         .route("/api/auth/me", get(api_me))
         .route("/api/products", get(api_get_products))
         .route("/api/products/:id", get(api_get_product))
+        .route("/api/products", post(api_create_product))
+        .route("/api/products/:id", put(api_update_product))
+        .route("/api/products/:id", delete(api_delete_product))
         .route("/api/employees", get(api_get_employees))
+        .route("/api/employees", post(api_create_employee))
+        .route("/api/employees/:id", put(api_update_employee))
+        .route("/api/employees/:id", delete(api_delete_employee))
         .route("/api/tasks", get(api_get_tasks))
+        .route("/api/tasks", post(api_create_task))
+        .route("/api/tasks/:id", put(api_update_task))
+        .route("/api/tasks/:id", delete(api_delete_task))
         .route("/api/projects", get(api_get_projects))
+        .route("/api/projects", post(api_create_project))
+        .route("/api/projects/:id", put(api_update_project))
+        .route("/api/projects/:id", delete(api_delete_project))
         .route("/api/services", get(api_get_services))
+        .route("/api/services", post(api_create_service))
+        .route("/api/services/:id", put(api_update_service))
+        .route("/api/services/:id", delete(api_delete_service))
         .route("/api/suppliers", get(api_get_suppliers))
+        .route("/api/suppliers", post(api_create_supplier))
+        .route("/api/suppliers/:id", put(api_update_supplier))
+        .route("/api/suppliers/:id", delete(api_delete_supplier))
         .route("/api/clients", get(api_get_clients))
+        .route("/api/clients", post(api_create_client))
+        .route("/api/clients/:id", put(api_update_client))
+        .route("/api/clients/:id", delete(api_delete_client))
         .route("/api/time-entries", get(api_get_time_entries))
+        .route("/api/time-entries/clock-in", post(api_clock_in))
+        .route("/api/time-entries/:id/clock-out", put(api_clock_out))
         .with_state(state)
 }

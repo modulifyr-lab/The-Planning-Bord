@@ -9,8 +9,10 @@
 @inject IJSRuntime JS
 @inject IThemeService ThemeService
 @inject INetworkService NetworkService
+@inject ILicenseValidationService LicenseValidation
 @using ThePlanningBord.Auth
 @using ThePlanningBord.Services
+@using ThePlanningBord.Models
 
 <div class="app-shell">
     <!-- Sidebar -->
@@ -19,74 +21,125 @@
     </div>
 
     <div class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="app-header">
-            <div class="app-header-inner">
-                <div class="flex items-center">
-                    <button @onclick="ToggleSidebar" class="mr-4 app-button-ghost focus:outline-none md:hidden">
-                        <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        </svg>
+
+        <!-- ── Subscription warning / expiry banner ── -->
+        @if (licenseState != null && licenseState.ShowRenewalWarning)
+        {
+            @if (licenseState.Status == LicenseValidationStatus.Expired)
+            {
+                <div class="flex items-center justify-between gap-4 px-6 py-2.5 text-sm font-medium"
+                     style="background: linear-gradient(90deg, rgb(239 68 68 / 0.18), rgb(239 68 68 / 0.08)); border-bottom: 1px solid rgb(239 68 68 / 0.3); color: rgb(var(--app-danger));">
+                    <span>⚠️ Your subscription has expired. The app is in read-only mode until renewed.</span>
+                    <button @onclick="GoToSettings" class="app-button-danger" style="padding: .35rem .9rem; font-size:.8rem;">
+                        Renew Now
                     </button>
-                    <h1 class="app-title">
-                        @companyName
-                    </h1>
                 </div>
-                <div class="flex items-center space-x-4">
-                    <!-- Global Search -->
-                    <GlobalSearch />
-                    
-                    <!-- Network Indicator -->
-                    <div class="app-chip" title="@(isOnline ? "Online - Connected" : "Offline - Check Connection")">
-                        <span class="connection-status-dot @(isOnline ? "online" : "offline")"></span>
-                        <span class="app-chip-text @(isOnline ? "text-green-600" : "text-red-600") hidden sm:inline">
-                            @(isOnline ? "Online" : "Offline")
-                        </span>
+            }
+            else
+            {
+                var daysLeft = licenseState.NextBillingDate.HasValue
+                    ? (int)Math.Ceiling((licenseState.NextBillingDate.Value - DateTime.UtcNow).TotalDays)
+                    : 0;
+                <div class="flex items-center justify-between gap-4 px-6 py-2 text-sm"
+                     style="background: linear-gradient(90deg, rgb(245 158 11 / 0.15), transparent); border-bottom: 1px solid rgb(245 158 11 / 0.25); color: rgb(var(--app-warning));">
+                    <span>⏳ Your subscription renews in <strong>@daysLeft day@(daysLeft == 1 ? "" : "s")</strong>.</span>
+                    <button @onclick="GoToSettings" class="app-button-ghost" style="padding: .25rem .75rem; font-size:.8rem;">
+                        Manage
+                    </button>
+                </div>
+            }
+        }
+
+        @if (licenseState?.Status == LicenseValidationStatus.Blocked)
+        {
+            <!-- Hard block: grace period exhausted, server unreachable -->
+            <div class="flex flex-col items-center justify-center h-full gap-4 text-center px-8">
+                <div class="text-5xl">🔒</div>
+                <h2 class="text-xl font-semibold text-app-foreground">License Verification Failed</h2>
+                <p class="text-app-foreground-muted max-w-md">
+                    @licenseState.ErrorMessage
+                </p>
+                <div class="flex gap-3">
+                    <button @onclick="RetryLicenseCheck" class="app-button-primary">Retry</button>
+                    <button @onclick="GoToSettings" class="app-button-secondary">Settings</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <header class="app-header">
+                <div class="app-header-inner">
+                    <div class="flex items-center">
+                        <button @onclick="ToggleSidebar" class="mr-4 app-button-ghost focus:outline-none md:hidden">
+                            <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                        </button>
+                        <h1 class="app-title">@companyName</h1>
                     </div>
 
-                    <button @onclick="OpenHelp" class="app-button-ghost focus:outline-none" title="Help">
-                        <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                    </button>
-                    <span class="text-sm app-link-muted hidden md:inline">License: @(string.IsNullOrEmpty(licenseTier) ? "Active" : System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(licenseTier))</span>
-                    <button @onclick="Logout" class="app-button-danger">
-                        Logout
-                    </button>
-                </div>
-            </div>
-        </header>
+                    <div class="flex items-center space-x-4">
+                        <GlobalSearch />
 
-        <main class="app-main">
-            <div class="app-content">
-                <ErrorBoundary>
-                    @Body
-                </ErrorBoundary>
-            </div>
-        </main>
+                        <!-- Network indicator -->
+                        <div class="app-chip" title="@(isOnline ? "Connected" : "Offline — check your connection")">
+                            <span class="connection-status-dot @(isOnline ? "online" : "offline")"></span>
+                            <span class="app-chip-text @(isOnline ? "text-green-600" : "text-red-600") hidden sm:inline">
+                                @(isOnline ? "Online" : "Offline")
+                            </span>
+                        </div>
+
+                        <button @onclick="OpenHelp" class="app-button-ghost focus:outline-none" title="Help">
+                            <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </button>
+
+                        <!-- Tier badge -->
+                        <span class="app-badge hidden md:inline-flex capitalize" title="Active subscription tier">
+                            @(string.IsNullOrEmpty(licenseTier) ? "Active" : licenseTier)
+                        </span>
+
+                        <button @onclick="Logout" class="app-button-danger">Logout</button>
+                    </div>
+                </div>
+            </header>
+
+            <main class="app-main">
+                <div class="app-content">
+                    <ErrorBoundary>
+                        @Body
+                    </ErrorBoundary>
+                </div>
+            </main>
+        }
     </div>
-    
 </div>
+
 <ToastContainer />
 <OnboardingTour />
 <HelpModal @ref="helpModal" />
 
 @code {
-    private HelpModal? helpModal;
-    private bool sidebarOpen = false;
-    private string companyName = "The Planning Bord™";
-    private bool isOnline = true;
-    private string licenseTier = "Active";
+    private HelpModal?             helpModal;
+    private bool                   sidebarOpen = false;
+    private string                 companyName = "The Planning Bord™";
+    private bool                   isOnline    = true;
+    private string                 licenseTier = "";
+    private LicenseValidationState? licenseState;
+
+    // ── Lifecycle ────────────────────────────────────────────────────────────
 
     protected override async Task OnInitializedAsync()
     {
-        ThemeService.ThemeChanged += HandleThemeChanged;
-        ThemeService.SystemThemeChanged += HandleSystemThemeChanged;
+        // Subscribe to events before any async work
+        ThemeService.ThemeChanged              += HandleThemeChanged;
+        ThemeService.SystemThemeChanged        += HandleSystemThemeChanged;
         AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
+        LicenseValidation.StateChanged         += OnLicenseStateChanged;
 
-        // Initialize keyboard shortcuts
         await JS.InvokeVoidAsync("appInterop.shortcuts.init", DotNetObjectReference.Create(this));
 
-        // Avoid running setup check if we are already on the setup page
         var uri = Navigation.Uri;
         if (uri.Contains("/setup")) return;
 
@@ -94,22 +147,15 @@
         {
             await ThemeService.InitializeAsync();
             await NetworkService.InitializeAsync();
-            
+
             isOnline = await NetworkService.IsOnlineAsync();
             NetworkService.OnStatusChanged += HandleStatusChanged;
 
             var isSetup = await SystemService.GetSetupStatusAsync();
-            if (!isSetup)
-            {
-                Navigation.NavigateTo("/setup", true);
-                return;
-            }
+            if (!isSetup) { Navigation.NavigateTo("/setup", true); return; }
 
             var name = await SystemService.GetCompanyNameAsync();
-            if (!string.IsNullOrWhiteSpace(name))
-            {
-                companyName = name;
-            }
+            if (!string.IsNullOrWhiteSpace(name)) companyName = name;
 
             try
             {
@@ -117,11 +163,12 @@
                 if (state.User.Identity?.IsAuthenticated == true)
                 {
                     await LoadLicenseInfo();
+                    // Kick off periodic license validation (non-blocking)
+                    _ = LicenseValidation.EnsureValidatedAsync();
                 }
             }
             catch { }
 
-            // Update client info for audit logs
             await UpdateClientInfo();
         }
         catch (Exception ex)
@@ -132,6 +179,8 @@
         BackgroundService.Start();
     }
 
+    // ── Auth & license ────────────────────────────────────────────────────────
+
     private async void OnAuthStateChanged(Task<AuthenticationState> task)
     {
         try
@@ -140,7 +189,8 @@
             if (state.User.Identity?.IsAuthenticated == true)
             {
                 await LoadLicenseInfo();
-                StateHasChanged();
+                _ = LicenseValidation.EnsureValidatedAsync();
+                await InvokeAsync(StateHasChanged);
             }
         }
         catch { }
@@ -150,26 +200,50 @@
     {
         try
         {
-            var licenseInfo = await SystemService.GetLicenseInfoAsync();
-            if (licenseInfo != null && !string.IsNullOrEmpty(licenseInfo.Tier))
-            {
-                licenseTier = licenseInfo.Tier;
-            }
+            var info = await SystemService.GetLicenseInfoAsync();
+            if (info != null && !string.IsNullOrEmpty(info.Tier))
+                licenseTier = info.Tier;
         }
-        catch
-        {
-            // Ignore license fetch error
-        }
+        catch { }
     }
 
-    private void HandleThemeChanged(string theme)
+    private void OnLicenseStateChanged(LicenseValidationState state)
     {
+        licenseState = state;
+        if (!string.IsNullOrEmpty(state.Tier))
+            licenseTier = state.Tier;
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleSystemThemeChanged(bool isDark)
+    // ── Theme & network ───────────────────────────────────────────────────────
+
+    private void HandleThemeChanged(string _)   => InvokeAsync(StateHasChanged);
+    private void HandleSystemThemeChanged(bool _) => InvokeAsync(StateHasChanged);
+
+    private void HandleStatusChanged(bool status)
     {
+        isOnline = status;
         InvokeAsync(StateHasChanged);
+        if (!isOnline) NotificationService.ShowError("You are offline. Some features may be unavailable.");
+        else           NotificationService.ShowSuccess("You are back online.");
+    }
+
+    // ── Actions ───────────────────────────────────────────────────────────────
+
+    private async Task Logout()
+    {
+        await UserService.LogoutAsync();
+        if (AuthStateProvider is CustomAuthenticationStateProvider ca) ca.NotifyUserLogout();
+        Navigation.NavigateTo("/login");
+    }
+
+    private void OpenHelp()      => helpModal?.Open();
+    private void ToggleSidebar() => sidebarOpen = !sidebarOpen;
+    private void GoToSettings()  => Navigation.NavigateTo("/settings");
+
+    private async Task RetryLicenseCheck()
+    {
+        await LicenseValidation.ForceCheckAsync();
     }
 
     private async Task UpdateClientInfo()
@@ -177,54 +251,19 @@
         try
         {
             var ua = await JS.InvokeAsync<string>("getUserAgent");
-            // In a real web app we might use an IP service, but for this desktop app we'll just use a placeholder or local
             await SystemService.UpdateClientInfoAsync("127.0.0.1", ua);
         }
-        catch (Exception)
-        {
-             // Ignore client info update failures
-        }
+        catch { }
     }
 
-    private void HandleStatusChanged(bool status)
-    {
-        isOnline = status;
-        InvokeAsync(StateHasChanged);
-        if (!isOnline)
-        {
-            NotificationService.ShowError("You are offline. Some features may be unavailable.");
-        }
-        else
-        {
-            NotificationService.ShowSuccess("You are back online.");
-        }
-    }
-
-    private async Task Logout()
-    {
-        await UserService.LogoutAsync();
-        if (AuthStateProvider is CustomAuthenticationStateProvider customAuth)
-        {
-            customAuth.NotifyUserLogout();
-        }
-        Navigation.NavigateTo("/login");
-    }
-
-    private void OpenHelp()
-    {
-        helpModal?.Open();
-    }
-
-    private void ToggleSidebar()
-    {
-        sidebarOpen = !sidebarOpen;
-    }
+    // ── Dispose ───────────────────────────────────────────────────────────────
 
     public void Dispose()
     {
-        ThemeService.ThemeChanged -= HandleThemeChanged;
-        ThemeService.SystemThemeChanged -= HandleSystemThemeChanged;
-        NetworkService.OnStatusChanged -= HandleStatusChanged;
+        ThemeService.ThemeChanged              -= HandleThemeChanged;
+        ThemeService.SystemThemeChanged        -= HandleSystemThemeChanged;
+        NetworkService.OnStatusChanged         -= HandleStatusChanged;
         AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
+        LicenseValidation.StateChanged         -= OnLicenseStateChanged;
     }
 }

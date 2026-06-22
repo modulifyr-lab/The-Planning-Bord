@@ -90,48 +90,48 @@ pub async fn get_attendances(state: State<'_, AppState>, token: String) -> Resul
 
 #[tauri::command]
 pub async fn clock_in(state: State<'_, AppState>, mut attendance: Attendance, token: String) -> Result<i64, String> {
-    println!("hr.clock_in: Attempting to clock in user with token");
+    tracing::debug!("hr.clock_in: Attempting to clock in user with token");
     let user = check_auth(&state, &token, vec![]).await?;
-    println!("hr.clock_in: User {:?} authenticated successfully", user.id);
+    tracing::info!("hr.clock_in: User {:?} authenticated successfully", user.id);
     let db = state.db.read().await;
     
     if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
         attendance.employee_id = emp.id;
-        println!("hr.clock_in: Found employee {} for user {:?}", emp.id.unwrap_or(0), user.id);
+        tracing::debug!("hr.clock_in: Found employee {} for user {:?}", emp.id.unwrap_or(0), user.id);
     } else {
-        println!("hr.clock_in: Error - No employee record found for user {:?}", user.id);
+        tracing::debug!("hr.clock_in: Error - No employee record found for user {:?}", user.id);
         return Err("No employee record found for this user.".to_string());
     }
     
     let id = db.clock_in(attendance.clone()).await.map_err(|e| {
-        println!("hr.clock_in: Database error - {}", e);
+        tracing::debug!("hr.clock_in: Database error - {}", e);
         e
     })?;
-    println!("hr.clock_in: Successfully clocked in with ID: {}", id);
+    tracing::debug!("hr.clock_in: Successfully clocked in with ID: {}", id);
     let _ = db.log_activity(user.id, "clock_in".to_string(), "Attendance".to_string(), Some("Attendance".to_string()), Some(id as i32), Some(format!("Clocked in: {}", attendance.check_in)), None, None).await;
     Ok(id)
 }
 
 #[tauri::command]
 pub async fn clock_out(state: State<'_, AppState>, mut attendance: Attendance, token: String) -> Result<(), String> {
-    println!("hr.clock_out: Attempting to clock out user with token");
+    tracing::debug!("hr.clock_out: Attempting to clock out user with token");
     let user = check_auth(&state, &token, vec![]).await?;
-    println!("hr.clock_out: User {:?} authenticated successfully", user.id);
+    tracing::info!("hr.clock_out: User {:?} authenticated successfully", user.id);
     let db = state.db.read().await;
     
     if let Some(emp) = db.get_employee_by_email(user.email.clone()).await? {
         attendance.employee_id = emp.id;
-        println!("hr.clock_out: Found employee {} for user {:?}", emp.id.unwrap_or(0), user.id);
+        tracing::debug!("hr.clock_out: Found employee {} for user {:?}", emp.id.unwrap_or(0), user.id);
     } else {
-        println!("hr.clock_out: Error - No employee record found for user {:?}", user.id);
+        tracing::debug!("hr.clock_out: Error - No employee record found for user {:?}", user.id);
         return Err("No employee record found for this user.".to_string());
     }
     
     db.clock_out(attendance.clone()).await.map_err(|e| {
-        println!("hr.clock_out: Database error - {}", e);
+        tracing::debug!("hr.clock_out: Database error - {}", e);
         e
     })?;
-    println!("hr.clock_out: Successfully clocked out");
+    tracing::debug!("hr.clock_out: Successfully clocked out");
     let _ = db.log_activity(user.id, "clock_out".to_string(), "Attendance".to_string(), Some("Attendance".to_string()), None, Some(format!("Clocked out: {}", attendance.check_out.unwrap_or_default())), None, None).await;
     Ok(())
 }

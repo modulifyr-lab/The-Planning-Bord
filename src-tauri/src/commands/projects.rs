@@ -16,32 +16,32 @@ pub async fn get_project_profitability(state: State<'_, AppState>, project_id: i
 
 #[tauri::command]
 pub async fn add_project(state: State<'_, AppState>, project: Project, token: String) -> Result<i64, String> {
-    println!("projects.add_project: Attempting to add project '{}' with status '{}'", project.name, project.status);
+    tracing::debug!("projects.add_project: Attempting to add project '{}' with status '{}'", project.name, project.status);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("projects.add_project: User authenticated - ID: {:?}", user.id);
+    tracing::info!("projects.add_project: User authenticated - ID: {:?}", user.id);
     let db = state.db.read().await;
-    println!("projects.add_project: Adding project to database...");
+    tracing::debug!("projects.add_project: Adding project to database...");
     let id = db.add_project(project.clone()).await.map_err(|e| {
-        println!("projects.add_project: Database error - {}", e);
+        tracing::debug!("projects.add_project: Database error - {}", e);
         e
     })?;
-    println!("projects.add_project: Project added successfully with ID: {}", id);
+    tracing::info!("projects.add_project: Project added successfully with ID: {}", id);
     let _ = db.log_activity(user.id, "create".to_string(), "ProjectManagement".to_string(), Some("Project".to_string()), Some(id as i32), Some(format!("Added project: {}", project.name)), None, None).await;
     Ok(id)
 }
 
 #[tauri::command]
 pub async fn update_project(state: State<'_, AppState>, project: Project, token: String) -> Result<(), String> {
-    println!("projects.update_project: Attempting to update project '{}' (ID: {:?})", project.name, project.id);
+    tracing::debug!("projects.update_project: Attempting to update project '{}' (ID: {:?})", project.name, project.id);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("projects.update_project: User authenticated - ID: {:?}", user.id);
+    tracing::info!("projects.update_project: User authenticated - ID: {:?}", user.id);
     let db = state.db.read().await;
-    println!("projects.update_project: Updating project in database...");
+    tracing::debug!("projects.update_project: Updating project in database...");
     db.update_project(project.clone()).await.map_err(|e| {
-        println!("projects.update_project: Database error - {}", e);
+        tracing::debug!("projects.update_project: Database error - {}", e);
         e
     })?;
-    println!("projects.update_project: Project updated successfully");
+    tracing::info!("projects.update_project: Project updated successfully");
     let _ = db.log_activity(user.id, "update".to_string(), "ProjectManagement".to_string(), Some("Project".to_string()), project.id, Some(format!("Updated project: {}", project.name)), None, None).await;
     Ok(())
 }

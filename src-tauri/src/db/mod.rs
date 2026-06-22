@@ -238,6 +238,7 @@ pub trait Database: Send + Sync {
     async fn add_gl_account(&self, account: GlAccount) -> Result<i64, String>;
     async fn get_gl_entries(&self, start_date: Option<String>, end_date: Option<String>) -> Result<Vec<GlEntry>, String>;
     async fn add_gl_entry(&self, entry: GlEntry) -> Result<i64, String>;
+    async fn get_invoice_aging(&self) -> Result<Vec<InvoiceAgingBucket>, String>;
 
     // ERP - Purchase Orders
     async fn get_purchase_orders(&self) -> Result<Vec<PurchaseOrder>, String>;

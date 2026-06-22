@@ -1,8 +1,10 @@
 # 🗂️ The Planning Bord — Full Application Analysis
 
+> **Updated:** This document reflects the current state of the codebase as of the latest commit. Module counts, integration status, and roadmap items have been verified against the actual source.
+
 ## Overview
 
-**The Planning Bord** is an enterprise-grade ERP desktop application built on **Blazor WebAssembly (C#)** + **Rust (Tauri v2)** + **PostgreSQL**. It currently has **33 pages**, **34 services**, and **14 model files** covering a wide range of business needs. The architecture is well-structured, with clear service-interface separation and role-based access control (RBAC).
+**The Planning Bord** is an enterprise-grade ERP desktop application built on **Blazor WebAssembly (C#)** + **Rust (Tauri v2)** + **PostgreSQL**. It currently has **37 pages**, **38 services**, **18 model files**, and **57 database tables** covering a wide range of business needs. The architecture is well-structured, with clear service-interface separation and role-based access control (RBAC).
 
 ---
 
@@ -10,23 +12,27 @@
 
 | Module | Status | Tier |
 |---|---|---|
-| Dashboard | ✅ Customizable widgets | Enterprise |
+| Dashboard | ✅ Customizable widgets (persisted) | Enterprise |
 | Clients | ✅ CRM basics | All |
-| Inventory | ✅ Products, BOM, velocity | Product |
+| CRM Pipeline | ✅ Visual Kanban sales funnel | Professional+ |
+| Inventory | ✅ Products, BOM, velocity, batches | Product |
 | Suppliers | ✅ Vendor DB | Product |
-| Purchase Orders | ✅ Procurement flow | Product |
-| Sales Orders | ✅ Quote-to-order | Product |
+| Purchase Orders | ✅ Procurement flow with GL posting | Product |
+| Sales Orders | ✅ Quote-to-order with shipment GL | Product |
+| Quotes | ✅ Quote builder with one-click convert | Service |
 | Services | ✅ Service catalog | Service |
 | Contracts | ✅ Contract lifecycle | Service |
-| Quotes | ✅ Quote builder | Service |
-| Time Tracking | ✅ Clock in/out | Service |
+| Time Tracking | ✅ Clock in/out with late/early detection | Service |
 | Resource Planning | ✅ Staff allocation | Service |
 | Tools | ✅ Equipment tracking | All |
+| Assets | ✅ Asset tracking with depreciation | All |
+| Calendar | ✅ Shared schedule view | All |
+| SLA Tracking | ✅ SLA monitoring & breach alerts | Professional+ |
 | Employees | ✅ HR records + RBAC | Multi-user |
-| Finance | ✅ GL, invoices, payments | Professional+ |
-| General Ledger | ✅ Double-entry | Professional+ |
+| Finance | ✅ GL, invoices, payments, aging | Professional+ |
+| General Ledger | ✅ Double-entry with auto-posting | Professional+ |
 | Projects | ✅ Gantt, phases, milestones | All |
-| Project Profitability | ✅ Revenue vs cost | All |
+| Project Profitability | ✅ Revenue vs cost (time tracking fed) | All |
 | Tasks | ✅ Personal tasks | All |
 | Attendance | ✅ Work hour records | Multi-user |
 | Reports | ✅ Basic reporting | Multi-user |
@@ -55,29 +61,29 @@
 
 ## ⚠️ Integration Gaps & Issues Found
 
-### 1. Finance ↔ Other Modules: Weak Coupling
-- **Invoices** in [Finance.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Finance.razor) use free-text `CustomerName` (string) instead of a linked `ClientId`. This means **invoices are not tied to actual client records**.
+### 1. Finance ↔ Other Modules: Partially Wired
+- ✅ **Invoices** are now linked to `ClientId` (dropdown in UI) and the `invoices` table has a `client_id` foreign key. Invoice creation auto-posts Dr AR (1100) / Cr Revenue (4000) to the GL.
+- ✅ **Sales Order shipment** auto-posts COGS (5000) + Inventory (1200) + AR (1100) + Revenue (4000) to the GL.
+- ⚠️ **Purchase Order receive** has GL posting logic but uses **buggy column names** (`entry_date` instead of `transaction_date`, `reference` instead of `reference_type`/`reference_id`) — **Phase 1 fix in progress**.
 - **Payments** have no link to invoices, sales orders, or purchase orders — they're standalone.
-- **Sales Orders** and **Quotes** create revenue but don't auto-post to the **General Ledger**.
-- **Purchase Orders** don't auto-trigger expense entries in the GL.
 - **Project Profitability** pulls revenue and cost separately but doesn't link to actual GL accounts.
 
-### 2. Time Tracking ↔ Projects / Payroll: Disconnected
-- Time tracking entries exist but **don't feed back into project cost calculations** in [ProjectProfitability](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs#131-160).
+### 2. Time Tracking ↔ Projects / Payroll: Partially Connected
+- ✅ Time tracking entries now feed into project cost calculations via `get_project_profitability`.
 - No payroll calculation from time tracking + employee salary rates.
 - Attendance is tracked separately from time tracking — **two separate systems for overlapping data**.
 
-### 3. Inventory ↔ Finance: No Automatic Costing
-- Creating a sales order depletes inventory conceptually, but **no COGS (Cost of Goods Sold) journal entry is posted**.
-- Purchase order receipts don't increase inventory asset value in the GL.
+### 3. Inventory ↔ Finance: Shipment Auto-Costing Done
+- ✅ Sales order **shipment** decrements inventory and posts COGS to the GL.
+- ⚠️ Purchase order receipts increase inventory quantity but the GL posting has buggy column names (see #1).
 
 ### 4. Complaints ↔ Projects / Clients: Isolated
 - Complaints are standalone — **no link to a specific Client, Project, or Contract**.
 - Cannot escalate a complaint into a task or project.
 
-### 5. Dashboard: Limited Intelligence
-- The hardcoded `▲ 12% vs last month` trend indicator on the Inventory Turnover widget is a **static placeholder**.
-- Dashboard widget visibility preferences are **not persisted** (reset on page reload).
+### 5. Dashboard: Persistence Done, Intelligence Still Limited
+- ✅ Dashboard widget visibility preferences are **persisted to `dashboard_configs` table** and survive page reloads.
+- The hardcoded `▲ 12% vs last month` trend indicator on some widgets is still a **static placeholder**.
 - Missing real-time data refresh.
 
 ### 6. Workflows: Limited Entity Coverage
@@ -88,36 +94,39 @@
 - [Reports.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Reports.razor) exists but is notably small (12KB). It likely shows mostly placeholder/summary data.
 - No drill-down reports, no date range filtering, no export.
 
-### 8. Quotes ↔ Sales Orders: No Auto-Conversion
-- Quotes are built but **converting a quote to a sales order is manual** — no one-click "Accept Quote → Create Order" flow.
+### 8. Quotes ↔ Sales Orders: Auto-Conversion Done
+- ✅ Quotes can be converted to sales orders in one click via `ConvertQuoteToOrder` in [Quotes.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Quotes.razor).
 
 ---
 
 ## 🚀 Enhancements for Existing Modules
 
 ### Finance Module
-- **Link invoices to Client records** — replace `CustomerName` free-text with a `ClientId` dropdown.
-- **Auto-post GL entries** when payments, invoices, sales orders, and purchase orders are created/updated.
-- **Invoice aging** — categorize unpaid invoices into 0-30, 30-60, 60-90, 90+ day buckets.
+- ✅ **Link invoices to Client records** — `client_id` dropdown is wired in the UI and DB.
+- ✅ **Auto-post GL entries for invoices** — Dr AR (1100) / Cr Revenue (4000) posted on invoice creation.
+- ✅ **Auto-post GL entries for SO shipments** — COGS (5000) + Inventory (1200) + AR (1100) + Revenue (4000) posted on shipment.
+- ✅ **Invoice aging** — categorized into 0-30, 30-60, 60-90, 90+ day buckets in Finance.razor.
+- ⚠️ **Fix PO receive GL posting** — uses wrong column names (`entry_date` vs `transaction_date`, `reference` vs `reference_type`/`reference_id`). **Phase 1 in progress.**
 - **Budget vs Actual tracking** per GL account.
 - **Multi-currency support** (model has `Currency` field but UI doesn't use it fully).
 - **Tax management** — configurable tax rates by region/type.
 
 ### Projects Module
-- **Estimated vs Actual Hours** on project tasks (hooking into time tracking).
+- ✅ **Estimated vs Actual Hours** — project profitability now feeds from time tracking entries.
 - **Project budget tracking** — set a budget on the project, track spend from time entries + expenses.
 - **Client portal view** — read-only project status for clients.
 - **Sub-tasks** — `ParentTaskId` exists in the model but there's no UI for it.
 - **File attachments** on tasks and projects.
 
 ### Inventory Module
-- **Batch/Lot tracking** — model likely has this, UI should expose it better.
+- **Batch/Lot tracking** — model has `inventory_batches`, UI should expose it better.
 - **Inventory valuation methods** (FIFO, LIFO, Weighted Average).
 - **Multi-warehouse/location** support.
 - **Product bundles/kits** — auto-explode BOM when selling.
 
 ### HR Module
-- **Leave management** — vacation, sick leave requests and approvals.
+- ✅ **Leave management** — `leave_requests` table exists with status tracking; UI is in TimeTracking/HR. **Standalone page is Phase 1.**
+- ✅ **Expense management** — `expenses` table exists with approval status. **Standalone page is Phase 1.**
 - **Employee performance reviews** — KPI tracking.
 - **Payroll processing** — calculate gross pay from attendance + salary rates.
 - **Org chart visualization** — manager-subordinate relationships.
@@ -129,7 +138,7 @@
 - **Workflow run history** — log each execution with status and results.
 
 ### Dashboard Module
-- **Persist widget layout** to database (use the existing [DashboardConfig](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs#41-58) model in [EnterpriseModels.cs](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs)).
+- ✅ **Persist widget layout** to database via `DashboardConfig` model.
 - **Real dynamic trend calculations** — compare current period to prior period.
 - **Drill-down** on any widget card (click a number → navigate to filtered list).
 - **Role-specific default dashboards** — CEO sees revenue/employees, Manager sees projects/tasks.
@@ -144,54 +153,29 @@
 
 ## 🆕 Recommended New Modules
 
-### 1. 📋 CRM Pipeline (Sales Pipeline)
-A visual Kanban-style sales funnel to track leads from prospect → qualified → negotiation → won/lost.
-- Stages: Lead, Qualified, Proposal, Negotiation, Won, Lost.
-- Link to existing Clients, Quotes, and Contracts.
-- **Win rate** and **average deal size** metrics for the Dashboard.
+### ✅ Implemented (formerly listed as future)
+- **📋 CRM Pipeline** — `CrmPipeline.razor` with Kanban funnel, linked to Clients, Quotes, and Contracts.
+- **📦 Asset Management** — `Assets.razor` with depreciation calculation and GL auto-posting.
+- **🔔 SLA Tracking** — `SlaTracking.razor` with breach monitoring and contract linkage.
+- **📅 Calendar / Schedule View** — `Calendar.razor` aggregating milestones, attendance, tasks, and contract renewals.
 
-### 2. 📦 Asset Management
-Track company physical assets beyond just "tools" — equipment, vehicles, IT assets.
-- **Depreciation calculation** — post depreciation expense to GL automatically.
-- **Maintenance schedules** — integrated with Scheduled Tasks.
-- **Asset history** — who used it, when, and for how long.
+### Still Recommended
 
-### 3. 🔔 SLA / Service Level Agreement Tracking
-For service businesses, track response/resolution times for client issues.
-- Define SLAs per service tier or contract.
-- Auto-escalate overdue complaints using the Workflows engine.
-- **SLA breach dashboard** widget.
-
-### 4. 💬 Client Portal (Self-Service)
+### 1. 💬 Client Portal (Self-Service)
 Give clients read-only access to their projects, invoices, and quotes.
 - View project status and tasks.
 - Download/approve invoices.
 - Accept/reject quotes digitally.
 - Requires a separate authentication route.
 
-### 5. 📊 Business Intelligence (Analytics)
+### 2. 📊 Business Intelligence (Analytics)
 A richer analytics page beyond the current Reports.
 - Revenue breakdown by client, project, product, employee.
 - Trend charts (monthly/quarterly/yearly).
 - **Forecast** — project future revenue from existing contracts.
 - Heat maps for employee utilization.
 
-### 6. 🧾 Expense Management
-For employees to submit expenses for approval and reimbursement.
-- Submit expense with receipt photo.
-- Approval workflow (use existing Approvals module).
-- Auto-post approved expenses to GL.
-- Link expenses to Projects for cost tracking.
-
-### 7. 📅 Calendar / Schedule View
-A shared calendar aggregating:
-- Project milestones and deadlines.
-- Employee attendance/leave.
-- Scheduled tasks (cron events).
-- Contract renewal dates.
-- Quote expiry dates.
-
-### 8. 🤖 AI Assistant (Business Insights)
+### 3. 🤖 AI Assistant (Business Insights)
 Leverage an LLM API (e.g., OpenAI/Gemini) to provide:
 - Natural language querying of business data ("What are my top 5 clients by revenue?").
 - Automatic anomaly detection (unusual expense, sudden drop in sales).
@@ -202,18 +186,21 @@ Leverage an LLM API (e.g., OpenAI/Gemini) to provide:
 
 ## 🔗 Cross-Module Integration Improvements
 
-| From | To | Integration Needed |
-|---|---|---|
-| Sales Order (confirmed) | Finance GL | Auto-post revenue journal entry |
-| Purchase Order (received) | Finance GL | Auto-post inventory/expense entry |
-| Purchase Order (received) | Inventory | Auto-increase stock quantity |
-| Quote (accepted) | Sales Order | One-click conversion |
-| Time Tracking entry | Project Profitability | Add actual labor cost to project |
-| Complaint (escalated) | Task/Project | Create linked task automatically |
-| Contract (near expiry) | Notification + Workflow | Trigger renewal reminder |
-| Invoice (overdue) | Notification | Auto-remind client (via email/workflow) |
-| Payroll run | Finance GL | Post salary expense automatically |
-| Expense (approved) | Finance GL + Project | Post to ledger and project cost |
+| From | To | Status | Notes |
+|---|---|---|---|
+| Sales Order (shipped) | Finance GL | ✅ Done | Auto-posts COGS + Inventory + AR + Revenue |
+| Invoice (created) | Finance GL | ✅ Done | Auto-posts Dr AR (1100) / Cr Revenue (4000) |
+| Purchase Order (received) | Finance GL | ⚠️ Buggy | GL entry created but uses wrong column names — Phase 1 fix |
+| Purchase Order (received) | Inventory | ✅ Done | Auto-increases stock quantity |
+| Quote (accepted) | Sales Order | ✅ Done | One-click `ConvertQuoteToOrder` |
+| Time Tracking entry | Project Profitability | ✅ Done | `get_project_profitability` includes labor cost |
+| Invoice → Client | CRM | ✅ Done | `client_id` FK on invoices table |
+| Dashboard widgets | DB | ✅ Done | Persisted via `DashboardConfig` model |
+| Complaint (escalated) | Task/Project | ❌ Open | Create linked task automatically |
+| Contract (near expiry) | Notification + Workflow | ❌ Open | Trigger renewal reminder |
+| Invoice (overdue) | Notification | ❌ Open | Auto-remind client (via email/workflow) |
+| Payroll run | Finance GL | ❌ Open | Post salary expense automatically |
+| Expense (approved) | Finance GL + Project | ❌ Open | Post to ledger and project cost |
 
 ---
 
@@ -221,7 +208,7 @@ Leverage an LLM API (e.g., OpenAI/Gemini) to provide:
 
 1. **Shared `AppState` service** — a global state container (like Blazor StateContainer pattern) to broadcast cross-module changes (e.g., new invoice → Dashboard refresh).
 2. **Search service enhancement** — the `SearchService` likely needs to search across entities. Implement a unified global search bar in the nav.
-3. **Persist Dashboard widget settings** — the [DashboardConfig](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs#41-58) model in [EnterpriseModels.cs](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs) already exists but is not wired up.
+3. ✅ **Persist Dashboard widget settings** — the [DashboardConfig](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Models/EnterpriseModels.cs#41-58) model is now fully wired via `get_dashboard_configs` / `save_dashboard_config`.
 4. **Component extraction** — large page files ([Projects.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Projects.razor) at 109KB, [Inventory.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Inventory.razor) at 52KB, [Settings.razor](file:///d:/Projects/The%20planning%20bord%20collection/The-Planning-Bord/src/Pages/Settings.razor) at 74KB) should extract modals and tabs into Blazor components to improve maintainability.
 5. **Optimistic UI updates** — instead of re-fetching all data after every mutation, update the local list in-memory first.
 6. **Offline mode** — since it's a desktop app, add a SQLite fallback when PostgreSQL is unreachable.
@@ -231,26 +218,24 @@ Leverage an LLM API (e.g., OpenAI/Gemini) to provide:
 
 ## 📋 Priority Roadmap Suggestion
 
-### Phase 1 — Integration Fixes (High ROI, Low Effort)
-- [✔️] Link Finance invoices to actual Client records
-- [✔️] Quote → Sales Order one-click conversion
-- [✔️] Time tracking → Project profitability feed
-- [✔️] Persist Dashboard widget layout to DB
+### Phase 1 — Integration Fixes & Core Enhancements (In Progress)
+- [✅] Link Finance invoices to actual Client records
+- [✅] Quote → Sales Order one-click conversion
+- [✅] Time tracking → Project profitability feed
+- [✅] Persist Dashboard widget layout to DB
+- [✅] Invoice aging UI (buckets in Finance.razor)
+- [🔄] Fix PO receive GL posting (buggy column names: `entry_date` vs `transaction_date`, `reference` vs `reference_type`/`reference_id`)
+- [🔄] Add standalone Expense Management page
+- [🔄] Add standalone Leave Management page
 
-### Phase 2 — Module Enhancements (Medium Effort)
-- [✔️] Leave Management (HR)
-- [✔️] Expense Management with approval flow
-- [✔️] Invoice aging + automated reminders
-- [✔️] Reports with export (CSV/PDF)
-
-### Phase 3 — New Modules (High Value)
-- [✔️] CRM Pipeline / Sales Funnel
-- [✔️] Calendar / Schedule view
-- [✔️] Asset Management with depreciation
-- [✔️] SLA Tracking for service contracts
-
-### Phase 4 — Advanced (Future)
+### Phase 2 — Module Enhancements (Planned)
+- [ ] Budget vs Actual tracking per GL account
+- [ ] Reports with export (CSV/PDF) and date range filtering
+- [ ] Visual workflow builder
 - [ ] Client Portal (external access)
-- [ ] AI Business Assistant
+
+### Phase 3 — Advanced Analytics (Future)
 - [ ] Business Intelligence dashboards
+- [ ] AI Business Assistant
+- [ ] Forecasting from existing contracts
 - [ ] Mobile app improvements via embedded API

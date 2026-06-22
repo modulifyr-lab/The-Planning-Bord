@@ -1,5 +1,5 @@
+use crate::secure_storage::SecureStorage;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::PathBuf;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -17,19 +17,28 @@ pub struct DbConfig {
 
 impl DbConfig {
     pub fn load(app_dir: &PathBuf) -> Option<Self> {
-        // DEV HACK: Use a different config file to simulate fresh install
-        let config_path = app_dir.join("db_config_v2.json");
-        if config_path.exists() {
-            if let Ok(content) = fs::read_to_string(config_path) {
-                return serde_json::from_str(&content).ok();
-            }
-        }
-        None
+        let config_path = app_dir.join("db_config_v2.enc");
+        SecureStorage::read_json(&config_path)
     }
 
     pub fn save(&self, app_dir: &PathBuf) -> Result<(), String> {
-        let config_path = app_dir.join("db_config_v2.json");
-        let content = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        fs::write(config_path, content).map_err(|e| e.to_string())
+        let config_path = app_dir.join("db_config_v2.enc");
+        SecureStorage::write_json(&config_path, self)
+    }
+
+    /// Migration helper: load from old plaintext format and migrate to encrypted.
+    pub fn migrate_from_plaintext(app_dir: &PathBuf) -> Option<Self> {
+        let old_path = app_dir.join("db_config_v2.json");
+        if old_path.exists() {
+            if let Ok(content) = std::fs::read_to_string(&old_path) {
+                if let Ok(config) = serde_json::from_str::<Self>(&content) {
+                    let _ = config.save(app_dir);
+                    let _ = std::fs::remove_file(&old_path);
+                    tracing::info!("Migrated db_config from plaintext to encrypted storage");
+                    return Some(config);
+                }
+            }
+        }
+        None
     }
 }

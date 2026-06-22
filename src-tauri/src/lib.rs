@@ -6,6 +6,13 @@ pub mod security;
 pub mod api;
 pub mod commands;
 pub mod automation_engine;
+pub mod error;
+pub mod secure_storage;
+pub mod rate_limiter;
+pub mod anti_debug;
+pub mod hardware_id;
+pub mod cert_pinning;
+pub mod integrity;
 
 use rand::Rng;
 use tauri::{State, Manager};
@@ -21,6 +28,9 @@ use std::env;
 use std::str::FromStr; // For cron parsing
 use chrono::TimeZone; // For datetime operations
 use cron::Schedule;
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use api::ApiState;
 
 pub use commands::*;
 
@@ -140,6 +150,7 @@ struct FeedbackSubmission {
 
 use std::sync::atomic::{AtomicBool, Ordering};
 static API_SERVER_RUNNING: AtomicBool = AtomicBool::new(false);
+static API_SERVER_HANDLE: Lazy<Mutex<Option<tokio::task::JoinHandle<()>>>> = Lazy::new(|| Mutex::new(None));
 
 #[derive(Serialize)]
 struct ApiServerStatus {
@@ -336,20 +347,60 @@ async fn submit_feedback(state: State<'_, AppState>, feedback: FeedbackSubmissio
     let feedback_string = serde_json::to_string_pretty(&feedback_json).map_err(|e| e.to_string())?;
     std::fs::write(&feedback_file, feedback_string).map_err(|e| e.to_string())?;
     
-    println!("Feedback received: {} - {}", feedback.feedback_type, feedback.title);
+    tracing::info!("Feedback received: {} - {}", feedback.feedback_type, feedback.title);
     
     Ok(())
 }
 
 #[tauri::command]
 async fn start_api_server(state: State<'_, AppState>, port: Option<u16>) -> Result<ApiServerStatus, String> {
-    Ok(ApiServerStatus { running: false, port: port.unwrap_or(5000) })
+    if API_SERVER_RUNNING.load(Ordering::SeqCst) {
+        return Ok(ApiServerStatus { running: true, port: port.unwrap_or(5000) });
+    }
+
+    let port = port.unwrap_or(5000);
+    let api_state = ApiState {
+        db: state.db.clone(),
+        jwt_secret: state.jwt_secret.clone(),
+    };
+
+    let handle = tokio::spawn(async move {
+        let addr = format!("0.0.0.0:{}", port);
+        let listener = match tokio::net::TcpListener::bind(&addr).await {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::error!("Failed to bind API server to {}: {}", addr, e);
+                API_SERVER_RUNNING.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+
+        tracing::info!("REST API server started on {}", addr);
+        API_SERVER_RUNNING.store(true, Ordering::SeqCst);
+
+        let router = api::create_router(api_state);
+
+        if let Err(e) = axum::serve(listener, router).await {
+            tracing::error!("API server error: {}", e);
+        }
+
+        API_SERVER_RUNNING.store(false, Ordering::SeqCst);
+        tracing::info!("REST API server stopped");
+    });
+
+    *API_SERVER_HANDLE.lock() = Some(handle);
+
+    Ok(ApiServerStatus { running: true, port })
 }
 
 #[tauri::command]
 fn stop_api_server() -> Result<(), String> {
+    let mut handle = API_SERVER_HANDLE.lock();
+    if let Some(h) = handle.take() {
+        h.abort();
+        tracing::info!("REST API server stopped");
+    }
     API_SERVER_RUNNING.store(false, Ordering::SeqCst);
-    println!("REST API server stopped");
     Ok(())
 }
 
@@ -363,20 +414,40 @@ fn get_api_server_status() -> ApiServerStatus {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tracing_subscriber::fmt::init();
+    
     dotenv::dotenv().ok();
     
     let release_mode = !cfg!(debug_assertions);
-    let developer_key = std::env::var("DEVELOPER_KEY")
-        .unwrap_or_else(|_| "default_dev_key_change_in_production".to_string());
+    let developer_key = if release_mode {
+        match std::env::var("DEVELOPER_KEY") {
+            Ok(key) => key,
+            Err(_) => {
+                tracing::error!("FATAL: DEVELOPER_KEY environment variable must be set in release builds. Exiting.");
+                eprintln!("FATAL: DEVELOPER_KEY environment variable must be set in release builds.");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        std::env::var("DEVELOPER_KEY").unwrap_or_else(|_| "dev_only_not_for_production".to_string())
+    };
     
     if let Err(e) = security::initialize_security(&developer_key, release_mode) {
-        eprintln!("Security initialization warning: {}", e);
+        tracing::error!("Security initialization failed: {}. Exiting.", e);
+        eprintln!("Security initialization failed: {}. Exiting.", e);
+        std::process::exit(1);
     }
+    
+    // Anti-debugging / anti-tampering enforcement
+    anti_debug::enforce_anti_debug();
+    
+    // Code integrity verification
+    integrity::verify_code_integrity();
     
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            println!("Starting application setup hook...");
+            tracing::debug!("Starting application setup hook...");
             let app_handle = app.handle();
             let app_data_dir = crate::app_data_dir(&app_handle);
             
@@ -386,11 +457,14 @@ pub fn run() {
             
             let db: Box<dyn Database + Send + Sync>;
             
+            // Migrate old plaintext config if present
+            let _ = DbConfig::migrate_from_plaintext(&app_data_dir);
+            
             if let Some(mut config) = DbConfig::load(&app_data_dir) {
-                println!("Loaded DB config: {:?}", config);
+                tracing::info!("Loaded DB config: {:?}", config);
                  
                  let conn = if config.db_type == db::config::DbType::Embedded {
-                    println!("Starting embedded Postgres...");
+                    tracing::debug!("Starting embedded Postgres...");
                     let handle = app.handle().clone();
                     match tauri::async_runtime::block_on(async move {
                         setup::embedded::start_embedded_postgres(&handle).await
@@ -401,7 +475,7 @@ pub fn run() {
                             c
                         }
                         Err(e) => {
-                            println!("Failed to start embedded Postgres: {}", e);
+                            tracing::debug!("Failed to start embedded Postgres: {}", e);
                             add_connect_timeout(&config.connection_string)
                         }
                     }
@@ -413,73 +487,94 @@ pub fn run() {
                 if let Err(e) = tauri::async_runtime::block_on(async move {
                     db::postgres_init::init_db(&conn_clone).await
                 }) {
-                    println!("Postgres init error: {:?}", e);
-                    println!("Critical Error: Failed to initialize Postgres database. Application is in Error State.");
+                    tracing::debug!("Postgres init error: {:?}", e);
+                    tracing::debug!("Critical Error: Failed to initialize Postgres database. Application is in Error State.");
                 }
 
                 match PostgresDatabase::new(&conn) {
                     Ok(pg_db) => { 
                         db = Box::new(pg_db); 
-                        println!("Postgres database object created successfully.");
+                        tracing::info!("Postgres database object created successfully.");
                     }
                     Err(e) => {
-                        println!("Postgres connect error: {}", e);
-                        println!("Critical Error: Failed to connect to configured Postgres database. Application is in Error State.");
-                        db = Box::new(crate::db::NoOpDatabase);
+                        tracing::error!("Postgres connect error: {}. Failing fast.", e);
+                        if !cfg!(debug_assertions) {
+                            eprintln!("FATAL: Failed to connect to configured Postgres database: {}. Exiting.", e);
+                            std::process::exit(1);
+                        } else {
+                            tracing::warn!("Debug build: continuing without database connection");
+                            db = Box::new(crate::db::NoOpDatabase);
+                        }
                     }
                 }
             } else if let Ok(pg_url) = std::env::var("DATABASE_URL") {
-                println!("Connecting to PostgreSQL via env var...");
+                tracing::info!("Connecting to PostgreSQL via env var...");
                 let conn = add_connect_timeout(&pg_url);
                 let conn_clone = conn.clone();
                 tauri::async_runtime::block_on(async move {
                     if let Err(e) = db::postgres_init::init_db(&conn_clone).await {
-                        println!("Postgres init error: {:?}", e);
-                        println!("Critical Error: Failed to initialize Postgres (env var). Application is in Error State.");
+                        tracing::debug!("Postgres init error: {:?}", e);
+                        tracing::debug!("Critical Error: Failed to initialize Postgres (env var). Application is in Error State.");
                     }
                 });
 
                 match PostgresDatabase::new(&conn) {
                     Ok(pg_db) => { 
                         db = Box::new(pg_db); 
-                        println!("Postgres database object created successfully (env var).");
+                        tracing::info!("Postgres database object created successfully (env var).");
                     }
                     Err(e) => {
-                        println!("Postgres connect error: {}", e);
-                        println!("Critical Error: Failed to connect to Postgres (env var). Application is in Error State.");
-                        db = Box::new(crate::db::NoOpDatabase);
+                        tracing::error!("Postgres connect error (env var): {}. Failing fast.", e);
+                        if !cfg!(debug_assertions) {
+                            eprintln!("FATAL: Failed to connect to Postgres via DATABASE_URL: {}. Exiting.", e);
+                            std::process::exit(1);
+                        } else {
+                            tracing::warn!("Debug build: continuing without database connection");
+                            db = Box::new(crate::db::NoOpDatabase);
+                        }
                     }
                 }
             } else {
-                println!("No DB config found. Starting in Setup Mode (NoOpDatabase).");
+                tracing::info!("No DB config found. Starting in first-run Setup Mode.");
                 db = Box::new(crate::db::NoOpDatabase);
             }
 
-            let secret_path = app_data_dir.join("secrets.json");
-            let jwt_secret = if secret_path.exists() {
-                if let Ok(content) = std::fs::read_to_string(&secret_path) {
+            // Use SecureStorage for JWT secret — never store in plaintext
+            let secure_secret_path = app_data_dir.join("secrets.enc");
+            let old_secret_path = app_data_dir.join("secrets.json");
+            let jwt_secret = if let Some(json) = crate::secure_storage::SecureStorage::read_json::<serde_json::Value>(&secure_secret_path) {
+                json["jwt_secret"].as_str().unwrap_or("").to_string()
+            } else if old_secret_path.exists() {
+                // Migrate from old plaintext
+                let mut secret = String::new();
+                if let Ok(content) = std::fs::read_to_string(&old_secret_path) {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                        json["jwt_secret"].as_str().unwrap_or("default_fallback_secret").to_string()
-                    } else {
-                        "default_fallback_secret".to_string()
+                        secret = json["jwt_secret"].as_str().unwrap_or("").to_string();
                     }
-                } else {
-                    "default_fallback_secret".to_string()
                 }
+                if !secret.is_empty() {
+                    let _ = crate::secure_storage::SecureStorage::write_json(
+                        &secure_secret_path,
+                        &serde_json::json!({ "jwt_secret": &secret })
+                    );
+                    let _ = std::fs::remove_file(&old_secret_path);
+                    tracing::info!("Migrated jwt_secret from plaintext to encrypted storage");
+                }
+                secret
             } else {
+                String::new()
+            };
+            
+            let jwt_secret = if jwt_secret.is_empty() {
                 let secret: String = (0..32)
                     .map(|_| rand::thread_rng().r#gen::<u8>())
                     .map(|b| format!("{:02x}", b))
                     .collect();
-                let db_pwd: String = (0..16)
-                    .map(|_| rand::thread_rng().r#gen::<u8>())
-                    .map(|b| format!("{:02x}", b))
-                    .collect();
-                let json = serde_json::json!({ "jwt_secret": secret, "db_password": db_pwd });
-                if let Ok(content) = serde_json::to_string_pretty(&json) {
-                    let _ = std::fs::write(&secret_path, content);
-                }
+                let json = serde_json::json!({ "jwt_secret": &secret });
+                let _ = crate::secure_storage::SecureStorage::write_json(&secure_secret_path, &json);
                 secret
+            } else {
+                jwt_secret
             };
 
             let db_arc = Arc::new(RwLock::new(db));
@@ -514,7 +609,7 @@ pub fn run() {
                     {
                         let db = state.db.read().await;
                         if let Err(e) = db.cleanup_sessions().await {
-                            eprintln!("Failed to cleanup sessions: {}", e);
+                            tracing::error!("Failed to cleanup sessions: {}", e);
                         }
                     }
                 }
@@ -535,7 +630,7 @@ pub fn run() {
                         match db.get_scheduled_tasks().await {
                             Ok(t) => t,
                             Err(e) => {
-                                eprintln!("Failed to fetch scheduled tasks: {}", e);
+                                tracing::error!("Failed to fetch scheduled tasks: {}", e);
                                 Vec::new()
                             }
                         }
@@ -570,9 +665,9 @@ pub fn run() {
                         };
 
                         if should_run {
-                            println!("Executing scheduled task: {}", task.name);
+                            tracing::info!("Executing scheduled task: {}", task.name);
                             if let Err(e) = state.automation.execute_scheduled_task(&task).await {
-                                eprintln!("Error executing scheduled task {}: {}", task.id.unwrap_or(0), e);
+                                tracing::error!("Error executing scheduled task {}: {}", task.id.unwrap_or(0), e);
                             }
                             
                             // Update last_run and next_run
@@ -591,7 +686,7 @@ pub fn run() {
                 }
             });
 
-            println!("Tauri setup hook finished. Application starting...");
+            tracing::info!("Tauri setup hook finished. Application starting...");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -616,7 +711,7 @@ pub fn run() {
             commands::finance::get_finance_overview,
             commands::finance::get_accounts, commands::finance::add_account, commands::finance::get_invoices, commands::finance::create_invoice,
             commands::finance::get_expenses, commands::finance::submit_expense, commands::finance::update_expense_status,
-            commands::finance::get_gl_accounts, commands::finance::add_gl_account, commands::finance::get_gl_entries, commands::finance::add_gl_entry,
+            commands::finance::get_gl_accounts, commands::finance::add_gl_account, commands::finance::get_gl_entries, commands::finance::add_gl_entry, commands::finance::get_invoice_aging,
             commands::finance::get_purchase_orders, commands::finance::get_purchase_order, commands::finance::create_purchase_order, commands::finance::update_purchase_order_status, commands::finance::receive_purchase_order, commands::finance::create_purchase_return,
             commands::reports::get_dashboard_stats, commands::reports::get_report_summary, commands::reports::get_monthly_cashflow,
             commands::reports::get_audit_logs, commands::reports::export_audit_logs,
@@ -655,7 +750,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {
-            eprintln!("Error while running tauri application: {}", e);
+            tracing::error!("Error while running tauri application: {}", e);
             std::process::exit(1);
         });
 }

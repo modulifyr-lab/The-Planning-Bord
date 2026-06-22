@@ -44,6 +44,9 @@ pub struct LimitCheckResult {
     message: String,
 }
 
+use crate::hardware_id;
+use crate::cert_pinning;
+
 fn get_license_server_url() -> String {
     "https://theplanningbord-license-server.onrender.com".to_string()
 }
@@ -52,16 +55,27 @@ async fn license_server_post<TRes>(path: &str, body: &LicenseRequest) -> Result<
 where
     TRes: for<'de> serde::Deserialize<'de>,
 {
-    let client = reqwest::Client::new();
+    let client = cert_pinning::build_pinned_client();
     let url = format!("{}{}", get_license_server_url(), path);
     let response = client
-        .post(url)
+        .post(&url)
         .json(body)
         .send()
         .await
         .map_err(|e| e.to_string())?;
+    
+    // Verify server identity
+    if !cert_pinning::verify_server_identity(&response) {
+        return Err("License server identity verification failed".to_string());
+    }
 
     response.json::<TRes>().await.map_err(|e| e.to_string())
+}
+
+/// Get the hardware-bound machine ID for license activation.
+#[tauri::command]
+pub fn get_machine_id() -> String {
+    hardware_id::get_machine_fingerprint()
 }
 
 use serde::{Deserialize, Serialize};
@@ -557,7 +571,7 @@ pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, c
 
     let new_db: Box<dyn Database + Send + Sync> = match cfg.db_type.as_str() {
         "Embedded" => {
-            println!("Initializing Embedded DB...");
+            tracing::info!("Initializing Embedded DB...");
             let conn = crate::setup::embedded::start_embedded_postgres(&app).await.map_err(|e| e.to_string())?;
             cfg.connection_string = conn.clone();
             
@@ -570,7 +584,7 @@ pub async fn save_db_config(app: tauri::AppHandle, state: State<'_, AppState>, c
         }
         "Local" | "Cloud" => {
              let conn = crate::add_connect_timeout(&cfg.connection_string);
-             println!("Initializing DB connection to: {}", conn);
+             tracing::info!("Initializing DB connection to: {}", conn);
               
              let conn_clone = conn.clone();
              db::postgres_init::init_db(&conn_clone).await

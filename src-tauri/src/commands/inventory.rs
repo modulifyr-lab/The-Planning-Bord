@@ -10,16 +10,16 @@ pub async fn get_products(state: State<'_, AppState>, search: Option<String>, pa
 
 #[tauri::command]
 pub async fn add_product(state: State<'_, AppState>, product: Product, token: String) -> Result<i64, String> {
-    println!("inventory.add_product: Attempting to add product '{:?}' with SKU '{:?}'", product.name, product.sku);
+    tracing::debug!("inventory.add_product: Attempting to add product '{:?}' with SKU '{:?}'", product.name, product.sku);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("inventory.add_product: User authenticated - ID: {:?}", user.id);
+    tracing::info!("inventory.add_product: User authenticated - ID: {:?}", user.id);
     let db = state.db.read().await;
-    println!("inventory.add_product: Adding product to database...");
+    tracing::debug!("inventory.add_product: Adding product to database...");
     let id = db.add_product(product.clone()).await.map_err(|e| {
-        println!("inventory.add_product: Database error - {}", e);
+        tracing::debug!("inventory.add_product: Database error - {}", e);
         e
     })?;
-    println!("inventory.add_product: Product added successfully with ID: {}", id);
+    tracing::info!("inventory.add_product: Product added successfully with ID: {}", id);
     let _ = db.log_activity(user.id, "create".to_string(), "Inventory".to_string(), Some("Product".to_string()), Some(id as i32), Some(format!("Added product: {}", product.name)), None, None).await;
     drop(db);
     state.cache.invalidate_dashboard_cache().await;
@@ -179,16 +179,16 @@ pub async fn get_tools(state: State<'_, AppState>, search: Option<String>, page:
 
 #[tauri::command]
 pub async fn add_tool(state: State<'_, AppState>, tool: Tool, token: String) -> Result<i64, String> {
-    println!("inventory.add_tool: Attempting to add tool '{}' of type '{}'", tool.name, tool.type_name);
+    tracing::debug!("inventory.add_tool: Attempting to add tool '{}' of type '{}'", tool.name, tool.type_name);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("inventory.add_tool: User authenticated - ID: {:?}", user.id);
+    tracing::info!("inventory.add_tool: User authenticated - ID: {:?}", user.id);
     let db = state.db.read().await;
-    println!("inventory.add_tool: Adding tool to database...");
+    tracing::debug!("inventory.add_tool: Adding tool to database...");
     let id = db.add_tool(tool.clone()).await.map_err(|e| {
-        println!("inventory.add_tool: Database error - {}", e);
+        tracing::debug!("inventory.add_tool: Database error - {}", e);
         e
     })?;
-    println!("inventory.add_tool: Tool added successfully with ID: {}", id);
+    tracing::info!("inventory.add_tool: Tool added successfully with ID: {}", id);
     let _ = db.log_activity(user.id, "create".to_string(), "ResourceManagement".to_string(), Some("Tool".to_string()), Some(id as i32), Some(format!("Added tool: {}", tool.name)), None, None).await;
     Ok(id)
 }
@@ -241,13 +241,13 @@ pub async fn return_tool(state: State<'_, AppState>, tool_id: i32, condition: St
 
 #[tauri::command]
 pub async fn get_tool_history(state: State<'_, AppState>, tool_id: i32, token: String) -> Result<Vec<ToolAssignment>, String> {
-    println!("inventory.get_tool_history: Fetching tool history for tool {} with token", tool_id);
+    tracing::info!("inventory.get_tool_history: Fetching tool history for tool {} with token", tool_id);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("inventory.get_tool_history: User {:?} authenticated successfully", user.id);
+    tracing::info!("inventory.get_tool_history: User {:?} authenticated successfully", user.id);
     let result = state.db.read().await.get_tool_history(tool_id).await;
     match &result {
-        Ok(history) => println!("inventory.get_tool_history: Successfully fetched {} history entries", history.len()),
-        Err(e) => println!("inventory.get_tool_history: Error fetching tool history - {}", e),
+        Ok(history) => tracing::debug!("inventory.get_tool_history: Successfully fetched {} history entries", history.len()),
+        Err(e) => tracing::debug!("inventory.get_tool_history: Error fetching tool history - {}", e),
     }
     result
 }

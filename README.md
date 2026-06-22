@@ -31,7 +31,16 @@ The Planning Bord is a comprehensive, enterprise-grade ERP (Enterprise Resource 
 ### CRM & Client Relations
 - **Client Management:** Centralized customer database
 - **Quotes & Contracts:** Generate quotes and manage contracts
+- **CRM Pipeline:** Visual Kanban sales funnel tracking leads from prospect to closed
+- **SLA Tracking:** Monitor response and resolution times against service agreements
 - **Supplier Management:** Vendor database and purchase orders
+
+### Calendar & Scheduling
+- **Calendar View:** Shared schedule aggregating project milestones, attendance, tasks, and contract renewals
+
+### Asset Management
+- **Asset Tracking:** Monitor company equipment, vehicles, and IT assets with depreciation
+- **Maintenance Schedules:** Link asset upkeep to scheduled tasks
 
 ### License System
 Three tiers to match your business needs:
@@ -48,6 +57,7 @@ Three tiers to match your business needs:
 | Backend | Rust (Tauri v2) |
 | Database | PostgreSQL |
 | Auth | JWT + Sessions |
+| Desktop | Tauri v2 (Windows, macOS, Linux) |
 
 ## Prerequisites
 
@@ -117,7 +127,7 @@ For support inquiries: **support@theplanningbord.com**
 This software is proprietary. See the [LICENSE](LICENSE) file for details.
 
 ---
-© 2024 The Planning Bord. All Rights Reserved.
+© 2025 The Planning Bord. All Rights Reserved.
 
 ---
 
@@ -191,11 +201,17 @@ Frontend entry point: src/Program.cs
 
 Example feature pages:
 
-- Dashboard.razor: executive overview and KPIs.
-- Inventory.razor: products, tools, velocity reports.
-- Projects.razor and ProjectProfitability.razor: project management and profitability.
-- TimeTracking.razor: time and attendance.
-- Finance.razor, GeneralLedger.razor, SalesOrders.razor: finance and sales workflows.
+- Dashboard.razor: executive overview and KPIs with persisted widget layout.
+- Inventory.razor: products, tools, velocity reports, BOM, and batch tracking.
+- CrmPipeline.razor: visual Kanban sales funnel.
+- Assets.razor: equipment tracking with depreciation schedules.
+- Calendar.razor: shared schedule aggregating milestones, attendance, and tasks.
+- SlaTracking.razor: service level agreement monitoring and breach alerts.
+- Projects.razor and ProjectProfitability.razor: project management, Gantt charts, and profitability analysis.
+- TimeTracking.razor: time and attendance with late/early detection.
+- Finance.razor, GeneralLedger.razor, SalesOrders.razor: finance and sales workflows with GL auto-posting.
+- Quotes.razor: quote builder with one-click convert to sales order.
+- PurchaseOrders.razor: procurement flow with inventory auto-update on receipt.
 
 ### Backend Architecture (Tauri + Rust)
 
@@ -217,6 +233,11 @@ graph TD
     Commands --> TasksCmd[tasks.rs]
     Commands --> ServicesCmd[services.rs]
     Commands --> ReportsCmd[reports.rs]
+    Commands --> AssetCmd[asset.rs]
+    Commands --> ClientCmd[clients.rs]
+    Commands --> CollaborationCmd[collaboration.rs]
+    Commands --> AutomationCmd[automation.rs]
+    Commands --> SystemCmd[system.rs]
 ```
 
 Highlights:
@@ -224,7 +245,7 @@ Highlights:
 - run in lib.rs bootstraps Tauri, initializes security and DB, and registers app state.
 - DbConfig and PostgresDatabase decide between embedded Postgres (managed by the app) and external Postgres via DATABASE_URL.
 - api.rs builds an Axum router used for the embedded REST API, which can be enabled via the start_api_server Tauri command.
-- commands/* contains Tauri commands grouped by domain (auth, HR, inventory, projects, services, tasks, finance, reports and more).
+- commands/* contains Tauri commands grouped by domain (auth, HR, inventory, projects, services, clients, assets, collaboration, automation, system, tasks, finance, reports and more).
 
 ### Data Flow Example: Inventory
 

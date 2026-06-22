@@ -22,24 +22,24 @@ pub async fn get_tasks(state: State<'_, AppState>, token: String) -> Result<Vec<
 
 #[tauri::command]
 pub async fn add_task(state: State<'_, AppState>, task: Task, token: String) -> Result<i64, String> {
-    println!("tasks.add_task: Adding task '{}' with priority '{}' and status '{}'", task.title, task.priority, task.status);
+    tracing::debug!("tasks.add_task: Adding task '{}' with priority '{}' and status '{}'", task.title, task.priority, task.status);
     let user = check_auth(&state, &token, vec!["CEO", "Manager"]).await?;
-    println!("tasks.add_task: User {:?} authenticated successfully", user.id);
+    tracing::info!("tasks.add_task: User {:?} authenticated successfully", user.id);
     
     let id = {
         let db = state.db.read().await;
         let id = db.add_task(task.clone()).await.map_err(|e| {
-            println!("tasks.add_task: Database error - {}", e);
+            tracing::debug!("tasks.add_task: Database error - {}", e);
             e
         })?;
-        println!("tasks.add_task: Successfully added task with ID: {}", id);
+        tracing::debug!("tasks.add_task: Successfully added task with ID: {}", id);
         let _ = db.log_activity(user.id, "create".to_string(), "TaskManagement".to_string(), Some("Task".to_string()), Some(id as i32), Some(format!("Added task: {}", task.title)), None, None).await;
         id
     };
 
     // Trigger automation
     if let Err(e) = state.automation.process_event("task_created", "task", id as i32, &json!(task)).await {
-        println!("Automation error: {}", e);
+        tracing::debug!("Automation error: {}", e);
     }
 
     Ok(id)
@@ -47,27 +47,27 @@ pub async fn add_task(state: State<'_, AppState>, task: Task, token: String) -> 
 
 #[tauri::command]
 pub async fn update_task(state: State<'_, AppState>, task: Task, token: String) -> Result<(), String> {
-    println!("tasks.update_task: Updating task '{}' (ID: {:?})", task.title, task.id);
+    tracing::debug!("tasks.update_task: Updating task '{}' (ID: {:?})", task.title, task.id);
     let user = check_auth(&state, &token, vec![]).await?;
-    println!("tasks.update_task: User {:?} authenticated successfully", user.id);
+    tracing::info!("tasks.update_task: User {:?} authenticated successfully", user.id);
     
     let task_id = task.id.unwrap_or(0);
 
     if user.role == "CEO" || user.role == "Manager" {
-        println!("tasks.update_task: User {:?} is {}, allowing full update", user.id, user.role);
+        tracing::info!("tasks.update_task: User {:?} is {}, allowing full update", user.id, user.role);
         {
             let db = state.db.read().await;
             db.update_task(task.clone()).await.map_err(|e| {
-                println!("tasks.update_task: Database error - {}", e);
+                tracing::debug!("tasks.update_task: Database error - {}", e);
                 e
             })?;
-            println!("tasks.update_task: Successfully updated task");
+            tracing::debug!("tasks.update_task: Successfully updated task");
             let _ = db.log_activity(user.id, "update".to_string(), "TaskManagement".to_string(), Some("Task".to_string()), task.id.map(|i| i as i32), Some(format!("Updated task: {}", task.title)), None, None).await;
         }
 
         // Trigger automation
         if let Err(e) = state.automation.process_event("task_updated", "task", task_id, &json!(task)).await {
-            println!("Automation error: {}", e);
+            tracing::debug!("Automation error: {}", e);
         }
 
         return Ok(());
@@ -95,7 +95,7 @@ pub async fn update_task(state: State<'_, AppState>, task: Task, token: String) 
     if success {
         if let Some(t) = updated_task_data {
             if let Err(e) = state.automation.process_event("task_updated", "task", task_id, &json!(t)).await {
-                println!("Automation error: {}", e);
+                tracing::debug!("Automation error: {}", e);
             }
         }
         Ok(())

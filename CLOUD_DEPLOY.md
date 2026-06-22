@@ -73,19 +73,22 @@ Create `Caddyfile`:
 | RUST_LOG | No | Log level (info, debug, warn) |
 | API_PORT | No | API server port (default: 5000) |
 | JWT_SECRET | No | Secret for JWT tokens |
+| DB_POOL_SIZE | No | Max DB connections (default: 10) |
 
 ## API Documentation
 
 Once deployed, access Swagger UI at:
 - `https://your-domain/swagger`
 
-## Mobile App Connection
+## Embedded REST API
 
-For the mobile companion app to connect:
-1. Start the REST API server
-2. Use the mobile app's "Connect" feature
-3. Enter your cloud URL (e.g., `https://your-app.render.app`)
-4. Use API key: `tpb_mobile_2026`
+The desktop app includes an embedded Axum REST API for mobile companion app connectivity and third-party integrations. To enable it:
+
+1. Set `API_PORT` (default: 5000)
+2. Start the API server from within the app (Settings → Integrations → Start API Server)
+3. Access endpoints at `http://your-host:API_PORT/`
+
+> **Note:** Secure the API with `JWT_SECRET` in production. The embedded API is disabled by default and must be started manually.
 
 ## Health Check
 

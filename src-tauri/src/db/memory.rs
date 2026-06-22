@@ -1193,6 +1193,10 @@ impl Database for InMemoryDatabase {
         Err("Not implemented for InMemory DB".into())
     }
 
+    async fn get_invoice_aging(&self) -> Result<Vec<InvoiceAgingBucket>, String> {
+        Err("Not implemented for InMemory DB".into())
+    }
+
     // ERP - Purchase Orders
     async fn get_purchase_orders(&self) -> Result<Vec<PurchaseOrder>, String> {
         Err("Not implemented for InMemory DB".into())

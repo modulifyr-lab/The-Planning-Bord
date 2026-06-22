@@ -49,9 +49,11 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 ### Prerequisites
 
 - Node.js 18+
-- Rust (latest stable)
+- Rust (latest stable) with `cargo install tauri-cli --version "^2.0"`
 - .NET 8.0 SDK
 - PostgreSQL 14+ (for development)
+
+> **Note:** The first run will initialize the database automatically. Ensure PostgreSQL is running before `npm run tauri dev`.
 
 ### Local Development
 
@@ -69,15 +71,19 @@ npm run tauri dev
 
 ### Running Tests
 
+> **Important:** Always run tests before submitting a Pull Request. Both Rust and .NET test suites must pass.
+
 ```bash
-# Rust tests
+# Rust tests (backend logic, DB operations, GL posting)
 cd src-tauri
 cargo test
 
-# .NET tests
+# .NET tests (frontend services, Blazor components)
 cd src
 dotnet test
 ```
+
+If you add a new module (model + service + page), include at least a smoke test for the service layer in both Rust and C#.
 
 ## Style Guides
 

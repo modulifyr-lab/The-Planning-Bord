@@ -680,6 +680,13 @@ pub struct ChartDataPoint {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct InvoiceAgingBucket {
+    pub bucket: String,
+    pub amount: f64,
+    pub count: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Integration {
     pub id: Option<i32>,
     pub name: String,
@@ -695,16 +702,33 @@ pub struct Integration {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct DbConfig {
-    pub db_type: String, // 'Local' or 'Cloud'
+    pub db_type: String, // 'Local', 'Embedded', or 'Cloud'
     pub connection_string: String,
 }
 
 impl DbConfig {
     pub fn save(&self, app_dir: &std::path::Path) -> Result<(), String> {
-        let config_path = app_dir.join("db_config_v2.json");
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(config_path, json).map_err(|e| e.to_string())?;
-        Ok(())
+        crate::secure_storage::SecureStorage::write_json(&app_dir.join("db_config_v2.enc"), self)
+    }
+
+    pub fn load(app_dir: &std::path::Path) -> Option<Self> {
+        crate::secure_storage::SecureStorage::read_json(&app_dir.join("db_config_v2.enc"))
+    }
+
+    /// Migrate from old plaintext format.
+    pub fn migrate_from_plaintext(app_dir: &std::path::Path) -> Option<Self> {
+        let old_path = app_dir.join("db_config_v2.json");
+        if old_path.exists() {
+            if let Ok(content) = std::fs::read_to_string(&old_path) {
+                if let Ok(config) = serde_json::from_str::<Self>(&content) {
+                    let _ = config.save(app_dir);
+                    let _ = std::fs::remove_file(&old_path);
+                    tracing::info!("Migrated db_config from plaintext to encrypted storage");
+                    return Some(config);
+                }
+            }
+        }
+        None
     }
 }
 

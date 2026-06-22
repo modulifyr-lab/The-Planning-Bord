@@ -157,7 +157,7 @@ impl AutomationEngine {
         let log_id = match db.log_scheduled_task_execution(log_entry.clone()).await {
             Ok(id) => id,
             Err(e) => {
-                eprintln!("Failed to log scheduled task start: {}", e);
+                tracing::error!("Failed to log scheduled task start: {}", e);
                 // Continue execution anyway? Or fail? Let's try to continue but maybe return error if critical.
                 // For logging, we can proceed.
                 0 
