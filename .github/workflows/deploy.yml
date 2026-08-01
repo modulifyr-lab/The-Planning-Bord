@@ -9,15 +9,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: the_planning_bord_test
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - uses: actions/checkout@v4
       
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Run migrations
+        env:
+          PGPASSWORD: test_password
+        run: |
+          for f in $(ls src-tauri/migrations/postgres/*.sql | sort); do
+            psql -h localhost -U test_user -d the_planning_bord_test -f "$f"
+          done
+
+      - name: Run tests
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/the_planning_bord_test
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml
+
       - name: Build Docker image
         run: docker build -t the-planning-bord:${{ github.sha }} .
-        
-      - name: Run tests
-        run: |
-          docker run --rm the-planning-bord:${{ github.sha }} --help || true
       
       - name: Log in to Docker Hub
         if: github.event_name != 'pull_request'

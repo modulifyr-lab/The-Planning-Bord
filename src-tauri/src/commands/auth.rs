@@ -154,9 +154,7 @@ pub async fn register_user(state: State<'_, AppState>, mut user: User, password_
     // Input validation
     validate_username(&user.username)?;
     validate_password(&password_plain)?;
-    if let Some(ref email) = user.email {
-        validate_email(email)?;
-    }
+    validate_email(&user.email)?;
     if let Some(ref full_name) = user.full_name {
         if full_name.len() > 128 {
             return Err("Full name too long".to_string());

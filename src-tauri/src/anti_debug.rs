@@ -95,7 +95,7 @@ fn is_debugger_linux() -> bool {
     }
     // Try ptrace(PT_TRACEME) - if it fails, we're being traced
     unsafe {
-        if libc::ptrace(libc::PT_TRACEME, 0, std::ptr::null_mut(), 0) < 0 {
+        if libc::ptrace(libc::PTRACE_TRACEME, 0, std::ptr::null_mut::<libc::c_void>(), 0) < 0 {
             return true;
         }
     }

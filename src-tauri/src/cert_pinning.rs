@@ -1,6 +1,7 @@
 use once_cell::sync::Lazy;
 use reqwest::Certificate;
 use std::sync::Arc;
+use base64::Engine;
 
 /// Pin the license server's certificate so we only accept connections
 /// to the legitimate server. Prevents MITM attacks via compromised CAs.

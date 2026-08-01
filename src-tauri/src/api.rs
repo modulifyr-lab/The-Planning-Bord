@@ -699,8 +699,8 @@ async fn api_get_product(
 
 async fn api_create_product(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateProductRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateProductRequest>,
 ) -> ApiResult<ApiProduct> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -756,8 +756,8 @@ async fn api_create_product(
 async fn api_update_product(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateProductRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateProductRequest>,
 ) -> ApiResult<ApiProduct> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -827,8 +827,8 @@ async fn api_get_employees(
 
 async fn api_create_employee(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateEmployeeRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateEmployeeRequest>,
 ) -> ApiResult<ApiEmployee> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -883,8 +883,8 @@ async fn api_create_employee(
 async fn api_update_employee(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateEmployeeRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateEmployeeRequest>,
 ) -> ApiResult<ApiEmployee> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -967,8 +967,8 @@ async fn api_get_tasks(
 
 async fn api_create_task(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateTaskRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateTaskRequest>,
 ) -> ApiResult<ApiTask> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1009,8 +1009,8 @@ async fn api_create_task(
 async fn api_update_task(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateTaskRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateTaskRequest>,
 ) -> ApiResult<ApiTask> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1072,8 +1072,8 @@ async fn api_get_projects(
 
 async fn api_create_project(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateProjectRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateProjectRequest>,
 ) -> ApiResult<ApiProject> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1114,8 +1114,8 @@ async fn api_create_project(
 async fn api_update_project(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateProjectRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateProjectRequest>,
 ) -> ApiResult<ApiProject> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1184,8 +1184,8 @@ async fn api_get_services(
 
 async fn api_create_service(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateServiceRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateServiceRequest>,
 ) -> ApiResult<ApiService> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1234,8 +1234,8 @@ async fn api_create_service(
 async fn api_update_service(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateServiceRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateServiceRequest>,
 ) -> ApiResult<ApiService> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1303,8 +1303,8 @@ async fn api_get_suppliers(
 
 async fn api_create_supplier(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateSupplierRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateSupplierRequest>,
 ) -> ApiResult<ApiSupplier> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1348,8 +1348,8 @@ async fn api_create_supplier(
 async fn api_update_supplier(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateSupplierRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateSupplierRequest>,
 ) -> ApiResult<ApiSupplier> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1412,8 +1412,8 @@ async fn api_get_clients(
 
 async fn api_create_client(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateClientRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateClientRequest>,
 ) -> ApiResult<ApiClient> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1483,8 +1483,8 @@ async fn api_create_client(
 async fn api_update_client(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateClientRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateClientRequest>,
 ) -> ApiResult<ApiClient> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1563,8 +1563,8 @@ async fn api_get_time_entries(
 
 pub async fn api_clock_in(
     State(state): State<ApiState>,
-    Json(payload): Json<CreateTimeEntryRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<CreateTimeEntryRequest>,
 ) -> ApiResult<ApiTimeEntry> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
@@ -1596,8 +1596,8 @@ pub async fn api_clock_in(
 pub async fn api_clock_out(
     State(state): State<ApiState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateTimeEntryRequest>,
     headers: axum::http::HeaderMap,
+    Json(payload): Json<UpdateTimeEntryRequest>,
 ) -> ApiResult<ApiTimeEntry> {
     let _user = verify_api_token(State(state.clone()), headers).await?;
     
