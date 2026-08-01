@@ -8,24 +8,17 @@ mod tests {
     };
     use std::env;
 
-    async fn get_db() -> Option<PostgresDatabase> {
-        let connection_string = env::var("DATABASE_URL").ok()?;
+    async fn get_db() -> PostgresDatabase {
+        let connection_string = env::var("DATABASE_URL").expect("DATABASE_URL must be set to run this test");
         if let Err(e) = postgres_init::init_db(&connection_string).await {
-            println!("Failed to init DB: {}", e);
-            return None;
+            panic!("Failed to init DB: {}", e);
         }
-        PostgresDatabase::new(&connection_string).ok()
+        PostgresDatabase::new(&connection_string).expect("Failed to connect to database")
     }
 
     #[tokio::test]
     async fn test_workflow_crud() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_workflow_crud: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let workflow = Workflow {
             id: None,
@@ -53,13 +46,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_workflow_trigger_action() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_workflow_trigger_action: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let workflow = Workflow {
             id: None,
@@ -110,13 +97,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_approval_chain() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_approval_chain: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let chain = ApprovalChain {
             id: None,
@@ -163,13 +144,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_scheduled_task() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_scheduled_task: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let task = ScheduledTask {
             id: None,
@@ -203,13 +178,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_notification_template() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_notification_template: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let template = NotificationTemplate {
             id: None,
@@ -232,13 +201,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_comments() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_comments: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let comment = Comment {
             id: None,
@@ -269,13 +232,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_activity_feed() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_activity_feed: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let activity = ActivityFeedItem {
             id: None,
@@ -292,6 +249,6 @@ mod tests {
 
         db.add_activity_feed_item(activity).await.expect("Failed to add activity");
 
-        let feed = db.get_activity_feed(None, 10).await.expect("Failed to get feed");
+        let _feed = db.get_activity_feed(None).await.expect("Failed to get feed");
     }
 }

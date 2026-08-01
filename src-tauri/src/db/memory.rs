@@ -124,7 +124,7 @@ impl InMemoryDatabase {
 impl Database for InMemoryDatabase {
     async fn get_setup_status(&self) -> Result<bool, String> { Ok(false) }
     fn get_type(&self) -> String { "memory".to_string() }
-    async fn complete_setup(&self, _company_name: String, admin_name: String, admin_email: String, _admin_password: String, _admin_username: String) -> Result<(), String> {
+    async fn complete_setup(&self, _company_name: String, admin_name: String, admin_email: String, _admin_password: String, _admin_username: String, _license_key: Option<String>, _license_tier: Option<String>) -> Result<(), String> {
         // Parse admin_name to separate first and last name
         let name_parts: Vec<&str> = admin_name.trim().splitn(2, ' ').collect();
         let first_name = name_parts.get(0).map(|s| *s).unwrap_or(&admin_name.as_str()).to_string();
@@ -168,6 +168,10 @@ impl Database for InMemoryDatabase {
     async fn check_username_exists(&self, username: String) -> Result<bool, String> {
         let users = self.users.read().map_err(|_| "Failed to acquire lock".to_string())?;
         Ok(users.iter().any(|u| u.username == username))
+    }
+    async fn get_users(&self) -> Result<Vec<User>, String> {
+        let users = self.users.read().map_err(|_| "Failed to acquire lock".to_string())?;
+        Ok(users.clone())
     }
     async fn get_user_by_username(&self, username: String) -> Result<Option<User>, String> {
         let users = self.users.read().map_err(|_| "Failed to acquire lock".to_string())?;
@@ -528,6 +532,8 @@ impl Database for InMemoryDatabase {
             average_project_margin: 0.0,
             resource_availability_rate: 1.0,
             contracts_expiring_soon: 0,
+            inventory_turnover: 0.0,
+            turnover_trend: 0.0,
         })
     }
     async fn get_finance_overview(&self) -> Result<FinanceOverview, String> {
@@ -1534,8 +1540,8 @@ impl Database for InMemoryDatabase {
     async fn get_notifications(&self, user_id: Option<i32>, is_read: Option<bool>) -> Result<Vec<Notification>, String> {
         let notifications = self.notifications.read().map_err(|_| "Failed to acquire lock".to_string())?;
         Ok(notifications.iter().filter(|x| {
-            (user_id.is_none() || x.user_id == user_id.unwrap()) &&
-            (is_read.is_none() || x.is_read == is_read.unwrap())
+            (user_id.is_none() || x.user_id == user_id) &&
+            (is_read.is_none() || Some(x.is_read) == is_read)
         }).cloned().collect())
     }
     async fn add_notification(&self, mut notification: Notification) -> Result<i64, String> {
@@ -1589,4 +1595,8 @@ impl Database for InMemoryDatabase {
     // Backup & Restore
     async fn export_all_data(&self) -> Result<String, String> { Err("Not implemented for InMemory DB".into()) }
     async fn import_all_data(&self, _data: String) -> Result<(), String> { Err("Not implemented for InMemory DB".into()) }
+
+    // System Settings (Mocked for InMemory)
+    async fn get_system_settings(&self) -> Result<Option<SystemSettings>, String> { Ok(None) }
+    async fn save_system_settings(&self, _settings: SystemSettings, _user_id: i32) -> Result<(), String> { Ok(()) }
 }

@@ -56,7 +56,7 @@ mod tests {
     #[test]
     fn test_secure_storage_roundtrip() {
         // Initialize security with a test key
-        crate::security::initialize_security("test_key_for_storage_only", true).unwrap();
+        crate::security::initialize_security("dev_key_123", true).unwrap();
 
         let path = PathBuf::from("test_secure_config.json");
         let _ = fs::remove_file(&path);

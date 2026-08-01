@@ -5,25 +5,18 @@ mod tests {
     use std::env;
     use uuid::Uuid;
 
-    async fn get_db() -> Option<PostgresDatabase> {
-        let connection_string = env::var("DATABASE_URL").ok()?;
+    async fn get_db() -> PostgresDatabase {
+        let connection_string = env::var("DATABASE_URL").expect("DATABASE_URL must be set to run this test");
         // Re-init DB to ensure schema is fresh/correct
         if let Err(e) = postgres_init::init_db(&connection_string).await {
-            println!("Failed to init DB: {}", e);
-            return None;
+            panic!("Failed to init DB: {}", e);
         }
-        PostgresDatabase::new(&connection_string).ok()
+        PostgresDatabase::new(&connection_string).expect("Failed to connect to database")
     }
 
     #[tokio::test]
     async fn test_auth_flow() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_auth_flow: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         // 1. Admin Registration (Complete Setup)
         let company_name = format!("Test Corp {}", Uuid::new_v4());
@@ -38,7 +31,9 @@ mod tests {
             "Admin User".to_string(),
             admin_email.clone(),
             "password123".to_string(),
-            admin_username.clone()
+            admin_username.clone(),
+            None,
+            None,
         ).await;
         assert!(result.is_ok(), "Failed to complete setup: {:?}", result.err());
 

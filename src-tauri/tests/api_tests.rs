@@ -5,13 +5,12 @@ mod tests {
     use std::env;
     use uuid::Uuid;
 
-    async fn get_db() -> Option<PostgresDatabase> {
-        let connection_string = env::var("DATABASE_URL").ok()?;
+    async fn get_db() -> PostgresDatabase {
+        let connection_string = env::var("DATABASE_URL").expect("DATABASE_URL must be set to run this test");
         if let Err(e) = postgres_init::init_db(&connection_string).await {
-            println!("Failed to init DB: {}", e);
-            return None;
+            panic!("Failed to init DB: {}", e);
         }
-        PostgresDatabase::new(&connection_string).ok()
+        PostgresDatabase::new(&connection_string).expect("Failed to connect to database")
     }
 
     fn get_test_user() -> (String, String, String) {
@@ -25,13 +24,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_product_crud() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_product_crud: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let product_name = format!("Test Product {}", chrono::Utc::now().timestamp());
         
@@ -49,50 +42,62 @@ mod tests {
             item_type: "product".to_string(),
             supplier_name: None,
             is_active: true,
+            created_at: None,
+            updated_at: None,
         };
 
         let id = db.add_product(product).await.expect("Failed to create product");
         assert!(id > 0);
 
-        let products = db.get_products().await.expect("Failed to get products");
-        assert!(!products.is_empty());
-
-        let fetched = products.into_iter().find(|p| p.id == Some(id as i32));
+        let products_val = db.get_products(None, None, None).await.expect("Failed to get products");
+        let items = products_val.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let fetched = items.iter().find(|t| t.get("id").and_then(|v| v.as_i64()) == Some(id));
         assert!(fetched.is_some());
-        let fetched = fetched.unwrap();
-        assert_eq!(fetched.name, product_name);
+        let fetched_name = fetched.unwrap().get("name").and_then(|v| v.as_str()).unwrap_or_default();
+        assert_eq!(fetched_name, product_name);
 
-        let mut updated_product = fetched.clone();
-        updated_product.unit_price = 39.99;
-        updated_product.is_active = false;
+        let mut updated_product = Product {
+            id: Some(id as i32),
+            name: product_name,
+            description: Some("Test product description".to_string()),
+            category: "Electronics".to_string(),
+            sku: Some(format!("SKU-{}", Uuid::new_v4().to_string().replace("-", "")[..8].to_string())),
+            current_quantity: 100,
+            minimum_quantity: 10,
+            reorder_quantity: 50,
+            unit_price: 39.99,
+            cost_price: Some(15.00),
+            item_type: "product".to_string(),
+            supplier_name: None,
+            is_active: false,
+            created_at: None,
+            updated_at: None,
+        };
         db.update_product(updated_product).await.expect("Failed to update product");
 
-        let products_after = db.get_products().await.expect("Failed to get products after update");
-        let updated = products_after.into_iter().find(|p| p.id == Some(id as i32)).unwrap();
-        assert_eq!(updated.unit_price, 39.99);
-        assert!(!updated.is_active);
+        let products_after_val = db.get_products(None, None, None).await.expect("Failed to get products after update");
+        let items_after = products_after_val.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let updated = items_after.iter().find(|t| t.get("id").and_then(|v| v.as_i64()) == Some(id)).unwrap();
+        assert_eq!(updated.get("unit_price").and_then(|v| v.as_f64()).unwrap_or_default(), 39.99);
+        assert_eq!(updated.get("is_active").and_then(|v| v.as_bool()).unwrap_or_default(), false);
 
         db.delete_product(id as i32).await.expect("Failed to delete product");
 
-        let products_final = db.get_products().await.expect("Failed to get products after delete");
-        assert!(products_final.iter().all(|p| p.id != Some(id as i32)));
+        let products_final_val = db.get_products(None, None, None).await.expect("Failed to get products after delete");
+        let items_final = products_final_val.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        assert!(items_final.iter().all(|t| t.get("id").and_then(|v| v.as_i64()) != Some(id)));
     }
 
     #[tokio::test]
     async fn test_employee_crud() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_employee_crud: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let employee = Employee {
             id: None,
             employee_id: Some(format!("EMP-{}", Uuid::new_v4().to_string().replace("-", "")[..6].to_string())),
             first_name: "John".to_string(),
             last_name: "Doe".to_string(),
+            full_name: None,
             email: Some(format!("john.doe.{}@test.com", chrono::Utc::now().timestamp())),
             phone: Some("555-1234".to_string()),
             role: "Developer".to_string(),
@@ -103,7 +108,8 @@ mod tests {
             salary: Some(75000.00),
             hourly_cost: Some(40.00),
             status: "active".to_string(),
-            is_active: true,
+            created_at: None,
+            updated_at: None,
         };
 
         let id = db.add_employee(employee).await.expect("Failed to create employee");
@@ -136,15 +142,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_product_pagination() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_product_pagination: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
-        let products_json = db.get_products_paginated(None, Some(1), Some(10)).await.expect("Failed to get paginated products");
+        let products_json = db.get_products(None, Some(1), Some(10)).await.expect("Failed to get paginated products");
         let total = products_json.get("total").and_then(|v| v.as_i64()).unwrap_or(0);
         let items = products_json.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
         
@@ -154,32 +154,20 @@ mod tests {
 
     #[tokio::test]
     async fn test_employee_search() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_employee_search: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
-        let employees = db.search_employees("".to_string()).await.expect("Failed to search employees");
+        let employees = db.get_employees().await.expect("Failed to get employees");
         
         for emp in &employees {
-            assert!(emp.first_name.to_lowercase().contains("").to_lowercase() || 
-                    emp.last_name.to_lowercase().contains("").to_lowercase() ||
+            assert!(emp.first_name.to_lowercase().contains("") ||
+                    emp.last_name.to_lowercase().contains("") ||
                     emp.email.as_ref().map(|e| e.to_lowercase().contains("")).unwrap_or(false));
         }
     }
 
     #[tokio::test]
     async fn test_user_by_username() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_user_by_username: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let (username, email, password) = get_test_user();
         
@@ -202,19 +190,11 @@ mod tests {
         assert!(fetched.is_some());
         let fetched = fetched.unwrap();
         assert_eq!(fetched.email, email);
-
-        db.delete_user(id as i32).await.expect("Failed to delete user");
     }
 
     #[tokio::test]
     async fn test_product_by_sku() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_product_by_sku: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let sku = format!("SKU-TEST-{}", Uuid::new_v4().to_string().replace("-", "")[..8].to_string());
         
@@ -232,26 +212,23 @@ mod tests {
             item_type: "product".to_string(),
             supplier_name: None,
             is_active: true,
+            created_at: None,
+            updated_at: None,
         };
 
         let id = db.add_product(product).await.expect("Failed to create product with SKU");
 
-        let fetched = db.get_product_by_sku(sku.clone()).await.expect("Failed to get product by SKU");
-        assert!(fetched.is_some());
-        assert_eq!(fetched.unwrap().id, Some(id as i32));
+        let products_val = db.get_products(Some(sku.clone()), None, None).await.expect("Failed to get product by SKU");
+        let items = products_val.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let fetched_opt = items.iter().find(|t| t.get("id").and_then(|v| v.as_i64()) == Some(id));
+        assert!(fetched_opt.is_some());
 
         db.delete_product(id as i32).await.expect("Failed to delete product");
     }
 
     #[tokio::test]
     async fn test_employee_by_email() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_employee_by_email: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let email = format!("unique.employee.{}@test.com", chrono::Utc::now().timestamp());
         
@@ -260,6 +237,7 @@ mod tests {
             employee_id: Some(format!("EMP-U-{}", chrono::Utc::now().timestamp())),
             first_name: "Unique".to_string(),
             last_name: "Employee".to_string(),
+            full_name: None,
             email: Some(email.clone()),
             phone: None,
             role: "Tester".to_string(),
@@ -270,7 +248,8 @@ mod tests {
             salary: None,
             hourly_cost: None,
             status: "active".to_string(),
-            is_active: true,
+            created_at: None,
+            updated_at: None,
         };
 
         let id = db.add_employee(employee).await.expect("Failed to create employee");
@@ -284,15 +263,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_bulk_product_operations() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_bulk_product_operations: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
-        let product_ids: Vec<i64> = (0..3).map(|i| {
+        let mut product_ids = Vec::new();
+        for i in 0..3 {
             let product = Product {
                 id: None,
                 name: format!("Bulk Test Product {}", i),
@@ -307,9 +281,12 @@ mod tests {
                 item_type: "product".to_string(),
                 supplier_name: None,
                 is_active: true,
+                created_at: None,
+                updated_at: None,
             };
-            db.add_product(product).expect("Failed to add bulk product")
-        }).collect();
+            let pid = db.add_product(product).await.expect("Failed to add bulk product");
+            product_ids.push(pid);
+        }
 
         assert_eq!(product_ids.len(), 3);
 

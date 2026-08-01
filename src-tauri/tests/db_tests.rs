@@ -5,24 +5,17 @@ mod tests {
     use the_planning_bord_lib::models::{Tool, Project, ProjectTask};
     use std::env;
 
-    async fn get_db() -> Option<PostgresDatabase> {
-        let connection_string = env::var("DATABASE_URL").ok()?;
+    async fn get_db() -> PostgresDatabase {
+        let connection_string = env::var("DATABASE_URL").expect("DATABASE_URL must be set to run this test");
         if let Err(e) = postgres_init::init_db(&connection_string).await {
-            println!("Failed to init DB: {}", e);
-            return None;
+            panic!("Failed to init DB: {}", e);
         }
-        PostgresDatabase::new(&connection_string).ok()
+        PostgresDatabase::new(&connection_string).expect("Failed to connect to database")
     }
 
     #[tokio::test]
     async fn test_seed_demo_data() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_seed_demo_data: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         // We can't easily wipe the DB here without potentially destroying user data if they run this on prod.
         // So we will just run seed_demo_data and check if it succeeds and counts are > 0.
@@ -47,13 +40,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_tool_management() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_tool_management: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         // Create a unique tool name to avoid collisions
         let tool_name = format!("Test Tool {}", chrono::Utc::now().timestamp());
@@ -108,13 +95,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_project_management() {
-        let db = match get_db().await {
-            Some(db) => db,
-            None => {
-                println!("Skipping test_project_management: DATABASE_URL not set");
-                return;
-            }
-        };
+        let db = get_db().await;
 
         let project_name = format!("Test Project {}", chrono::Utc::now().timestamp());
         
