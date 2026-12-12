@@ -19,10 +19,10 @@ const AppRoutes: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="app-card px-8 py-6 text-center">
-          <h2 className="text-xl font-semibold">The Planning Bord</h2>
-          <p className="text-sm text-app-foreground-muted mt-1">Loading workspace...</p>
+      <div className="min-h-screen bg-[#090B0F] flex items-center justify-center px-4">
+        <div className="glass-tier-1 rounded-[10px] px-8 py-6 text-center">
+          <h2 className="text-base font-semibold text-[#F3F4F6] tracking-tight">The Planning Bord</h2>
+          <p className="text-xs text-[#9CA3AF] mt-1">Loading workspace...</p>
         </div>
       </div>
     );

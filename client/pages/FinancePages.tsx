@@ -1,7 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileText, Plus } from 'lucide-react';
+import { Download, FileText, Plus, X } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { api, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
+import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import type { Client, Expense, GlAccount, Invoice, JournalEntry, Payment } from '../../server/types';
 
 interface FinanceData {
@@ -36,7 +47,9 @@ export const FinancePage: React.FC = () => {
     setClients(cl);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const markPaid = async (id: number) => {
     await api(`/api/finance/invoices/${id}/pay`, { method: 'POST' });
@@ -67,7 +80,6 @@ export const FinancePage: React.FC = () => {
   };
 
   const ov = data?.overview;
-  const maxRev = Math.max(1, ...(ov?.revenueTrend.map((x) => x.value) || [1]));
   const totalExpAlloc = Math.max(1, ov?.expenseAllocation.reduce((s, x) => s + x.value, 0) || 1);
   const maxAging = Math.max(1, ...(ov?.invoiceAging.map((x) => x.value) || [1]));
 
@@ -277,227 +289,429 @@ export const FinancePage: React.FC = () => {
     showToast('Finance executive report exported to PDF', 'success');
   };
 
+  const invoiceColumns: ErpColumn<Invoice>[] = [
+    {
+      key: 'invoiceNumber',
+      label: 'Invoice #',
+      sortValue: (i) => i.invoiceNumber,
+      render: (i) => <span className="font-mono text-xs font-medium text-[#F3F4F6]">{i.invoiceNumber}</span>,
+    },
+    {
+      key: 'client',
+      label: 'Client',
+      sortValue: (i) => clients.find((c) => c.id === i.clientId)?.companyName || '',
+      render: (i) => <span className="text-[#F3F4F6]">{clients.find((c) => c.id === i.clientId)?.companyName || 'Client'}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      sortValue: (i) => i.amount,
+      render: (i) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(i.amount)}</span>,
+    },
+    {
+      key: 'issueDate',
+      label: 'Issued',
+      sortValue: (i) => i.issueDate,
+      render: (i) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{i.issueDate}</span>,
+    },
+    {
+      key: 'dueDate',
+      label: 'Due Date',
+      sortValue: (i) => i.dueDate,
+      render: (i) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{i.dueDate}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (i) => i.status,
+      render: (i) => <Badge status={i.status}>{i.status}</Badge>,
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (i) =>
+        i.status !== 'Paid' ? (
+          <Button variant="secondary" size="xs" onClick={() => markPaid(i.id)}>
+            Mark Paid
+          </Button>
+        ) : (
+          <span className="text-xs text-[#6B7280]">Settled</span>
+        ),
+    },
+  ];
+
+  const paymentColumns: ErpColumn<Payment>[] = [
+    {
+      key: 'reference',
+      label: 'Reference',
+      sortValue: (p) => p.reference,
+      render: (p) => <span className="font-mono text-xs font-medium text-[#F3F4F6]">{p.reference}</span>,
+    },
+    {
+      key: 'client',
+      label: 'Client',
+      sortValue: (p) => clients.find((c) => c.id === p.clientId)?.companyName || '',
+      render: (p) => <span className="text-[#F3F4F6]">{clients.find((c) => c.id === p.clientId)?.companyName || 'Client'}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      sortValue: (p) => p.amount,
+      render: (p) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(p.amount)}</span>,
+    },
+    {
+      key: 'date',
+      label: 'Date',
+      sortValue: (p) => p.date,
+      render: (p) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{p.date}</span>,
+    },
+    {
+      key: 'method',
+      label: 'Method',
+      sortValue: (p) => p.method,
+      render: (p) => <span className="text-[#9CA3AF]">{p.method}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (p) => p.status,
+      render: (p) => <Badge status={p.status}>{p.status}</Badge>,
+    },
+  ];
+
+  const expenseColumns: ErpColumn<Expense>[] = [
+    {
+      key: 'date',
+      label: 'Date',
+      sortValue: (e) => e.date,
+      render: (e) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{e.date}</span>,
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      sortValue: (e) => e.category,
+      render: (e) => <Badge tone="neutral">{e.category}</Badge>,
+    },
+    {
+      key: 'description',
+      label: 'Description',
+      sortValue: (e) => e.description,
+      render: (e) => <span className="text-[#F3F4F6]">{e.description}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      sortValue: (e) => e.amount,
+      render: (e) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(e.amount)}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (e) => e.status,
+      render: (e) => <Badge status={e.status}>{e.status}</Badge>,
+    },
+  ];
+
+  const netMarginPct = ov && ov.totalRevenue > 0 ? ((ov.netIncome / ov.totalRevenue) * 100).toFixed(1) : '0.0';
+
   return (
-    <div>
-      <div className="app-page-header">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="app-page-title">Finance &amp; Accounting</h1>
-          <p className="app-page-subtitle">Cash flow, invoicing, expenses, and double-entry ledger.</p>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Finance &amp; Accounting</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            Cash flow, invoicing, operating expenses, and double-entry ledger.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={exportFinanceCsv} disabled={!data} className="app-button-secondary text-sm">
-            <Download className="w-4 h-4" /> Export CSV
-          </button>
-          <button type="button" onClick={exportFinancePdf} disabled={!data} className="app-button-secondary text-sm">
-            <FileText className="w-4 h-4" /> Export PDF
-          </button>
-          <button type="button" onClick={() => setExpModal(true)} className="app-button-secondary text-sm">
-            <Plus className="w-4 h-4" /> Log Expense
-          </button>
-          <button type="button" onClick={() => setInvModal(true)} className="app-button-primary text-sm">
-            <Plus className="w-4 h-4" /> New Invoice
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={exportFinanceCsv} disabled={!data}>
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </Button>
+          <Button variant="secondary" onClick={exportFinancePdf} disabled={!data}>
+            <FileText className="w-3.5 h-3.5" /> Export PDF
+          </Button>
+          <Button variant="secondary" onClick={() => setExpModal(true)}>
+            <Plus className="w-3.5 h-3.5" /> Log Expense
+          </Button>
+          <Button variant="primary" onClick={() => setInvModal(true)}>
+            <Plus className="w-3.5 h-3.5" /> New Invoice
+          </Button>
         </div>
       </div>
 
-      <div className="mb-6 border-b border-app-border overflow-x-auto">
-        <nav className="-mb-px flex space-x-6">
-          {([
+      <div className="overflow-x-auto pb-1">
+        <Tabs
+          value={tab}
+          onChange={(v) => setTab(v as typeof tab)}
+          items={[
             { id: 'overview', label: 'Overview' },
-            { id: 'payments', label: 'Payments' },
-            { id: 'invoices', label: 'Invoices' },
-            { id: 'gl_accounts', label: 'Chart of Accounts' },
-            { id: 'gl_entries', label: 'Journal Entries' },
-            { id: 'expenses', label: 'Expenses' },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm ${
-                tab === t.id ? 'border-app-primary text-app-primary' : 'border-transparent text-app-foreground-muted'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+            { id: 'invoices', label: 'Invoices', count: data?.invoices.length },
+            { id: 'payments', label: 'Payments', count: data?.payments.length },
+            { id: 'gl_accounts', label: 'Chart of Accounts', count: data?.glAccounts.length },
+            { id: 'gl_entries', label: 'Journal Entries', count: data?.journalEntries.length },
+            { id: 'expenses', label: 'Expenses', count: data?.expenses.length },
+          ]}
+        />
       </div>
 
       {tab === 'overview' && ov && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="app-stat-card">
-              <div className="app-stat-label uppercase text-xs">Net Income</div>
-              <div className="app-stat-value text-app-success">{formatCurrency(ov.netIncome)}</div>
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[#9CA3AF]">Net Income</span>
+                <Badge tone={ov.netIncome >= 0 ? 'success' : 'danger'}>{netMarginPct}% margin</Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tracking-tight tabular-nums">
+                {formatCurrency(ov.netIncome)}
+              </div>
             </div>
-            <div className="app-stat-card">
-              <div className="app-stat-label uppercase text-xs">Total Revenue</div>
-              <div className="app-stat-value text-blue-600 dark:text-blue-400">{formatCurrency(ov.totalRevenue)}</div>
+
+            <div className="glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[#9CA3AF]">Total Revenue</span>
+                <Badge tone="info">{data?.payments.length || 0} settlements</Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tracking-tight tabular-nums">
+                {formatCurrency(ov.totalRevenue)}
+              </div>
             </div>
-            <div className="app-stat-card">
-              <div className="app-stat-label uppercase text-xs">Outstanding Invoices</div>
-              <div className="app-stat-value text-amber-500">{formatCurrency(ov.outstandingInvoices)}</div>
+
+            <div className="glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-[#9CA3AF]">Outstanding AR</span>
+                <Badge tone={ov.outstandingInvoices > 0 ? 'warning' : 'success'}>
+                  {data?.invoices.filter((i) => i.status !== 'Paid').length || 0} open
+                </Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tracking-tight tabular-nums">
+                {formatCurrency(ov.outstandingInvoices)}
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="app-card p-6">
-              <h3 className="app-section-title mb-4">Revenue Trend</h3>
-              <div className="h-56 flex items-end gap-3 pt-6">
-                {ov.revenueTrend.map((pt) => (
-                  <div key={pt.label} className="flex-1 h-full flex flex-col justify-end items-center group relative">
-                    <div className="opacity-0 group-hover:opacity-100 absolute -top-2 bg-slate-900 text-white text-[10px] py-1 px-2 rounded">{formatCurrency(pt.value)}</div>
-                    <div className="w-full bg-blue-500 rounded-t-xl" style={{ height: `${Math.max(10, (pt.value / maxRev) * 100)}%` }} />
-                    <span className="text-xs text-app-foreground-muted mt-2">{pt.label}</span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 glass-tier-1 rounded-[10px] p-5">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Revenue Trend</h3>
+                  <p className="text-xs text-[#6B7280]">Monthly recognized billing trajectory</p>
+                </div>
+                <Badge tone="info">6M Trend</Badge>
+              </div>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={ov.revenueTrend} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="finRevFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fill: '#9CA3AF', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      tick={{ fill: '#9CA3AF', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => `$${Math.round(Number(v) / 1000)}k`}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#141820',
+                        borderColor: 'rgba(255,255,255,0.12)',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        color: '#F3F4F6',
+                      }}
+                      formatter={(val: unknown) => [formatCurrency(Number(val)), 'Revenue']}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="value"
+                      stroke="#3B82F6"
+                      strokeWidth={2}
+                      fill="url(#finRevFill)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 glass-tier-1 rounded-[10px] p-5 space-y-4">
+              <div>
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Expense Allocation</h3>
+                <p className="text-xs text-[#6B7280]">Operating cost distribution by category</p>
+              </div>
+              <div className="space-y-3">
+                {ov.expenseAllocation.map((g) => (
+                  <div key={g.label} className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-[#9CA3AF]">{g.label}</span>
+                      <span className="font-mono font-medium text-[#F3F4F6] tabular-nums">{formatCurrency(g.value)}</span>
+                    </div>
+                    <div className="w-full bg-white/[0.06] rounded-[3px] h-1.5 overflow-hidden">
+                      <div
+                        className="bg-[#3B82F6] h-full rounded-[3px]"
+                        style={{ width: `${Math.max(4, (g.value / totalExpAlloc) * 100)}%` }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
+          </div>
 
-            <div className="app-card p-6 space-y-4">
-              <h3 className="app-section-title">Expense Allocation</h3>
-              {ov.expenseAllocation.map((g) => (
-                <div key={g.label}>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-app-foreground-muted">{g.label}</span>
-                    <span className="font-semibold">{formatCurrency(g.value)}</span>
+          <div className="glass-tier-1 rounded-[10px] p-5 space-y-4">
+            <div>
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Invoice Aging</h3>
+              <p className="text-xs text-[#6B7280]">Accounts receivable aging buckets</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {ov.invoiceAging.map((b) => (
+                <div key={b.label} className="rounded-lg border border-white/[0.07] bg-[#141820] p-3.5 space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-[#9CA3AF]">{b.label}</span>
+                    <span className="font-mono font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(b.value)}</span>
                   </div>
-                  <div className="w-full bg-app-surface-muted rounded-full h-2">
-                    <div className="bg-indigo-500 h-2 rounded-full" style={{ width: `${(g.value / totalExpAlloc) * 100}%` }} />
+                  <div className="w-full bg-white/[0.06] rounded-[3px] h-1.5 overflow-hidden">
+                    <div
+                      className="bg-[#F59E0B] h-full rounded-[3px]"
+                      style={{ width: `${Math.max(3, (b.value / maxAging) * 100)}%` }}
+                    />
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-
-          <div className="app-card p-6 space-y-4">
-            <h3 className="app-section-title">Invoice Aging</h3>
-            {ov.invoiceAging.map((b) => (
-              <div key={b.label}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-app-foreground-muted">{b.label}</span>
-                  <span className="font-semibold">{formatCurrency(b.value)}</span>
-                </div>
-                <div className="w-full bg-app-surface-muted rounded-full h-2">
-                  <div className="bg-red-500 h-2 rounded-full" style={{ width: `${(b.value / maxAging) * 100}%` }} />
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}
 
       {tab === 'invoices' && data && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
-              <tr>
-                <th>Invoice #</th>
-                <th>Client</th>
-                <th>Amount</th>
-                <th>Issue Date</th>
-                <th>Due Date</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.invoices.map((inv) => (
-                <tr key={inv.id} className="app-table-row">
-                  <td className="font-mono text-xs font-semibold">{inv.invoiceNumber}</td>
-                  <td>{clients.find((c) => c.id === inv.clientId)?.companyName || 'Client'}</td>
-                  <td className="font-semibold">{formatCurrency(inv.amount)}</td>
-                  <td>{inv.issueDate}</td>
-                  <td>{inv.dueDate}</td>
-                  <td><span className="app-badge">{inv.status}</span></td>
-                  <td className="text-right">
-                    {inv.status !== 'Paid' && (
-                      <button type="button" onClick={() => markPaid(inv.id)} className="app-button-secondary py-1 px-3 text-xs">
-                        Mark Paid
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Invoices"
+          subtitle="Manage billing, collection status, and overdue follow-ups."
+          rows={data.invoices}
+          rowKey={(i) => i.id}
+          columns={invoiceColumns}
+          searchPlaceholder="Search invoice number or client..."
+          searchPredicate={(i, q) =>
+            i.invoiceNumber.toLowerCase().includes(q) ||
+            (clients.find((c) => c.id === i.clientId)?.companyName || '').toLowerCase().includes(q)
+          }
+          savedViews={[
+            { id: 'all', label: 'All', predicate: () => true },
+            { id: 'open', label: 'Open', predicate: (i) => i.status !== 'Paid' },
+            { id: 'paid', label: 'Paid', predicate: (i) => i.status === 'Paid' },
+          ]}
+        />
       )}
 
       {tab === 'payments' && data && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
-              <tr><th>Reference</th><th>Client</th><th>Amount</th><th>Date</th><th>Method</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {data.payments.map((p) => (
-                <tr key={p.id} className="app-table-row">
-                  <td className="font-mono text-xs font-semibold">{p.reference}</td>
-                  <td>{clients.find((c) => c.id === p.clientId)?.companyName || 'Client'}</td>
-                  <td className="font-semibold text-app-success">{formatCurrency(p.amount)}</td>
-                  <td>{p.date}</td>
-                  <td>{p.method}</td>
-                  <td><span className="app-badge">{p.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Payments Ledger"
+          subtitle="Settled inbound client payments and transaction references."
+          rows={data.payments}
+          rowKey={(p) => p.id}
+          columns={paymentColumns}
+          searchPlaceholder="Search reference, method, or client..."
+        />
       )}
 
       {tab === 'gl_accounts' && data && <GlAccountsTable accounts={data.glAccounts} />}
       {tab === 'gl_entries' && data && <JournalEntriesTable entries={data.journalEntries} />}
 
       {tab === 'expenses' && data && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
-              <tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {data.expenses.map((ex) => (
-                <tr key={ex.id} className="app-table-row">
-                  <td>{ex.date}</td>
-                  <td><span className="app-badge">{ex.category}</span></td>
-                  <td>{ex.description}</td>
-                  <td className="font-semibold">{formatCurrency(ex.amount)}</td>
-                  <td>{ex.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Operating Expenses"
+          subtitle="Track operational spend, approvals, and category totals."
+          rows={data.expenses}
+          rowKey={(ex) => ex.id}
+          columns={expenseColumns}
+          searchPlaceholder="Search category or description..."
+        />
       )}
 
       {invModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={createInvoice} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">New Invoice</h3>
-            <select value={invForm.clientId} onChange={(e) => setInvForm({ ...invForm, clientId: Number(e.target.value) })}>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}
-            </select>
-            <input type="number" placeholder="Amount" value={invForm.amount} onChange={(e) => setInvForm({ ...invForm, amount: Number(e.target.value) })} />
-            <input type="date" value={invForm.dueDate} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setInvModal(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Create Invoice</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={createInvoice} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">New Invoice</h3>
+              <button type="button" onClick={() => setInvModal(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block mb-1">Client</label>
+                <select value={invForm.clientId} onChange={(e) => setInvForm({ ...invForm, clientId: Number(e.target.value) })}>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.companyName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1">Amount</label>
+                <input
+                  type="number"
+                  placeholder="Amount"
+                  value={invForm.amount}
+                  onChange={(e) => setInvForm({ ...invForm, amount: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="block mb-1">Due Date</label>
+                <input type="date" value={invForm.dueDate} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <Button variant="secondary" onClick={() => setInvModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Create Invoice
+              </Button>
             </div>
           </form>
         </div>
       )}
 
       {expModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={createExpense} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Log Expense</h3>
-            <input required placeholder="Category" value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })} />
-            <input required placeholder="Description" value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} />
-            <input type="number" placeholder="Amount" value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: Number(e.target.value) })} />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setExpModal(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save Expense</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={createExpense} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Log Expense</h3>
+              <button type="button" onClick={() => setExpModal(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block mb-1">Category</label>
+                <input required placeholder="Category" value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })} />
+              </div>
+              <div>
+                <label className="block mb-1">Description</label>
+                <input required placeholder="Description" value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} />
+              </div>
+              <div>
+                <label className="block mb-1">Amount</label>
+                <input type="number" placeholder="Amount" value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: Number(e.target.value) })} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <Button variant="secondary" onClick={() => setExpModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save Expense
+              </Button>
             </div>
           </form>
         </div>
@@ -506,55 +720,112 @@ export const FinancePage: React.FC = () => {
   );
 };
 
-const GlAccountsTable: React.FC<{ accounts: GlAccount[] }> = ({ accounts }) => (
-  <div className="app-card overflow-x-auto">
-    <table className="app-table">
-      <thead className="app-table-head">
-        <tr><th>Code</th><th>Account Name</th><th>Type</th><th className="text-right">Balance</th></tr>
-      </thead>
-      <tbody>
-        {accounts.map((a) => (
-          <tr key={a.id} className="app-table-row">
-            <td className="font-mono text-xs font-bold">{a.code}</td>
-            <td className="font-medium">{a.name}</td>
-            <td><span className="app-badge">{a.type}</span></td>
-            <td className="text-right font-semibold">{formatCurrency(a.balance)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+const GlAccountsTable: React.FC<{ accounts: GlAccount[] }> = ({ accounts }) => {
+  const columns: ErpColumn<GlAccount>[] = [
+    {
+      key: 'code',
+      label: 'Code',
+      sortValue: (a) => a.code,
+      render: (a) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{a.code}</span>,
+    },
+    {
+      key: 'name',
+      label: 'Account Name',
+      sortValue: (a) => a.name,
+      render: (a) => <span className="font-medium text-[#F3F4F6]">{a.name}</span>,
+    },
+    {
+      key: 'type',
+      label: 'Type',
+      sortValue: (a) => a.type,
+      render: (a) => <Badge tone="neutral">{a.type}</Badge>,
+    },
+    {
+      key: 'balance',
+      label: 'Balance',
+      align: 'right',
+      sortValue: (a) => a.balance,
+      render: (a) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(a.balance)}</span>,
+    },
+  ];
+  return (
+    <ErpListReport
+      title="Chart of Accounts"
+      subtitle="General ledger account structure and current balances."
+      rows={accounts}
+      rowKey={(a) => a.id}
+      columns={columns}
+      searchPlaceholder="Search account code or name..."
+    />
+  );
+};
 
-const JournalEntriesTable: React.FC<{ entries: JournalEntry[] }> = ({ entries }) => (
-  <div className="app-card overflow-x-auto">
-    <table className="app-table">
-      <thead className="app-table-head">
-        <tr><th>Date</th><th>Ref</th><th>Description</th><th>Debit</th><th>Credit</th><th className="text-right">Amount</th></tr>
-      </thead>
-      <tbody>
-        {entries.map((j) => (
-          <tr key={j.id} className="app-table-row">
-            <td>{j.date}</td>
-            <td className="font-mono text-xs font-semibold">{j.reference}</td>
-            <td>{j.description}</td>
-            <td className="text-xs">{j.debitAccount}</td>
-            <td className="text-xs">{j.creditAccount}</td>
-            <td className="text-right font-semibold">{formatCurrency(j.amount)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+const JournalEntriesTable: React.FC<{ entries: JournalEntry[] }> = ({ entries }) => {
+  const columns: ErpColumn<JournalEntry>[] = [
+    {
+      key: 'date',
+      label: 'Date',
+      sortValue: (j) => j.date,
+      render: (j) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{j.date}</span>,
+    },
+    {
+      key: 'reference',
+      label: 'Reference',
+      sortValue: (j) => j.reference,
+      render: (j) => <span className="font-mono text-xs font-medium text-[#F3F4F6]">{j.reference}</span>,
+    },
+    {
+      key: 'description',
+      label: 'Description',
+      sortValue: (j) => j.description,
+      render: (j) => <span className="text-[#F3F4F6]">{j.description}</span>,
+    },
+    {
+      key: 'debitAccount',
+      label: 'Debit',
+      sortValue: (j) => j.debitAccount,
+      render: (j) => <span className="text-xs text-[#9CA3AF]">{j.debitAccount}</span>,
+    },
+    {
+      key: 'creditAccount',
+      label: 'Credit',
+      sortValue: (j) => j.creditAccount,
+      render: (j) => <span className="text-xs text-[#9CA3AF]">{j.creditAccount}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      align: 'right',
+      sortValue: (j) => j.amount,
+      render: (j) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(j.amount)}</span>,
+    },
+  ];
+  return (
+    <ErpListReport
+      title="Journal Entries"
+      subtitle="Double-entry ledger postings and debit/credit offsets."
+      rows={entries}
+      rowKey={(j) => j.id}
+      columns={columns}
+      searchPlaceholder="Search reference or memo..."
+    />
+  );
+};
 
 export const GeneralLedgerPage: React.FC = () => {
   const { showToast, companyName } = useApp();
   const [data, setData] = useState<FinanceData | null>(null);
-  const [form, setForm] = useState({ description: '', debitAccount: '1000 Cash & Operating Checking', creditAccount: '4000 Product & Hardware Revenue', amount: 5000 });
+  const [form, setForm] = useState({
+    description: '',
+    debitAccount: '1000 Cash & Operating Checking',
+    creditAccount: '4000 Product & Hardware Revenue',
+    amount: 5000,
+  });
 
   const load = useCallback(async () => setData(await api<FinanceData>('/api/finance')), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const postEntry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -610,41 +881,58 @@ export const GeneralLedgerPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="app-page-header">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="app-page-title">General Ledger</h1>
-          <p className="app-page-subtitle">Double-entry bookkeeping chart of accounts and journal postings.</p>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">General Ledger</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            Double-entry bookkeeping chart of accounts and journal postings.
+          </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={exportLedgerCsv} disabled={!data} className="app-button-secondary text-sm">
-            <Download className="w-4 h-4" /> Export CSV
-          </button>
-          <button type="button" onClick={exportLedgerPdf} disabled={!data} className="app-button-secondary text-sm">
-            <FileText className="w-4 h-4" /> Export PDF
-          </button>
+          <Button variant="secondary" onClick={exportLedgerCsv} disabled={!data}>
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </Button>
+          <Button variant="secondary" onClick={exportLedgerPdf} disabled={!data}>
+            <FileText className="w-3.5 h-3.5" /> Export PDF
+          </Button>
         </div>
       </div>
 
-      <form onSubmit={postEntry} className="app-card p-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+      <form onSubmit={postEntry} className="glass-tier-1 rounded-[10px] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
         <div className="md:col-span-2">
           <label className="block mb-1 text-xs">Description</label>
-          <input required placeholder="Journal memo" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <input
+            required
+            placeholder="Journal memo"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
         </div>
         <div>
           <label className="block mb-1 text-xs">Debit Account</label>
           <select value={form.debitAccount} onChange={(e) => setForm({ ...form, debitAccount: e.target.value })}>
-            {data?.glAccounts.map((a) => <option key={a.id} value={`${a.code} ${a.name}`}>{a.code} {a.name}</option>)}
+            {data?.glAccounts.map((a) => (
+              <option key={a.id} value={`${a.code} ${a.name}`}>
+                {a.code} {a.name}
+              </option>
+            ))}
           </select>
         </div>
         <div>
           <label className="block mb-1 text-xs">Credit Account</label>
           <select value={form.creditAccount} onChange={(e) => setForm({ ...form, creditAccount: e.target.value })}>
-            {data?.glAccounts.map((a) => <option key={a.id} value={`${a.code} ${a.name}`}>{a.code} {a.name}</option>)}
+            {data?.glAccounts.map((a) => (
+              <option key={a.id} value={`${a.code} ${a.name}`}>
+                {a.code} {a.name}
+              </option>
+            ))}
           </select>
         </div>
         <div className="flex gap-2">
           <input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
-          <button type="submit" className="app-button-primary text-sm whitespace-nowrap">Post JE</button>
+          <Button type="submit" variant="primary" className="shrink-0">
+            Post JE
+          </Button>
         </div>
       </form>
 

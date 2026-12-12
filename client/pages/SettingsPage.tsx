@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, ExternalLink, Monitor, Moon, RefreshCw, Sun } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, type AccentTheme, type ThemeMode } from '../context/AppContext';
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
+import { Badge, Button } from '../components/ui/Primitives';
 import type { AuditLogItem, BusinessType, LicenseTier, UpdaterConfig } from '../../server/types';
 
 const PALETTES: { id: AccentTheme; label: string; desc: string; dots: [string, string, string] }[] = [
-  { id: 'default', label: 'Indigo Frost', desc: 'Soft lavender & sapphire clay', dots: ['#6366f1', '#38bdf8', '#f472b6'] },
-  { id: 'ocean', label: 'Ocean Breeze', desc: 'Crisp cyan & teal waters', dots: ['#0ea5e9', '#22d3ee', '#2dd4bf'] },
-  { id: 'forest', label: 'Forest Mint', desc: 'Fresh emerald & botanical lime', dots: ['#22c55e', '#10b981', '#84cc16'] },
-  { id: 'sunset', label: 'Sunset Glow', desc: 'Warm amber & coral rose', dots: ['#f97316', '#f472b6', '#fbbf24'] },
-  { id: 'midnight', label: 'Midnight Violet', desc: 'Deep amethyst & neon iris', dots: ['#a855f7', '#818cf8', '#f472b6'] },
-  { id: 'rose', label: 'Rose Quartz', desc: 'Blush petal & soft orchid', dots: ['#ec4899', '#fb7185', '#c084fc'] },
+  { id: 'default', label: 'Steel Obsidian', desc: 'Crisp steel blue & cool slate', dots: ['#3B82F6', '#60A5FA', '#9CA3AF'] },
+  { id: 'ocean', label: 'Ocean Slate', desc: 'Deep cyan & steel teal', dots: ['#0EA5E9', '#38BDF8', '#2DD4BF'] },
+  { id: 'forest', label: 'Emerald Slate', desc: 'Subdued pine & muted mint', dots: ['#10B981', '#34D399', '#6EE7B7'] },
+  { id: 'sunset', label: 'Amber Bronze', desc: 'Warm bronze & industrial amber', dots: ['#F59E0B', '#D97706', '#9CA3AF'] },
+  { id: 'midnight', label: 'Cobalt Indigo', desc: 'Deep cobalt & graphite blue', dots: ['#6366F1', '#3B82F6', '#94A3B8'] },
+  { id: 'rose', label: 'Crimson Steel', desc: 'Muted coral & cool iron', dots: ['#EF4444', '#F87171', '#9CA3AF'] },
 ];
 
 type SettingsTab = 'general' | 'access' | 'features' | 'audit' | 'updates' | 'maintenance';
@@ -92,14 +93,20 @@ export const SettingsPage: React.FC = () => {
     showToast('Workspace reset to default seed data', 'success');
   };
 
+  const displayModes: { id: ThemeMode; Icon: React.ComponentType<{ className?: string }>; title: string; desc: string }[] = [
+    { id: 'dark', Icon: Moon, title: 'Obsidian Dark', desc: 'Cool obsidian slate with hairline borders.' },
+    { id: 'light', Icon: Sun, title: 'Daylight', desc: 'Clean high-contrast light surface theme.' },
+    { id: 'system', Icon: Monitor, title: 'System', desc: 'Synchronizes with your operating system.' },
+  ];
+
   return (
-    <div className="flex flex-col md:flex-row gap-6">
-      <div className="w-full md:w-64 app-card p-4 h-fit flex-shrink-0">
-        <div className="px-3 pb-4 border-b border-app-border mb-3">
-          <h2 className="text-lg font-semibold">Settings</h2>
-          <p className="text-xs text-app-foreground-muted">Manage application preferences</p>
+    <div className="flex flex-col md:flex-row gap-5">
+      <div className="w-full md:w-60 glass-tier-1 rounded-[10px] p-3 h-fit shrink-0">
+        <div className="px-2.5 pb-3 border-b border-white/[0.07] mb-2">
+          <h2 className="text-[15px] font-semibold text-[#F3F4F6]">Settings</h2>
+          <p className="text-xs text-[#6B7280] mt-0.5">System &amp; workspace configuration</p>
         </div>
-        <nav className="space-y-1">
+        <nav className="space-y-0.5">
           {([
             { id: 'general', label: 'General & Appearance' },
             { id: 'access', label: 'Access Control' },
@@ -107,99 +114,122 @@ export const SettingsPage: React.FC = () => {
             { id: 'audit', label: 'Audit Logs' },
             { id: 'updates', label: 'Software Updates' },
             { id: 'maintenance', label: 'Maintenance' },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium ${
-                tab === t.id ? 'bg-app-primary/15 text-app-primary' : 'text-app-foreground-muted hover:text-app-foreground'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          ] as const).map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`relative w-full text-left px-3 py-2 rounded-md text-[13px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[#1A1F29] text-[#F3F4F6]'
+                    : 'text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-white/[0.03]'
+                }`}
+              >
+                {active && (
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r bg-[#3B82F6]" />
+                )}
+                {t.label}
+              </button>
+            );
+          })}
         </nav>
       </div>
 
-      <div className="flex-1 space-y-6 min-w-0">
+      <div className="flex-1 space-y-5 min-w-0">
         {tab === 'general' && (
           <>
-            <section className="app-card overflow-hidden">
-              <div className="app-card-header">
-                <h3 className="app-section-title">Inventory Configuration</h3>
-                <p className="app-page-subtitle">Manage global inventory and purchasing settings.</p>
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Inventory Configuration</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Manage global inventory and purchasing notifications.</p>
               </div>
-              <div className="app-card-body">
-                <label className="block mb-1">Global Order Email</label>
-                <div className="flex gap-3 max-w-lg">
+              <div className="p-5">
+                <label className="block mb-1.5">Global Order Email</label>
+                <div className="flex gap-2.5 max-w-lg">
                   <input type="email" value={orderEmail} onChange={(e) => setOrderEmail(e.target.value)} />
-                  <button type="button" onClick={() => saveSettings({ globalOrderEmail: orderEmail }, 'Global Order Email saved')} className="app-button-primary text-sm whitespace-nowrap">
+                  <Button
+                    variant="primary"
+                    onClick={() => saveSettings({ globalOrderEmail: orderEmail }, 'Global Order Email saved')}
+                  >
                     Save
-                  </button>
+                  </Button>
                 </div>
               </div>
             </section>
 
-            <section className="app-card overflow-hidden">
-              <div className="app-card-header">
-                <h3 className="app-section-title">Appearance</h3>
-                <p className="app-page-subtitle">Switch between soft clay surfaces and choose a color story.</p>
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Appearance</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Configure surface polarity and accent calibration.</p>
               </div>
-              <div className="app-card-body space-y-6">
+              <div className="p-5 space-y-5">
                 <div>
-                  <h4 className="text-sm font-medium mb-3">Display Mode</h4>
-                  <div className="app-theme-grid">
-                    {([
-                      { id: 'light', icon: '☀️', title: 'Light', desc: 'Bright frosted panels with gentle highlights.' },
-                      { id: 'dark', icon: '🌙', title: 'Dark', desc: 'Moody glass panels with deeper shadows.' },
-                      { id: 'system', icon: '🖥️', title: 'System', desc: 'Matches your OS preference.' },
-                    ] as { id: ThemeMode; icon: string; title: string; desc: string }[]).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setTheme(m.id)}
-                        className={`app-theme-option ${theme === m.id ? 'active' : ''}`}
-                      >
-                        <span className="app-theme-preview">{m.icon}</span>
-                        <span>
-                          <span className="block text-sm font-semibold">{m.title}</span>
-                          <span className="mt-1 block text-xs text-app-foreground-muted">{m.desc}</span>
-                        </span>
-                      </button>
-                    ))}
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2.5">Display Mode</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {displayModes.map(({ id, Icon, title, desc }) => {
+                      const active = theme === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setTheme(id)}
+                          className={`flex items-start gap-3 text-left p-3.5 rounded-[10px] border transition-colors ${
+                            active
+                              ? 'border-[#3B82F6]/60 bg-[#3B82F6]/10'
+                              : 'border-white/[0.08] bg-[#141820] hover:border-white/[0.16]'
+                          }`}
+                        >
+                          <div className="w-8 h-8 rounded-md border border-white/[0.1] bg-[#0F1218] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4 text-[#F3F4F6]" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-semibold text-[#F3F4F6]">{title}</div>
+                            <div className="text-xs text-[#9CA3AF] mt-0.5">{desc}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="text-sm font-medium mb-3">Color Story</h4>
-                  <div className="app-palette-grid">
-                    {PALETTES.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setAccent(p.id)}
-                        className={`app-palette-option ${accent === p.id ? 'active' : ''}`}
-                      >
-                        <div className="app-palette-swatch">
-                          {p.dots.map((d) => (
-                            <span key={d} className="app-palette-dot" style={{ background: d }} />
-                          ))}
-                        </div>
-                        <div className="text-sm font-semibold">{p.label}</div>
-                        <div className="text-xs text-app-foreground-muted">{p.desc}</div>
-                      </button>
-                    ))}
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2.5">Accent Profile</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {PALETTES.map((p) => {
+                      const active = accent === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setAccent(p.id)}
+                          className={`text-left p-3.5 rounded-[10px] border transition-colors ${
+                            active
+                              ? 'border-[#3B82F6]/60 bg-[#3B82F6]/10'
+                              : 'border-white/[0.08] bg-[#141820] hover:border-white/[0.16]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 mb-2">
+                            {p.dots.map((d) => (
+                              <span key={d} className="w-3 h-3 rounded-full border border-white/15" style={{ background: d }} />
+                            ))}
+                          </div>
+                          <div className="text-[13px] font-semibold text-[#F3F4F6]">{p.label}</div>
+                          <div className="text-xs text-[#9CA3AF] mt-0.5">{p.desc}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
             </section>
 
-            <section className="app-card overflow-hidden">
-              <div className="app-card-header">
-                <h3 className="app-section-title">Email Configuration (SMTP)</h3>
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Email Configuration (SMTP)</h3>
               </div>
-              <div className="app-card-body space-y-4">
+              <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block mb-1">SMTP Host</label>
@@ -219,9 +249,9 @@ export const SettingsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex justify-end">
-                  <button type="button" onClick={() => saveSettings({ smtpConfig: smtp }, 'SMTP settings saved')} className="app-button-primary text-sm">
+                  <Button variant="primary" onClick={() => saveSettings({ smtpConfig: smtp }, 'SMTP settings saved')}>
                     Save SMTP Settings
-                  </button>
+                  </Button>
                 </div>
               </div>
             </section>
@@ -229,18 +259,21 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {tab === 'access' && (
-          <section className="app-card p-6 space-y-4">
-            <h3 className="app-section-title">Roles &amp; Permissions</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section className="glass-tier-1 rounded-[10px] p-5 space-y-4">
+            <div>
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Roles &amp; Permissions</h3>
+              <p className="text-xs text-[#9CA3AF] mt-0.5">Role-based access boundaries across ERP modules.</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {[
                 { role: 'CEO', perms: 'Full access across Finance, HR, Inventory, Audit Logs, and Settings' },
                 { role: 'Manager', perms: 'Manage Clients, Projects, Employees, Tasks, Reports, and CRM' },
                 { role: 'Finance', perms: 'Manage General Ledger, Invoices, Payments, and Sales Orders' },
                 { role: 'Employee', perms: 'View assigned Tasks, Time Tracking, Attendance, and Calendar' },
               ].map((r) => (
-                <div key={r.role} className="p-4 rounded-2xl border border-app-border">
-                  <div className="font-semibold text-sm">{r.role}</div>
-                  <div className="text-xs text-app-foreground-muted mt-1">{r.perms}</div>
+                <div key={r.role} className="p-4 rounded-lg border border-white/[0.08] bg-[#141820]">
+                  <div className="font-semibold text-[13px] text-[#F3F4F6]">{r.role}</div>
+                  <div className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">{r.perms}</div>
                 </div>
               ))}
             </div>
@@ -248,12 +281,15 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {tab === 'features' && (
-          <section className="app-card p-6 space-y-4">
-            <h3 className="app-section-title">Feature Toggles</h3>
-            <div className="space-y-3">
+          <section className="glass-tier-1 rounded-[10px] p-5 space-y-4">
+            <div>
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Feature Toggles</h3>
+              <p className="text-xs text-[#9CA3AF] mt-0.5">Enable or disable operational modules in the sidebar.</p>
+            </div>
+            <div className="space-y-2.5">
               {Object.entries(toggles).map(([key, enabled]) => (
-                <div key={key} className="flex items-center justify-between p-3 rounded-2xl border border-app-border">
-                  <span className="text-sm font-medium capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
+                <div key={key} className="flex items-center justify-between px-4 py-3 rounded-lg border border-white/[0.08] bg-[#141820]">
+                  <span className="text-[13px] font-medium text-[#F3F4F6] capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
                   <button
                     type="button"
                     data-state={enabled ? 'on' : 'off'}
@@ -273,98 +309,105 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {tab === 'audit' && (
-          <section className="app-card overflow-x-auto">
-            <table className="app-table">
-              <thead className="app-table-head">
-                <tr><th>User</th><th>Action</th><th>Category</th><th>Entity</th><th>Details</th><th>Timestamp</th></tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((l) => (
-                  <tr key={l.id} className="app-table-row">
-                    <td className="font-medium">{l.userName}</td>
-                    <td><span className="app-badge">{l.action}</span></td>
-                    <td>{l.category}</td>
-                    <td className="font-mono text-xs">{l.entity}</td>
-                    <td className="text-xs text-app-foreground-muted">{l.details}</td>
-                    <td className="text-xs">{l.createdAt}</td>
+          <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Action</th>
+                    <th>Category</th>
+                    <th>Entity</th>
+                    <th>Details</th>
+                    <th>Timestamp</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {auditLogs.map((l) => (
+                    <tr key={l.id}>
+                      <td className="font-medium text-[#F3F4F6]">{l.userName}</td>
+                      <td><Badge status={l.action}>{l.action}</Badge></td>
+                      <td className="text-[#9CA3AF]">{l.category}</td>
+                      <td className="font-mono text-xs text-[#9CA3AF]">{l.entity}</td>
+                      <td className="text-xs text-[#9CA3AF]">{l.details}</td>
+                      <td className="font-mono text-xs text-[#6B7280] tabular-nums">{l.createdAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
 
         {tab === 'updates' && (
-          <div className="space-y-6">
-            <section className="app-card overflow-hidden">
-              <div className="app-card-header flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-5">
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="app-section-title">Software Updates</h3>
-                  <p className="app-page-subtitle">
-                    Installed version <span className="font-mono font-semibold">v{appVersion}</span>
+                  <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Software Updates</h3>
+                  <p className="text-xs text-[#9CA3AF] mt-0.5">
+                    Installed version <span className="font-mono font-semibold text-[#F3F4F6]">v{appVersion}</span>
                     {updateStatus?.checkedAt
                       ? ` · Last checked ${new Date(updateStatus.checkedAt).toLocaleString()}`
                       : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={checkingUpdates}
                   onClick={() => checkForUpdates(true)}
-                  className="app-button-primary text-sm inline-flex items-center gap-2"
                 >
-                  <RefreshCw className={`w-4 h-4 ${checkingUpdates ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? 'animate-spin' : ''}`} />
                   {checkingUpdates ? 'Checking...' : 'Check for Updates'}
-                </button>
+                </Button>
               </div>
-              <div className="app-card-body space-y-4">
-                <div className="flex flex-wrap items-center gap-3 p-4 rounded-2xl border border-app-border bg-app-surface-muted/40">
+              <div className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-lg border border-white/[0.08] bg-[#141820]">
                   {updateStatus?.updateAvailable ? (
-                    <span className="app-badge bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-                      New Release Available
-                    </span>
+                    <Badge tone="info">New Release Available</Badge>
                   ) : updateStatus?.status === 'error' ? (
-                    <span className="app-badge bg-amber-500/15 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                    <Badge tone="warning">
                       <AlertCircle className="w-3.5 h-3.5" /> Check Unavailable
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="app-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                    <Badge tone="success">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {updateStatus?.status === 'no-releases' ? 'No Published Releases' : 'Up to Date'}
-                    </span>
+                    </Badge>
                   )}
-                  <span className="text-sm text-app-foreground">
+                  <span className="text-[13px] text-[#F3F4F6]">
                     {updateStatus?.message || 'Click Check for Updates to query GitHub Releases.'}
                   </span>
                 </div>
 
                 {updateStatus?.latestRelease && (
-                  <div className="p-4 rounded-2xl border border-app-border space-y-3">
+                  <div className="p-4 rounded-lg border border-white/[0.08] bg-[#141820] space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-base">
+                        <div className="font-semibold text-[14px] text-[#F3F4F6]">
                           {updateStatus.latestRelease.name || `Release v${updateStatus.latestRelease.version}`}
                         </div>
-                        <div className="text-xs text-app-foreground-muted">
+                        <div className="text-xs text-[#9CA3AF] mt-0.5">
                           Tag <span className="font-mono">{updateStatus.latestRelease.tagName}</span>
                           {updateStatus.latestRelease.publishedAt
                             ? ` · Published ${new Date(updateStatus.latestRelease.publishedAt).toLocaleString()}`
                             : ''}
                         </div>
                       </div>
-                      {updateStatus.latestRelease.prerelease && <span className="app-badge">Pre-release</span>}
+                      {updateStatus.latestRelease.prerelease && <Badge tone="warning">Pre-release</Badge>}
                     </div>
 
                     {updateStatus.latestRelease.notes && (
-                      <pre className="text-xs text-app-foreground-muted whitespace-pre-wrap font-sans bg-app-surface-muted/30 p-3 rounded-xl max-h-48 overflow-y-auto border border-app-border/60">
+                      <pre className="text-xs text-[#9CA3AF] whitespace-pre-wrap font-sans bg-[#0F1218] p-3 rounded-md max-h-48 overflow-y-auto border border-white/[0.07]">
                         {updateStatus.latestRelease.notes}
                       </pre>
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       {desktopUpdater?.isDesktop && desktopUpdater.downloadAndInstall && updateStatus.updateAvailable && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="primary"
+                          size="xs"
                           disabled={installingDesktop}
                           onClick={async () => {
                             setInstallingDesktop(true);
@@ -377,18 +420,17 @@ export const SettingsPage: React.FC = () => {
                               setInstallingDesktop(false);
                             }
                           }}
-                          className="app-button-primary text-xs inline-flex items-center gap-1.5"
                         >
                           <Download className="w-3.5 h-3.5" />
                           {installingDesktop ? 'Installing...' : 'Install & Restart Desktop App'}
-                        </button>
+                        </Button>
                       )}
 
                       {updateStatus.latestRelease.exeAsset && (
                         <a
                           href={updateStatus.latestRelease.exeAsset.downloadUrl}
                           download={updateStatus.latestRelease.exeAsset.name}
-                          className="app-button-primary text-xs inline-flex items-center gap-1.5"
+                          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium bg-[#3B82F6] text-white hover:bg-[#2563EB]"
                         >
                           <Download className="w-3.5 h-3.5" />
                           Download Windows Installer (.exe
@@ -402,7 +444,7 @@ export const SettingsPage: React.FC = () => {
                         <a
                           href={updateStatus.latestRelease.portableAsset.downloadUrl}
                           download={updateStatus.latestRelease.portableAsset.name}
-                          className="app-button-secondary text-xs inline-flex items-center gap-1.5"
+                          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium bg-[#1A1F29] text-[#F3F4F6] border border-white/[0.1] hover:bg-[#222834]"
                         >
                           <Download className="w-3.5 h-3.5" />
                           Download Portable .exe
@@ -413,7 +455,7 @@ export const SettingsPage: React.FC = () => {
                         href={updateStatus.latestRelease.htmlUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="app-button-ghost text-xs inline-flex items-center gap-1"
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#9CA3AF] hover:text-[#F3F4F6]"
                       >
                         View on GitHub <ExternalLink className="w-3.5 h-3.5" />
                       </a>
@@ -423,12 +465,12 @@ export const SettingsPage: React.FC = () => {
               </div>
             </section>
 
-            <section className="app-card overflow-hidden">
-              <div className="app-card-header">
-                <h3 className="app-section-title">Auto-Updater Preferences</h3>
-                <p className="app-page-subtitle">Configure where release builds and Windows .exe installers are fetched from.</p>
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Auto-Updater Preferences</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Configure where release builds and Windows .exe installers are fetched from.</p>
               </div>
-              <div className="app-card-body space-y-4">
+              <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block mb-1">GitHub Repository (owner/repo)</label>
@@ -449,10 +491,10 @@ export const SettingsPage: React.FC = () => {
                     </select>
                   </div>
                 </div>
-                <div className="flex items-center justify-between p-3 rounded-2xl border border-app-border">
+                <div className="flex items-center justify-between px-4 py-3 rounded-lg border border-white/[0.08] bg-[#141820]">
                   <div>
-                    <div className="text-sm font-medium">Automatic Update Check</div>
-                    <div className="text-xs text-app-foreground-muted">Automatically check for new releases when the application starts.</div>
+                    <div className="text-[13px] font-medium text-[#F3F4F6]">Automatic Update Check</div>
+                    <div className="text-xs text-[#9CA3AF]">Automatically check for new releases when the application starts.</div>
                   </div>
                   <button
                     type="button"
@@ -464,25 +506,24 @@ export const SettingsPage: React.FC = () => {
                   </button>
                 </div>
                 <div className="flex justify-end">
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
                     onClick={() => saveSettings({ updaterConfig: uCfg }, 'Update settings saved')}
-                    className="app-button-primary text-sm"
                   >
                     Save Update Settings
-                  </button>
+                  </Button>
                 </div>
               </div>
             </section>
 
             {updateStatus?.recentReleases && updateStatus.recentReleases.length > 0 && (
-              <section className="app-card overflow-hidden">
-                <div className="app-card-header">
-                  <h3 className="app-section-title">Recent Releases</h3>
+              <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Recent Releases</h3>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="app-table">
-                    <thead className="app-table-head">
+                  <table>
+                    <thead>
                       <tr>
                         <th>Version</th>
                         <th>Published</th>
@@ -492,20 +533,22 @@ export const SettingsPage: React.FC = () => {
                     </thead>
                     <tbody>
                       {updateStatus.recentReleases.map((rel) => (
-                        <tr key={rel.tagName} className="app-table-row">
-                          <td className="font-mono font-semibold">{rel.tagName}</td>
-                          <td className="text-xs tabular-nums">
+                        <tr key={rel.tagName}>
+                          <td className="font-mono font-semibold text-[#F3F4F6]">{rel.tagName}</td>
+                          <td className="font-mono text-xs text-[#9CA3AF] tabular-nums">
                             {rel.publishedAt ? new Date(rel.publishedAt).toLocaleDateString() : '—'}
                           </td>
                           <td>
-                            <span className="app-badge">{rel.prerelease ? 'Pre-release' : 'Stable'}</span>
+                            <Badge tone={rel.prerelease ? 'warning' : 'success'}>
+                              {rel.prerelease ? 'Pre-release' : 'Stable'}
+                            </Badge>
                           </td>
-                          <td className="space-x-2">
+                          <td className="space-x-3">
                             {rel.exeAsset && (
                               <a
                                 href={rel.exeAsset.downloadUrl}
                                 download={rel.exeAsset.name}
-                                className="text-xs text-app-primary hover:underline font-medium"
+                                className="text-xs text-[#60A5FA] hover:underline font-medium"
                               >
                                 Installer (.exe)
                               </a>
@@ -514,7 +557,7 @@ export const SettingsPage: React.FC = () => {
                               <a
                                 href={rel.portableAsset.downloadUrl}
                                 download={updateStatus.latestRelease?.portableAsset?.name || rel.portableAsset.name}
-                                className="text-xs text-app-primary hover:underline font-medium"
+                                className="text-xs text-[#60A5FA] hover:underline font-medium"
                               >
                                 Portable (.exe)
                               </a>
@@ -523,7 +566,7 @@ export const SettingsPage: React.FC = () => {
                               href={rel.htmlUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-xs text-app-foreground-muted hover:underline"
+                              className="text-xs text-[#9CA3AF] hover:text-[#F3F4F6] hover:underline"
                             >
                               GitHub
                             </a>
@@ -539,8 +582,11 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {tab === 'maintenance' && (
-          <section className="app-card p-6 space-y-5">
-            <h3 className="app-section-title">Workspace Configuration &amp; Reset</h3>
+          <section className="glass-tier-1 rounded-[10px] p-5 space-y-5">
+            <div>
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Workspace Configuration &amp; Reset</h3>
+              <p className="text-xs text-[#9CA3AF] mt-0.5">Adjust organization metadata, license tier, or restore seed records.</p>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block mb-1">Company Name</label>
@@ -563,20 +609,19 @@ export const SettingsPage: React.FC = () => {
                 </select>
               </div>
             </div>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <button
-                type="button"
+            <div className="flex flex-wrap gap-2.5 pt-2">
+              <Button
+                variant="primary"
                 onClick={() => saveSettings({ companyName: cName, businessType: bType, licenseTier: lTier }, 'Workspace profile updated')}
-                className="app-button-primary text-sm"
               >
                 Save Workspace Profile
-              </button>
-              <button type="button" onClick={() => navigate('/setup')} className="app-button-secondary text-sm">
+              </Button>
+              <Button variant="secondary" onClick={() => navigate('/setup')}>
                 Open Setup Wizard
-              </button>
-              <button type="button" onClick={resetSeedData} className="app-button-danger text-sm">
+              </Button>
+              <Button variant="danger" onClick={resetSeedData}>
                 Reset Demo Data
-              </button>
+              </Button>
             </div>
           </section>
         )}

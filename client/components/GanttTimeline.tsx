@@ -471,14 +471,14 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
   const todayOffsetPx = diffDays(rangeStart, TODAY_ISO) * pxPerDay;
 
   return (
-    <div className="app-card p-5 space-y-4">
+    <div className="glass-tier-1 rounded-[10px] p-4 space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-app-border">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={selectedProjectId === 'all' ? 'all' : String(selectedProjectId)}
             onChange={(e) => onSelectProjectId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-            className="max-w-xs text-sm"
+            className="max-w-xs h-8 text-xs"
           >
             <option value="all">All Projects ({projects.length})</option>
             {projects.map((p) => (
@@ -488,14 +488,14 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
             ))}
           </select>
 
-          <div className="inline-flex rounded-xl overflow-hidden border border-app-border bg-app-surface-muted p-0.5">
+          <div className="inline-flex rounded-md border border-white/[0.08] bg-[#141820] p-0.5">
             {(['day', 'week', 'month'] as const).map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => setScale(s)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg capitalize transition whitespace-nowrap ${
-                  scale === s ? 'bg-app-surface text-app-primary shadow-sm' : 'text-app-foreground-muted hover:text-app-foreground'
+                className={`px-2.5 py-1 text-xs font-medium rounded-[5px] capitalize transition-colors whitespace-nowrap ${
+                  scale === s ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
                 }`}
               >
                 {s}
@@ -506,10 +506,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
           <button
             type="button"
             onClick={() => setShowDependencies((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
               showDependencies
-                ? 'bg-app-primary/10 border-app-primary/40 text-app-primary'
-                : 'bg-app-surface-muted border-app-border text-app-foreground-muted'
+                ? 'bg-[rgba(59,130,246,0.14)] border-[rgba(59,130,246,0.35)] text-[#60A5FA]'
+                : 'bg-[#141820] border-white/[0.08] text-[#9CA3AF]'
             }`}
           >
             <GitBranch className="w-3.5 h-3.5" /> Dependencies
@@ -518,17 +518,17 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
           <button
             type="button"
             onClick={() => setCriticalOnly((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
               criticalOnly
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-400'
-                : 'bg-app-surface-muted border-app-border text-app-foreground-muted'
+                ? 'bg-[rgba(245,158,11,0.14)] border-[rgba(245,158,11,0.35)] text-[#FBBF24]'
+                : 'bg-[#141820] border-white/[0.08] text-[#9CA3AF]'
             }`}
           >
             Critical Path
           </button>
 
           {conflictCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F87171]">
               <AlertTriangle className="w-3.5 h-3.5" />
               <span className="tabular-nums">{conflictCount} dependency overlap{conflictCount > 1 ? 's' : ''}</span>
             </span>
@@ -542,7 +542,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               setNewPhase({ ...newPhase, projectId: defaultProjId });
               setPhaseModalOpen(true);
             }}
-            className="app-button-secondary py-1.5 px-3 text-xs whitespace-nowrap"
+            className="app-button-secondary py-1 px-2.5 text-xs whitespace-nowrap"
           >
             <Layers className="w-3.5 h-3.5" /> Add Phase
           </button>
@@ -552,7 +552,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               setNewMilestone({ ...newMilestone, projectId: defaultProjId });
               setMilestoneModalOpen(true);
             }}
-            className="app-button-secondary py-1.5 px-3 text-xs whitespace-nowrap"
+            className="app-button-secondary py-1 px-2.5 text-xs whitespace-nowrap"
           >
             <Diamond className="w-3.5 h-3.5" /> Add Milestone
           </button>
@@ -574,7 +574,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               });
               setTaskModalOpen(true);
             }}
-            className="app-button-primary py-1.5 px-3 text-xs whitespace-nowrap"
+            className="app-button-primary py-1 px-2.5 text-xs whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" /> Add Task
           </button>
@@ -582,22 +582,22 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
       </div>
 
       {/* Legend & Interaction Hint */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-app-foreground-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-sm bg-indigo-500/80 inline-block" /> Phase
+            <span className="w-3 h-2 rounded-sm bg-[#6366f1] inline-block" /> Phase
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-sm bg-blue-500 inline-block" /> Scheduled Task
+            <span className="w-3 h-2 rounded-sm bg-[#3B82F6] inline-block" /> Scheduled Task
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Completed
+            <span className="w-3 h-2 rounded-sm bg-[#10B981] inline-block" /> Completed
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-sm ring-2 ring-amber-500 bg-blue-500 inline-block" /> Critical Path
+            <span className="w-3 h-2 rounded-sm ring-1 ring-[#FBBF24] bg-[#3B82F6] inline-block" /> Critical Path
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rotate-45 bg-amber-500 inline-block" /> Milestone
+            <span className="w-2 h-2 rotate-45 bg-[#FBBF24] inline-block" /> Milestone
           </span>
         </div>
         <span>Drag bars to reschedule, drag edges to resize, or click any task to edit dependencies.</span>
@@ -605,15 +605,15 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
       {/* Gantt Grid */}
       {rows.length === 0 ? (
-        <div className="p-10 text-center text-sm text-app-foreground-muted border border-dashed border-app-border rounded-2xl">
+        <div className="p-10 text-center text-xs text-[#6B7280] border border-dashed border-white/[0.1] rounded-[10px]">
           No scheduled phases, tasks, or milestones match the current filter.
         </div>
       ) : (
-        <div className="border border-app-border rounded-2xl overflow-hidden bg-app-surface/60">
+        <div className="border border-white/[0.08] rounded-[10px] overflow-hidden bg-[#0F1218]">
           <div className="flex overflow-x-auto">
             {/* Left Task/Phase Labels Column */}
-            <div className="w-[290px] shrink-0 border-r border-app-border bg-app-surface sticky left-0 z-20">
-              <div className="h-10 px-4 flex items-center justify-between border-b border-app-border bg-app-surface-muted/70 text-xs font-semibold text-app-foreground-muted">
+            <div className="w-[280px] shrink-0 border-r border-white/[0.08] bg-[#0F1218] sticky left-0 z-20">
+              <div className="h-9 px-3.5 flex items-center justify-between border-b border-white/[0.08] bg-[#141820] text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
                 <span>Schedule Item</span>
                 <span>Dates / Deps</span>
               </div>
@@ -623,10 +623,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     <div
                       key={row.key}
                       style={{ height: ROW_HEIGHT }}
-                      className="px-4 flex items-center justify-between border-b border-app-border bg-app-surface-muted/50 font-semibold text-xs text-app-foreground"
+                      className="px-3.5 flex items-center justify-between border-b border-white/[0.07] bg-[#141820] font-semibold text-xs text-[#F3F4F6]"
                     >
                       <span className="truncate">{row.project.name}</span>
-                      <span className="text-[11px] text-app-foreground-muted tabular-nums">{row.project.status}</span>
+                      <span className="text-[11px] text-[#9CA3AF] tabular-nums">{row.project.status}</span>
                     </div>
                   );
                 }
@@ -636,13 +636,13 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     <div
                       key={row.key}
                       style={{ height: ROW_HEIGHT }}
-                      className="px-4 flex items-center justify-between gap-2 border-b border-app-border/70 bg-indigo-500/[0.04]"
+                      className="px-3.5 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#3B82F6]/[0.05]"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate text-app-foreground">{row.phase.name}</div>
-                        <div className="text-[11px] text-app-foreground-muted">Phase</div>
+                        <div className="text-xs font-semibold truncate text-[#F3F4F6]">{row.phase.name}</div>
+                        <div className="text-[11px] text-[#6B7280]">Phase</div>
                       </div>
-                      <span className="text-[11px] text-app-foreground-muted font-mono tabular-nums whitespace-nowrap">
+                      <span className="text-[11px] text-[#9CA3AF] font-mono tabular-nums whitespace-nowrap">
                         {row.phase.startDate.slice(5)}
                       </span>
                     </div>
@@ -654,24 +654,24 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     <div
                       key={row.key}
                       style={{ height: ROW_HEIGHT }}
-                      className="px-4 flex items-center justify-between gap-2 border-b border-app-border/70 cursor-pointer hover:bg-app-surface-muted/40"
+                      className="px-3.5 flex items-center justify-between gap-2 border-b border-white/[0.06] cursor-pointer hover:bg-white/[0.03]"
                       onClick={() => toggleMilestone(row.milestone)}
                       title="Click to toggle milestone completion"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Diamond
                           className={`w-3.5 h-3.5 flex-shrink-0 ${
-                            row.milestone.completed ? 'text-emerald-500 fill-emerald-500' : 'text-amber-500 fill-amber-500/30'
+                            row.milestone.completed ? 'text-[#34D399] fill-[#34D399]' : 'text-[#FBBF24] fill-[#FBBF24]/30'
                           }`}
                         />
                         <div className="min-w-0">
-                          <div className="text-xs font-medium truncate">{row.milestone.title}</div>
-                          <div className="text-[11px] text-app-foreground-muted">
+                          <div className="text-xs font-medium text-[#F3F4F6] truncate">{row.milestone.title}</div>
+                          <div className="text-[11px] text-[#6B7280]">
                             {row.milestone.completed ? 'Completed' : 'Milestone'}
                           </div>
                         </div>
                       </div>
-                      <span className="text-[11px] text-app-foreground-muted font-mono tabular-nums">
+                      <span className="text-[11px] text-[#9CA3AF] font-mono tabular-nums">
                         {row.milestone.dueDate.slice(5)}
                       </span>
                     </div>
@@ -693,46 +693,46 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     onMouseEnter={() => setHoveredTaskId(t.id)}
                     onMouseLeave={() => setHoveredTaskId(null)}
                     onClick={() => setInspectTask({ ...t, dependsOnTaskIds: t.dependsOnTaskIds || [] })}
-                    className={`px-4 flex items-center justify-between gap-2 border-b border-app-border/70 cursor-pointer transition-colors ${
-                      hoveredTaskId === t.id ? 'bg-app-primary/10' : 'hover:bg-app-surface-muted/40'
+                    className={`px-3.5 flex items-center justify-between gap-2 border-b border-white/[0.06] cursor-pointer transition-colors ${
+                      hoveredTaskId === t.id ? 'bg-[#3B82F6]/10' : 'hover:bg-white/[0.03]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        {t.status === 'completed' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />}
-                        <span className={`text-xs font-medium truncate ${t.status === 'completed' ? 'text-app-foreground-muted line-through' : ''}`}>
+                        {t.status === 'completed' && <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399] flex-shrink-0" />}
+                        <span className={`text-xs font-medium truncate ${t.status === 'completed' ? 'text-[#6B7280] line-through' : 'text-[#F3F4F6]'}`}>
                           {t.title}
                         </span>
                       </div>
-                      <div className="text-[11px] text-app-foreground-muted flex items-center gap-1.5 truncate">
+                      <div className="text-[11px] text-[#6B7280] flex items-center gap-1.5 truncate">
                         <span>{emp ? emp.fullName : 'Unassigned'}</span>
                         <span aria-hidden="true">·</span>
                         <span className="capitalize">{t.priority}</span>
                         {deps.length > 0 && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className={hasOverlap ? 'text-red-500 font-semibold' : 'text-app-primary'}>
+                            <span className={hasOverlap ? 'text-[#F87171] font-semibold' : 'text-[#60A5FA]'}>
                               {deps.length} dep{deps.length > 1 ? 's' : ''}
                             </span>
                           </>
                         )}
                       </div>
                     </div>
-                    <Link2 className="w-3.5 h-3.5 text-app-foreground-muted flex-shrink-0" />
+                    <Link2 className="w-3.5 h-3.5 text-[#6B7280] flex-shrink-0" />
                   </div>
                 );
               })}
             </div>
 
             {/* Right Interactive Timeline Canvas */}
-            <div className="relative flex-1" style={{ minWidth: timelineWidth }}>
+            <div className="relative flex-1 bg-[#090B0F]" style={{ minWidth: timelineWidth }}>
               {/* Date Scale Header */}
-              <div className="h-10 relative border-b border-app-border bg-app-surface-muted/70 flex">
+              <div className="h-9 relative border-b border-white/[0.08] bg-[#141820] flex">
                 {ticks.map((tick) => (
                   <div
                     key={tick.offsetDays}
                     style={{ width: tick.widthDays * pxPerDay }}
-                    className="shrink-0 border-r border-app-border/60 px-2 flex items-center text-[11px] font-medium text-app-foreground-muted tabular-nums"
+                    className="shrink-0 border-r border-white/[0.06] px-2 flex items-center text-[11px] font-medium text-[#9CA3AF] tabular-nums"
                   >
                     {tick.label}
                   </div>
@@ -742,7 +742,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     style={{ left: todayOffsetPx }}
                     className="absolute top-0 bottom-0 z-10 flex items-center pointer-events-none"
                   >
-                    <span className="px-1.5 py-0.5 rounded bg-red-500 text-white text-[9px] font-bold -translate-x-1/2">
+                    <span className="px-1.5 py-0.5 rounded bg-[#EF4444] text-white text-[9px] font-bold -translate-x-1/2">
                       Today
                     </span>
                   </div>
@@ -757,7 +757,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     <div
                       key={tick.offsetDays}
                       style={{ width: tick.widthDays * pxPerDay }}
-                      className="shrink-0 h-full border-r border-app-border/35"
+                      className="shrink-0 h-full border-r border-white/[0.04]"
                     />
                   ))}
                 </div>
@@ -766,7 +766,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 {todayOffsetPx >= 0 && todayOffsetPx <= timelineWidth && (
                   <div
                     style={{ left: todayOffsetPx }}
-                    className="absolute top-0 bottom-0 w-px bg-red-500/60 pointer-events-none z-10"
+                    className="absolute top-0 bottom-0 w-px bg-[#EF4444]/60 pointer-events-none z-10"
                   />
                 )}
 
@@ -779,10 +779,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                   >
                     <defs>
                       <marker id="gantt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                        <path d="M 0 1 L 7 4 L 0 7 z" fill="#6366f1" />
+                        <path d="M 0 1 L 7 4 L 0 7 z" fill="#3B82F6" />
                       </marker>
                       <marker id="gantt-arrow-conflict" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                        <path d="M 0 1 L 7 4 L 0 7 z" fill="#ef4444" />
+                        <path d="M 0 1 L 7 4 L 0 7 z" fill="#EF4444" />
                       </marker>
                     </defs>
                     {dependencyLines.map((line) => (
@@ -790,7 +790,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                         key={line.key}
                         d={line.path}
                         fill="none"
-                        stroke={line.conflict ? '#ef4444' : '#6366f1'}
+                        stroke={line.conflict ? '#EF4444' : '#3B82F6'}
                         strokeWidth={line.highlighted ? 2.2 : 1.4}
                         strokeOpacity={line.highlighted ? 1 : 0.7}
                         strokeDasharray={line.conflict ? '4 2' : undefined}
@@ -809,11 +809,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                       <div
                         key={row.key}
                         style={{ height: ROW_HEIGHT }}
-                        className="relative border-b border-app-border bg-app-surface-muted/30 flex items-center"
+                        className="relative border-b border-white/[0.07] bg-[#141820]/60 flex items-center"
                       >
                         <div
                           style={{ left: pStart * pxPerDay, width: Math.max(24, pDur * pxPerDay) }}
-                          className="absolute h-2 rounded-full bg-app-foreground/20"
+                          className="absolute h-1.5 rounded-[3px] bg-white/20"
                         />
                       </div>
                     );
@@ -826,15 +826,15 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                       <div
                         key={row.key}
                         style={{ height: ROW_HEIGHT }}
-                        className="relative border-b border-app-border/70 flex items-center"
+                        className="relative border-b border-white/[0.06] flex items-center"
                       >
                         <div
                           style={{
                             left: phStart * pxPerDay,
                             width: Math.max(28, phDur * pxPerDay),
-                            backgroundColor: row.phase.color || '#6366f1',
+                            backgroundColor: row.phase.color || '#3B82F6',
                           }}
-                          className="absolute h-5 rounded-md opacity-80 text-white text-[10px] font-semibold px-2 flex items-center truncate shadow-sm"
+                          className="absolute h-5 rounded-md opacity-85 text-white text-[10px] font-semibold px-2 flex items-center truncate"
                         >
                           {row.phase.name}
                         </div>
@@ -848,7 +848,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                       <div
                         key={row.key}
                         style={{ height: ROW_HEIGHT }}
-                        className="relative border-b border-app-border/70 flex items-center"
+                        className="relative border-b border-white/[0.06] flex items-center"
                       >
                         <button
                           type="button"
@@ -858,13 +858,13 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                           className="absolute -translate-x-1/2 z-20 flex items-center gap-1.5 group"
                         >
                           <span
-                            className={`w-4 h-4 rotate-45 rounded-[3px] border-2 transition ${
+                            className={`w-3.5 h-3.5 rotate-45 rounded-[3px] border transition ${
                               row.milestone.completed
-                                ? 'bg-emerald-500 border-emerald-200'
-                                : 'bg-amber-500 border-amber-200 group-hover:scale-110'
+                                ? 'bg-[#10B981] border-[#6EE7B7]'
+                                : 'bg-[#F59E0B] border-[#FDE68A] group-hover:scale-110'
                             }`}
                           />
-                          <span className="text-[11px] font-medium text-app-foreground whitespace-nowrap bg-app-surface/90 px-1.5 py-0.5 rounded border border-app-border">
+                          <span className="text-[11px] font-medium text-[#F3F4F6] whitespace-nowrap bg-[#141820] px-1.5 py-0.5 rounded border border-white/[0.1]">
                             {row.milestone.title}
                           </span>
                         </button>
@@ -885,10 +885,10 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
                   const barColor =
                     t.status === 'completed'
-                      ? 'bg-emerald-500/85'
+                      ? 'bg-[#10B981]/85'
                       : hasConflict
-                        ? 'bg-red-500/85'
-                        : 'bg-blue-500/85';
+                        ? 'bg-[#EF4444]/85'
+                        : 'bg-[#3B82F6]/85';
 
                   return (
                     <div
@@ -896,23 +896,21 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                       style={{ height: ROW_HEIGHT }}
                       onMouseEnter={() => setHoveredTaskId(t.id)}
                       onMouseLeave={() => setHoveredTaskId(null)}
-                      className="relative border-b border-app-border/70 flex items-center"
+                      className="relative border-b border-white/[0.06] flex items-center"
                     >
                       <div
                         style={{ left: leftX, width: widthPx }}
                         onMouseDown={(e) => startDrag(e, t, 'move')}
                         title={`${t.title} (${startDate} → ${dueDate})`}
-                        className={`absolute h-7 rounded-lg ${barColor} text-white flex items-center overflow-hidden cursor-grab active:cursor-grabbing z-20 transition-shadow ${
-                          t.isCritical ? 'ring-2 ring-amber-400' : ''
-                        } ${isDraggingThis ? 'shadow-lg opacity-95' : 'hover:brightness-105'}`}
+                        className={`absolute h-7 rounded-md ${barColor} border border-white/15 text-white flex items-center overflow-hidden cursor-grab active:cursor-grabbing z-20 transition-shadow ${
+                          t.isCritical ? 'ring-1 ring-[#FBBF24]' : ''
+                        } ${isDraggingThis ? 'shadow-lg opacity-95' : 'hover:brightness-110'}`}
                       >
-                        {/* Progress overlay */}
                         <div
                           style={{ width: `${progress}%` }}
-                          className="absolute inset-y-0 left-0 bg-black/20 pointer-events-none"
+                          className="absolute inset-y-0 left-0 bg-black/25 pointer-events-none"
                         />
 
-                        {/* Left resize handle */}
                         <div
                           onMouseDown={(e) => startDrag(e, t, 'resize-start')}
                           className="w-2 h-full cursor-ew-resize hover:bg-white/30 z-10 shrink-0"
@@ -928,7 +926,6 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                           </span>
                         )}
 
-                        {/* Right resize handle */}
                         <div
                           onMouseDown={(e) => startDrag(e, t, 'resize-end')}
                           className="w-2 h-full cursor-ew-resize hover:bg-white/30 z-10 shrink-0"
@@ -938,7 +935,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                       {isDraggingThis && (
                         <div
                           style={{ left: leftX, top: -6 }}
-                          className="absolute z-30 px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-mono tabular-nums whitespace-nowrap pointer-events-none"
+                          className="absolute z-30 px-2 py-0.5 rounded bg-[#141820] border border-white/[0.14] text-[#F3F4F6] text-[10px] font-mono tabular-nums whitespace-nowrap pointer-events-none"
                         >
                           {startDate} → {dueDate}
                         </div>
@@ -954,19 +951,19 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
       {/* Task Schedule & Dependency Inspector Modal */}
       {inspectTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={saveInspectedTask} className="app-card max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={saveInspectedTask} className="glass-tier-2 max-w-lg w-full rounded-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div>
-                <h3 className="app-section-title">Edit Task Schedule &amp; Dependencies</h3>
-                <p className="text-xs text-app-foreground-muted">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Edit Task Schedule &amp; Dependencies</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
                   Adjust dates, completion progress, and predecessor task links.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={deleteInspectedTask}
-                className="text-red-500 hover:bg-red-500/10 p-1.5 rounded-lg"
+                className="text-[#F87171] hover:bg-[rgba(239,68,68,0.12)] p-1.5 rounded-md"
                 title="Delete task"
               >
                 <Trash2 className="w-4 h-4" />
@@ -1060,7 +1057,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                   ))}
                 </select>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-medium pt-5 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#F3F4F6] pt-5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(inspectTask.isCritical)}
@@ -1071,14 +1068,14 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
             </div>
 
             {/* Predecessor Dependencies */}
-            <div className="space-y-2 pt-2 border-t border-app-border">
+            <div className="space-y-2 pt-2 border-t border-white/[0.08]">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold">Predecessor Dependencies (must finish before start)</label>
                 {Boolean(inspectTask.dependsOnTaskIds?.length) && (
                   <button
                     type="button"
                     onClick={autoAlignTaskToPredecessors}
-                    className="text-xs text-app-primary font-medium hover:underline inline-flex items-center gap-1"
+                    className="text-xs text-[#60A5FA] font-medium hover:underline inline-flex items-center gap-1"
                   >
                     <Calendar className="w-3 h-3" /> Auto-align dates
                   </button>
@@ -1093,7 +1090,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                     return (
                       <label
                         key={candidate.id}
-                        className="flex items-center justify-between gap-2 p-2 rounded-xl border border-app-border bg-app-surface-muted/40 text-xs cursor-pointer"
+                        className="flex items-center justify-between gap-2 p-2 rounded-md border border-white/[0.08] bg-[#141820] text-xs cursor-pointer"
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <input
@@ -1107,25 +1104,25 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                               setInspectTask({ ...inspectTask, dependsOnTaskIds: next });
                             }}
                           />
-                          <span className="truncate font-medium">{candidate.title}</span>
+                          <span className="truncate font-medium text-[#F3F4F6]">{candidate.title}</span>
                         </span>
-                        <span className={`font-mono text-[11px] shrink-0 ${createsOverlap ? 'text-red-500 font-semibold' : 'text-app-foreground-muted'}`}>
+                        <span className={`font-mono text-[11px] shrink-0 ${createsOverlap ? 'text-[#F87171] font-semibold' : 'text-[#9CA3AF]'}`}>
                           ends {candidate.dueDate}
                         </span>
                       </label>
                     );
                   })}
                 {tasks.filter((c) => c.id !== inspectTask.id && c.projectId === inspectTask.projectId).length === 0 && (
-                  <p className="text-xs text-app-foreground-muted">No other tasks in this project to link.</p>
+                  <p className="text-xs text-[#6B7280]">No other tasks in this project to link.</p>
                 )}
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setInspectTask(null)} className="app-button-secondary text-sm">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <button type="button" onClick={() => setInspectTask(null)} className="app-button-secondary text-xs">
                 Cancel
               </button>
-              <button type="submit" className="app-button-primary text-sm">
+              <button type="submit" className="app-button-primary text-xs">
                 Save Schedule
               </button>
             </div>
@@ -1135,9 +1132,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
       {/* Add Task Modal */}
       {taskModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={createTask} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Schedule New Task</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={createTask} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6] border-b border-white/[0.08] pb-2.5">Schedule New Task</h3>
             <select
               value={newTask.projectId ?? defaultProjId}
               onChange={(e) => setNewTask({ ...newTask, projectId: Number(e.target.value), dependsOnTaskIds: [] })}
@@ -1177,7 +1174,7 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 </option>
               ))}
             </select>
-            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#F3F4F6] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(newTask.isCritical)}
@@ -1185,11 +1182,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               />
               Mark as Critical Path
             </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setTaskModalOpen(false)} className="app-button-secondary text-sm">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <button type="button" onClick={() => setTaskModalOpen(false)} className="app-button-secondary text-xs">
                 Cancel
               </button>
-              <button type="submit" className="app-button-primary text-sm">
+              <button type="submit" className="app-button-primary text-xs">
                 Add Task
               </button>
             </div>
@@ -1199,9 +1196,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
       {/* Add Phase Modal */}
       {phaseModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={createPhase} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Add Project Phase</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={createPhase} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6] border-b border-white/[0.08] pb-2.5">Add Project Phase</h3>
             <select
               value={newPhase.projectId ?? defaultProjId}
               onChange={(e) => setNewPhase({ ...newPhase, projectId: Number(e.target.value) })}
@@ -1230,11 +1227,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
                 onChange={(e) => setNewPhase({ ...newPhase, endDate: e.target.value })}
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setPhaseModalOpen(false)} className="app-button-secondary text-sm">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <button type="button" onClick={() => setPhaseModalOpen(false)} className="app-button-secondary text-xs">
                 Cancel
               </button>
-              <button type="submit" className="app-button-primary text-sm">
+              <button type="submit" className="app-button-primary text-xs">
                 Save Phase
               </button>
             </div>
@@ -1244,9 +1241,9 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
 
       {/* Add Milestone Modal */}
       {milestoneModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={createMilestone} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Add Milestone</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={createMilestone} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6] border-b border-white/[0.08] pb-2.5">Add Milestone</h3>
             <select
               value={newMilestone.projectId ?? defaultProjId}
               onChange={(e) => setNewMilestone({ ...newMilestone, projectId: Number(e.target.value) })}
@@ -1268,11 +1265,11 @@ export const GanttTimeline: React.FC<GanttTimelineProps> = ({
               value={newMilestone.dueDate || ''}
               onChange={(e) => setNewMilestone({ ...newMilestone, dueDate: e.target.value })}
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setMilestoneModalOpen(false)} className="app-button-secondary text-sm">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <button type="button" onClick={() => setMilestoneModalOpen(false)} className="app-button-secondary text-xs">
                 Cancel
               </button>
-              <button type="submit" className="app-button-primary text-sm">
+              <button type="submit" className="app-button-primary text-xs">
                 Save Milestone
               </button>
             </div>

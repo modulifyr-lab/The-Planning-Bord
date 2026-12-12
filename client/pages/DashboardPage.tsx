@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   BarChart3,
   Briefcase,
   Check,
@@ -18,16 +19,17 @@ import {
   Radio,
   RotateCcw,
   Send,
+  ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
   Users,
   Wrench,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Legend,
   Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -35,7 +37,16 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { api, formatCurrency } from '../lib/api';
-import type { AuditLogItem, DashboardKpiConfig, MonthlyFinancialPoint, Product } from '../../server/types';
+import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ErpDrawer } from '../components/erp/ErpDrawer';
+import type {
+  AuditLogItem,
+  DashboardKpiConfig,
+  MonthlyFinancialPoint,
+  Product,
+  Project,
+  SalesOrder,
+} from '../../server/types';
 
 interface DashboardPayload {
   stats: {
@@ -72,20 +83,20 @@ interface DashboardPayload {
 interface KpiDefinition {
   id: string;
   label: string;
-  category: 'Finance' | 'Projects' | 'Inventory' | 'Operations';
   scope: 'all' | 'product' | 'service';
   to: string;
   icon: React.ComponentType<{ className?: string }>;
   getValue: (stats: DashboardPayload['stats']) => string;
+  getDelta: (stats: DashboardPayload['stats']) => { label: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' };
   getSubmetric: (stats: DashboardPayload['stats']) => string;
-  valueClassName?: string;
 }
 
 const DEFAULT_KPI_ORDER = [
   'revenue',
-  'active_projects',
-  'inventory_levels',
   'profit',
+  'inventory_levels',
+  'pipeline',
+  'active_projects',
   'lowstock',
   'clients',
   'employees',
@@ -97,189 +108,192 @@ const DEFAULT_KPI_ORDER = [
   'billable',
   'contracts',
   'outstanding_invoices',
-  'pipeline',
 ];
 
-const DEFAULT_HIDDEN_KPIS = ['sales', 'turnover', 'services', 'billable', 'contracts', 'outstanding_invoices', 'pipeline'];
+const DEFAULT_HIDDEN_KPIS = [
+  'active_projects',
+  'lowstock',
+  'clients',
+  'employees',
+  'utilization',
+  'products',
+  'sales',
+  'turnover',
+  'services',
+  'billable',
+  'contracts',
+  'outstanding_invoices',
+];
 
 const KPI_REGISTRY: KpiDefinition[] = [
   {
     id: 'revenue',
     label: 'Total Revenue',
-    category: 'Finance',
     scope: 'all',
     to: '/finance',
     icon: DollarSign,
     getValue: (s) => formatCurrency(s.totalRevenue),
-    getSubmetric: (s) => {
+    getDelta: (s) => {
       const margin = s.totalRevenue > 0 ? Math.round((s.netProfit / s.totalRevenue) * 100) : 0;
-      return `${margin}% net margin · ${s.totalSales} recorded sales`;
+      return { label: `${margin}% margin`, tone: 'success' };
     },
-    valueClassName: 'text-app-success',
-  },
-  {
-    id: 'active_projects',
-    label: 'Active Projects',
-    category: 'Projects',
-    scope: 'all',
-    to: '/projects',
-    icon: FolderKanban,
-    getValue: (s) => String(s.activeProjects),
-    getSubmetric: (s) => `${s.inProgressProjects} in progress · ${s.totalProjects} total`,
-    valueClassName: 'text-app-primary',
-  },
-  {
-    id: 'inventory_levels',
-    label: 'Inventory Levels',
-    category: 'Inventory',
-    scope: 'product',
-    to: '/inventory',
-    icon: Package,
-    getValue: (s) => `${s.totalInventoryUnits.toLocaleString()} units`,
-    getSubmetric: (s) => `${s.totalProducts} SKUs · ${formatCurrency(s.inventoryValue)} value`,
-    valueClassName: 'text-blue-600 dark:text-blue-400',
+    getSubmetric: (s) => `${s.totalSales} recorded sales`,
   },
   {
     id: 'profit',
     label: 'Net Profit',
-    category: 'Finance',
     scope: 'all',
     to: '/finance',
     icon: TrendingUp,
     getValue: (s) => formatCurrency(s.netProfit),
-    getSubmetric: (s) => `Avg project margin ${(s.averageProjectMargin * 100).toFixed(1)}%`,
-    valueClassName: 'text-app-success',
+    getDelta: (s) => ({ label: `${(s.averageProjectMargin * 100).toFixed(1)}% avg`, tone: s.netProfit >= 0 ? 'success' : 'danger' }),
+    getSubmetric: () => 'After operating expenses',
   },
   {
-    id: 'lowstock',
-    label: 'Low Stock Items',
-    category: 'Inventory',
+    id: 'inventory_levels',
+    label: 'Inventory Value',
     scope: 'product',
     to: '/inventory',
-    icon: AlertTriangle,
-    getValue: (s) => String(s.lowStockItems),
-    getSubmetric: (s) => (s.lowStockItems > 0 ? 'Reorder attention required' : 'All SKUs above minimum'),
-    valueClassName: 'text-app-danger',
-  },
-  {
-    id: 'clients',
-    label: 'Total Clients',
-    category: 'Operations',
-    scope: 'service',
-    to: '/clients',
-    icon: Briefcase,
-    getValue: (s) => String(s.totalClients),
-    getSubmetric: (s) => `${formatCurrency(s.pipelineValue)} open CRM pipeline`,
-    valueClassName: 'text-blue-600 dark:text-blue-400',
-  },
-  {
-    id: 'employees',
-    label: 'Active Employees',
-    category: 'Operations',
-    scope: 'all',
-    to: '/employees',
-    icon: Users,
-    getValue: (s) => String(s.totalEmployees),
-    getSubmetric: (s) => `${Math.round(s.resourceAvailabilityRate * 100)}% resource availability`,
-  },
-  {
-    id: 'utilization',
-    label: 'Billable Utilization',
-    category: 'Projects',
-    scope: 'service',
-    to: '/time-tracking',
-    icon: Clock,
-    getValue: (s) => `${(s.billableUtilization * 100).toFixed(1)}%`,
-    getSubmetric: (s) => `${s.billableHours.toFixed(1)} billable hrs logged`,
-    valueClassName: 'text-blue-600 dark:text-blue-400',
-  },
-  {
-    id: 'products',
-    label: 'Total Product SKUs',
-    category: 'Inventory',
-    scope: 'product',
-    to: '/inventory',
-    icon: Layers,
-    getValue: (s) => String(s.totalProducts),
-    getSubmetric: (s) => `${s.totalInventoryUnits.toLocaleString()} total units stocked`,
-  },
-  {
-    id: 'sales',
-    label: 'Total Sales Count',
-    category: 'Finance',
-    scope: 'all',
-    to: '/sales-orders',
-    icon: BarChart3,
-    getValue: (s) => String(s.totalSales),
-    getSubmetric: () => 'Direct sales & sales orders',
-    valueClassName: 'text-blue-600 dark:text-blue-400',
-  },
-  {
-    id: 'turnover',
-    label: 'Inventory Turnover',
-    category: 'Inventory',
-    scope: 'product',
-    to: '/inventory',
-    icon: TrendingUp,
-    getValue: (s) => `${s.inventoryTurnover.toFixed(1)}x`,
-    getSubmetric: (s) =>
-      `${s.turnoverTrend >= 0 ? '▲' : '▼'} ${Math.abs(s.turnoverTrend * 100).toFixed(1)}% vs last month`,
-    valueClassName: 'text-blue-600 dark:text-blue-400',
-  },
-  {
-    id: 'services',
-    label: 'Active Services',
-    category: 'Operations',
-    scope: 'service',
-    to: '/services',
-    icon: Wrench,
-    getValue: (s) => String(s.totalServices),
-    getSubmetric: () => 'Billable service catalog offerings',
-    valueClassName: 'text-blue-600 dark:text-blue-400',
-  },
-  {
-    id: 'billable',
-    label: 'Billable Hours',
-    category: 'Projects',
-    scope: 'service',
-    to: '/time-tracking',
-    icon: Clock,
-    getValue: (s) => s.billableHours.toFixed(1),
-    getSubmetric: (s) => `${(s.billableUtilization * 100).toFixed(1)}% utilization rate`,
-    valueClassName: 'text-app-warning',
-  },
-  {
-    id: 'contracts',
-    label: 'Expiring Contracts',
-    category: 'Operations',
-    scope: 'service',
-    to: '/contracts',
-    icon: FileWarning,
-    getValue: (s) => String(s.contractsExpiringSoon),
-    getSubmetric: () => 'Due for renewal review',
-    valueClassName: 'text-app-danger',
-  },
-  {
-    id: 'outstanding_invoices',
-    label: 'Outstanding AR',
-    category: 'Finance',
-    scope: 'all',
-    to: '/finance',
-    icon: DollarSign,
-    getValue: (s) => formatCurrency(s.outstandingInvoices),
-    getSubmetric: (s) => `${s.outstandingInvoicesCount} unpaid invoices`,
-    valueClassName: 'text-app-warning',
+    icon: Package,
+    getValue: (s) => formatCurrency(s.inventoryValue),
+    getDelta: (s) => ({
+      label: s.lowStockItems > 0 ? `${s.lowStockItems} low` : 'Healthy',
+      tone: s.lowStockItems > 0 ? 'warning' : 'success',
+    }),
+    getSubmetric: (s) => `${s.totalInventoryUnits.toLocaleString()} units · ${s.totalProducts} SKUs`,
   },
   {
     id: 'pipeline',
-    label: 'CRM Pipeline',
-    category: 'Finance',
+    label: 'Open CRM Pipeline',
     scope: 'all',
     to: '/crm-pipeline',
     icon: BarChart3,
     getValue: (s) => formatCurrency(s.pipelineValue),
-    getSubmetric: () => 'Active open opportunities',
-    valueClassName: 'text-app-primary',
+    getDelta: (s) => ({ label: `${s.totalClients} clients`, tone: 'info' }),
+    getSubmetric: () => 'Weighted deal opportunities',
+  },
+  {
+    id: 'active_projects',
+    label: 'Active Projects',
+    scope: 'all',
+    to: '/projects',
+    icon: FolderKanban,
+    getValue: (s) => String(s.activeProjects),
+    getDelta: (s) => ({ label: `${s.inProgressProjects} active`, tone: 'info' }),
+    getSubmetric: (s) => `${s.totalProjects} total projects`,
+  },
+  {
+    id: 'lowstock',
+    label: 'Low Stock Alerts',
+    scope: 'product',
+    to: '/inventory',
+    icon: AlertTriangle,
+    getValue: (s) => String(s.lowStockItems),
+    getDelta: (s) => ({ label: s.lowStockItems > 0 ? 'Action needed' : 'Nominal', tone: s.lowStockItems > 0 ? 'danger' : 'success' }),
+    getSubmetric: () => 'SKUs at or below minimum',
+  },
+  {
+    id: 'clients',
+    label: 'Total Clients',
+    scope: 'service',
+    to: '/clients',
+    icon: Briefcase,
+    getValue: (s) => String(s.totalClients),
+    getDelta: () => ({ label: 'Active', tone: 'neutral' }),
+    getSubmetric: (s) => `${formatCurrency(s.pipelineValue)} open pipeline`,
+  },
+  {
+    id: 'employees',
+    label: 'Active Employees',
+    scope: 'all',
+    to: '/employees',
+    icon: Users,
+    getValue: (s) => String(s.totalEmployees),
+    getDelta: (s) => ({ label: `${Math.round(s.resourceAvailabilityRate * 100)}% avail`, tone: 'success' }),
+    getSubmetric: () => 'Headcount capacity',
+  },
+  {
+    id: 'utilization',
+    label: 'Billable Utilization',
+    scope: 'service',
+    to: '/time-tracking',
+    icon: Clock,
+    getValue: (s) => `${(s.billableUtilization * 100).toFixed(1)}%`,
+    getDelta: (s) => ({ label: `${s.billableHours.toFixed(0)}h`, tone: 'info' }),
+    getSubmetric: () => 'Team logged billable ratio',
+  },
+  {
+    id: 'products',
+    label: 'Product SKUs',
+    scope: 'product',
+    to: '/inventory',
+    icon: Layers,
+    getValue: (s) => String(s.totalProducts),
+    getDelta: (s) => ({ label: `${s.totalInventoryUnits} units`, tone: 'neutral' }),
+    getSubmetric: () => 'Catalog stock items',
+  },
+  {
+    id: 'sales',
+    label: 'Sales Count',
+    scope: 'all',
+    to: '/sales-orders',
+    icon: BarChart3,
+    getValue: (s) => String(s.totalSales),
+    getDelta: () => ({ label: 'Orders', tone: 'info' }),
+    getSubmetric: () => 'Direct sales & orders',
+  },
+  {
+    id: 'turnover',
+    label: 'Inventory Turnover',
+    scope: 'product',
+    to: '/inventory',
+    icon: TrendingUp,
+    getValue: (s) => `${s.inventoryTurnover.toFixed(1)}x`,
+    getDelta: (s) => ({
+      label: `${s.turnoverTrend >= 0 ? '+' : '-'}${Math.abs(s.turnoverTrend * 100).toFixed(1)}%`,
+      tone: s.turnoverTrend >= 0 ? 'success' : 'warning',
+    }),
+    getSubmetric: () => 'Monthly stock velocity',
+  },
+  {
+    id: 'services',
+    label: 'Active Services',
+    scope: 'service',
+    to: '/services',
+    icon: Wrench,
+    getValue: (s) => String(s.totalServices),
+    getDelta: () => ({ label: 'Catalog', tone: 'neutral' }),
+    getSubmetric: () => 'Billable offerings',
+  },
+  {
+    id: 'billable',
+    label: 'Billable Hours',
+    scope: 'service',
+    to: '/time-tracking',
+    icon: Clock,
+    getValue: (s) => s.billableHours.toFixed(1),
+    getDelta: (s) => ({ label: `${(s.billableUtilization * 100).toFixed(0)}%`, tone: 'info' }),
+    getSubmetric: () => 'Logged client hours',
+  },
+  {
+    id: 'contracts',
+    label: 'Expiring Contracts',
+    scope: 'service',
+    to: '/contracts',
+    icon: FileWarning,
+    getValue: (s) => String(s.contractsExpiringSoon),
+    getDelta: (s) => ({ label: s.contractsExpiringSoon > 0 ? 'Review' : 'Clear', tone: s.contractsExpiringSoon > 0 ? 'warning' : 'success' }),
+    getSubmetric: () => 'Renewal window',
+  },
+  {
+    id: 'outstanding_invoices',
+    label: 'Outstanding AR',
+    scope: 'all',
+    to: '/finance',
+    icon: DollarSign,
+    getValue: (s) => formatCurrency(s.outstandingInvoices),
+    getDelta: (s) => ({ label: `${s.outstandingInvoicesCount} open`, tone: s.outstandingInvoicesCount > 0 ? 'warning' : 'success' }),
+    getSubmetric: () => 'Unpaid client invoices',
   },
 ];
 
@@ -298,15 +312,15 @@ const FinancialTooltip: React.FC<{ active?: boolean; payload?: any[]; label?: st
 }) => {
   if (!active || !payload || payload.length === 0) return null;
   return (
-    <div className="rounded-xl border border-app-border bg-app-surface/95 backdrop-blur-md px-3.5 py-2.5 shadow-lg text-xs space-y-1">
-      <div className="font-semibold text-app-foreground">{label} 2026</div>
+    <div className="glass-tier-2 rounded-[10px] px-3 py-2 text-xs space-y-1">
+      <div className="font-semibold text-[#F3F4F6]">{label} 2026</div>
       {payload.map((entry) => (
         <div key={entry.dataKey} className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-app-foreground-muted">
+          <span className="flex items-center gap-1.5 text-[#9CA3AF]">
             <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: entry.color }} />
             {entry.name}
           </span>
-          <span className="font-mono font-semibold tabular-nums text-app-foreground">
+          <span className="font-mono font-semibold tabular-nums text-[#F3F4F6]">
             {formatCurrency(entry.value)}
           </span>
         </div>
@@ -316,15 +330,17 @@ const FinancialTooltip: React.FC<{ active?: boolean; payload?: any[]; label?: st
 };
 
 export const DashboardPage: React.FC = () => {
+  const navigate = useNavigate();
   const { user, businessType, hiddenDashboardWidgets, dashboardKpiConfig, refreshBootstrap, showToast } = useApp();
   const [data, setData] = useState<DashboardPayload | null>(null);
+  const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [hiddenWidgets, setHiddenWidgets] = useState<string[]>(hiddenDashboardWidgets);
   const [kpiOrder, setKpiOrder] = useState<string[]>(() => mergeKpiOrder(dashboardKpiConfig?.order));
   const [showSubmetrics, setShowSubmetrics] = useState<boolean>(dashboardKpiConfig?.showSubmetrics ?? true);
 
-  // Financial Recharts state
   const [chartWindow, setChartWindow] = useState<'6m' | '12m'>('12m');
   const [visibleSeries, setVisibleSeries] = useState({
     revenue: true,
@@ -332,7 +348,16 @@ export const DashboardPage: React.FC = () => {
     netProfit: true,
   });
 
-  // Real-Time Activity Feed state
+  const [feedTab, setFeedTab] = useState<'orders' | 'projects' | 'alerts'>('orders');
+  const [drawerItem, setDrawerItem] = useState<{
+    type: 'order' | 'project' | 'product';
+    title: string;
+    subtitle: string;
+    status: string;
+    fields: { label: string; value: string }[];
+    to: string;
+  } | null>(null);
+
   const [activityItems, setActivityItems] = useState<AuditLogItem[]>([]);
   const [activityCategory, setActivityCategory] = useState<string>('all');
   const [streamConnected, setStreamConnected] = useState<boolean>(false);
@@ -358,47 +383,44 @@ export const DashboardPage: React.FC = () => {
   }, [hiddenDashboardWidgets, dashboardKpiConfig]);
 
   useEffect(() => {
-    api<DashboardPayload>('/api/dashboard')
-      .then((res) => {
-        setData(res);
-        if (Array.isArray(res.recentActivity)) {
-          setActivityItems((prev) => (prev.length > 0 ? prev : res.recentActivity));
+    Promise.all([
+      api<DashboardPayload>('/api/dashboard'),
+      api<SalesOrder[]>('/api/sales-orders').catch(() => []),
+      api<Project[]>('/api/projects').catch(() => []),
+    ])
+      .then(([dash, soList, projList]) => {
+        setData(dash);
+        setSalesOrders(soList);
+        setProjects(projList);
+        if (Array.isArray(dash.recentActivity)) {
+          setActivityItems((prev) => (prev.length > 0 ? prev : dash.recentActivity));
         }
       })
       .catch((e) => showToast(e.message, 'error'));
   }, [showToast]);
 
-  // Subscribe to real-time SSE activity feed
   useEffect(() => {
     const source = new EventSource('/api/activity/stream');
-
     const handleInit = (e: MessageEvent) => {
       try {
-        const items = JSON.parse(e.data) as AuditLogItem[];
-        setActivityItems(items);
+        setActivityItems(JSON.parse(e.data) as AuditLogItem[]);
         setStreamConnected(true);
       } catch {
-        // ignore parse error
+        // ignore
       }
     };
-
     const handleActivity = (e: MessageEvent) => {
       try {
         const entry = JSON.parse(e.data) as AuditLogItem;
-        setActivityItems((prev) => {
-          if (prev.some((existing) => existing.id === entry.id)) return prev;
-          return [entry, ...prev].slice(0, 30);
-        });
+        setActivityItems((prev) => (prev.some((x) => x.id === entry.id) ? prev : [entry, ...prev].slice(0, 30)));
       } catch {
-        // ignore parse error
+        // ignore
       }
     };
-
     source.onopen = () => setStreamConnected(true);
     source.onerror = () => setStreamConnected(false);
     source.addEventListener('init', handleInit as EventListener);
     source.addEventListener('activity', handleActivity as EventListener);
-
     return () => {
       source.removeEventListener('init', handleInit as EventListener);
       source.removeEventListener('activity', handleActivity as EventListener);
@@ -434,15 +456,14 @@ export const DashboardPage: React.FC = () => {
   const chartTotals = useMemo(() => {
     const revenue = chartData.reduce((sum, pt) => sum + pt.revenue, 0);
     const expenses = chartData.reduce((sum, pt) => sum + pt.expenses, 0);
-    const netProfit = revenue - expenses;
-    return { revenue, expenses, netProfit };
+    return { revenue, expenses, netProfit: revenue - expenses };
   }, [chartData]);
 
   const filteredActivity = useMemo(() => {
-    if (activityCategory === 'all') return activityItems.slice(0, 8);
+    if (activityCategory === 'all') return activityItems.slice(0, 7);
     return activityItems
       .filter((item) => item.category.toLowerCase() === activityCategory)
-      .slice(0, 8);
+      .slice(0, 7);
   }, [activityItems, activityCategory]);
 
   const toggleWidget = (id: string) => {
@@ -461,12 +482,10 @@ export const DashboardPage: React.FC = () => {
       const visIdx = visibleIds.indexOf(id);
       const targetVisIdx = visIdx + direction;
       if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleIds.length) return prev;
-
       const swapId = visibleIds[targetVisIdx];
       const next = [...prev];
       const idxA = next.indexOf(id);
       const idxB = next.indexOf(swapId);
-      if (idxA === -1 || idxB === -1) return prev;
       [next[idxA], next[idxB]] = [next[idxB], next[idxA]];
       return next;
     });
@@ -480,13 +499,13 @@ export const DashboardPage: React.FC = () => {
       return;
     }
     if (preset === 'finance') {
-      const keep = ['revenue', 'profit', 'outstanding_invoices', 'pipeline', 'sales', 'active_projects'];
+      const keep = ['revenue', 'profit', 'outstanding_invoices', 'pipeline'];
       setHiddenWidgets(allIds.filter((id) => !keep.includes(id)));
       setKpiOrder(mergeKpiOrder(keep));
       return;
     }
     if (preset === 'operations') {
-      const keep = ['inventory_levels', 'lowstock', 'products', 'turnover', 'active_projects', 'employees', 'billable', 'contracts'];
+      const keep = ['inventory_levels', 'lowstock', 'active_projects', 'employees'];
       setHiddenWidgets(allIds.filter((id) => !keep.includes(id)));
       setKpiOrder(mergeKpiOrder(keep));
       return;
@@ -541,44 +560,31 @@ export const DashboardPage: React.FC = () => {
   const stats = data?.stats;
 
   return (
-    <div className="space-y-6">
-      <div className="app-page-header">
+    <div className="space-y-5">
+      {/* Compact Header Strip */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="app-page-title">Dashboard</h1>
-          <p className="app-page-subtitle">
-            Welcome back, <span className="font-medium text-app-foreground">{user?.fullName || 'Administrator'}</span> ·{' '}
-            <span className="font-medium text-app-primary">{user?.role || 'CEO'}</span>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Dashboard</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            {user?.fullName || 'Administrator'} · <span className="font-mono text-xs">{user?.role || 'CEO'}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {editMode ? (
             <>
-              <button
-                type="button"
-                onClick={() => applyPreset('executive')}
-                className="app-button-secondary inline-flex items-center text-sm"
-              >
-                <RotateCcw className="w-4 h-4" /> Reset Default
-              </button>
-              <button
-                type="button"
-                onClick={saveCustomization}
-                disabled={saving}
-                className="app-button-primary inline-flex items-center text-sm"
-              >
-                <Check className="w-4 h-4" /> {saving ? 'Saving...' : 'Save KPI Layout'}
-              </button>
+              <Button variant="secondary" size="sm" onClick={() => applyPreset('executive')}>
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
+              </Button>
+              <Button variant="primary" size="sm" onClick={saveCustomization} disabled={saving}>
+                <Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save Layout'}
+              </Button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => setEditMode(true)}
-              className="app-button-secondary inline-flex items-center text-sm"
-            >
-              <SlidersHorizontal className="w-4 h-4" /> Customize KPIs
-            </button>
+            <Button variant="secondary" size="sm" onClick={() => setEditMode(true)}>
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Customize KPIs
+            </Button>
           )}
-          <Link to="/reports" className="app-button-primary inline-flex items-center text-sm">
+          <Link to="/reports" className="app-button-primary">
             View Reports
           </Link>
         </div>
@@ -586,40 +592,33 @@ export const DashboardPage: React.FC = () => {
 
       {/* KPI Customization Panel */}
       {editMode && (
-        <div className="app-card p-5 space-y-4 border-app-primary/30">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="glass-tier-1 rounded-[10px] p-4 space-y-3 border-app-primary/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="app-section-title">Customize KPI Summary Cards</h3>
-              <p className="text-xs text-app-foreground-muted">
-                Toggle which metrics appear on your dashboard, apply a role preset, or use the arrows on each card to reorder.
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                Customize KPI Tiles
+              </h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">
+                Toggle cards, pick a preset, or reorder tiles below.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => applyPreset('executive')} className="app-button-secondary py-1.5 px-3 text-xs">
-                Executive Default
-              </button>
-              <button type="button" onClick={() => applyPreset('finance')} className="app-button-secondary py-1.5 px-3 text-xs">
-                Finance Focus
-              </button>
-              <button type="button" onClick={() => applyPreset('operations')} className="app-button-secondary py-1.5 px-3 text-xs">
-                Operations &amp; Stock
-              </button>
-              <button type="button" onClick={() => applyPreset('all')} className="app-button-secondary py-1.5 px-3 text-xs">
-                Show All ({scopedKpis.length})
-              </button>
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-app-foreground ml-2 cursor-pointer">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button variant="secondary" size="xs" onClick={() => applyPreset('executive')}>Executive (4)</Button>
+              <Button variant="secondary" size="xs" onClick={() => applyPreset('finance')}>Finance</Button>
+              <Button variant="secondary" size="xs" onClick={() => applyPreset('operations')}>Operations</Button>
+              <Button variant="secondary" size="xs" onClick={() => applyPreset('all')}>All ({scopedKpis.length})</Button>
+              <label className="inline-flex items-center gap-1.5 text-xs text-[#F3F4F6] ml-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showSubmetrics}
                   onChange={(e) => setShowSubmetrics(e.target.checked)}
-                  className="rounded border-app-border"
                 />
-                Show sub-metrics
+                Sub-metrics
               </label>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
             {scopedKpis.map((kpi) => {
               const active = !hiddenWidgets.includes(kpi.id);
               const Icon = kpi.icon;
@@ -628,23 +627,17 @@ export const DashboardPage: React.FC = () => {
                   key={kpi.id}
                   type="button"
                   onClick={() => toggleWidget(kpi.id)}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition ${
+                  className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors ${
                     active
-                      ? 'bg-app-primary/10 border-app-primary/40 text-app-foreground font-semibold'
-                      : 'bg-app-surface-muted/60 border-app-border text-app-foreground-muted opacity-75'
+                      ? 'border-app-primary/50 bg-[rgba(59,130,246,0.12)] text-[#F3F4F6]'
+                      : 'border-white/[0.07] bg-[#141820] text-[#6B7280]'
                   }`}
                 >
-                  <span className="flex items-center gap-2 truncate">
-                    <Icon className="w-3.5 h-3.5 flex-shrink-0 text-app-primary" />
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Icon className="w-3.5 h-3.5 shrink-0 text-[#60A5FA]" />
                     <span className="truncate">{kpi.label}</span>
                   </span>
-                  <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] ${
-                      active ? 'bg-app-primary text-white' : 'bg-app-surface border border-app-border'
-                    }`}
-                  >
-                    {active ? '✓' : ''}
-                  </span>
+                  {active && <Check className="w-3 h-3 text-[#60A5FA] shrink-0" />}
                 </button>
               );
             })}
@@ -652,69 +645,68 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Grid */}
+      {/* Row 1: Summary KPI Tiles (Crisp #F3F4F6 tabular-nums, muted semantic delta pills) */}
       {visibleKpis.length === 0 ? (
-        <div className="app-card p-8 text-center space-y-3">
-          <p className="text-sm text-app-foreground-muted">All KPI summary cards are currently hidden.</p>
-          <button type="button" onClick={() => applyPreset('executive')} className="app-button-primary text-sm">
-            Restore Default KPI Cards
-          </button>
+        <div className="glass-tier-1 rounded-[10px] p-6 text-center space-y-2">
+          <p className="text-xs text-[#9CA3AF]">All KPI summary cards are currently hidden.</p>
+          <Button variant="primary" size="xs" onClick={() => applyPreset('executive')}>
+            Restore Executive 4-Tile Layout
+          </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {visibleKpis.map((kpi, idx) => {
-            const Icon = kpi.icon;
+            const delta = stats ? kpi.getDelta(stats) : { label: '—', tone: 'neutral' as const };
             return (
-              <div key={kpi.id} className="app-stat-card relative group flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="app-stat-label truncate">{kpi.label}</div>
-                    <Link
-                      to={kpi.to}
-                      title={`Open ${kpi.label}`}
-                      className="p-1.5 rounded-lg bg-app-surface-muted/80 text-app-primary hover:bg-app-primary/15 transition"
-                    >
-                      <Icon className="w-4 h-4" />
-                    </Link>
+              <div
+                key={kpi.id}
+                onClick={() => !editMode && navigate(kpi.to)}
+                className={`glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between transition-colors ${
+                  !editMode ? 'cursor-pointer hover:border-white/[0.15] hover:bg-[#141820]' : ''
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#9CA3AF] truncate">{kpi.label}</span>
+                    <Badge tone={delta.tone}>{delta.label}</Badge>
                   </div>
-                  <div className={`mt-1 text-3xl font-semibold tabular-nums ${kpi.valueClassName || 'text-app-foreground'}`}>
+                  <div className="text-2xl font-semibold text-[#F3F4F6] tabular-nums tracking-tight">
                     {stats ? kpi.getValue(stats) : '—'}
                   </div>
                   {showSubmetrics && stats && (
-                    <div className="mt-2 text-xs text-app-foreground-muted truncate tabular-nums">
-                      {kpi.getSubmetric(stats)}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280] tabular-nums">
+                      <span className="truncate">{kpi.getSubmetric(stats)}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                     </div>
                   )}
                 </div>
 
                 {editMode && (
-                  <div className="mt-4 pt-2.5 border-t border-app-border flex items-center justify-between gap-2">
+                  <div className="mt-3 pt-2 border-t border-white/[0.07] flex items-center justify-between">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => moveKpi(kpi.id, -1)}
                         disabled={idx === 0}
-                        title="Move left"
-                        className="p-1 rounded-lg bg-app-surface-muted text-app-foreground disabled:opacity-35 hover:bg-app-primary/15"
+                        className="rounded border border-white/[0.08] p-1 text-[#9CA3AF] hover:text-[#F3F4F6] disabled:opacity-30"
                       >
-                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <ArrowLeft className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveKpi(kpi.id, 1)}
                         disabled={idx === visibleKpis.length - 1}
-                        title="Move right"
-                        className="p-1 rounded-lg bg-app-surface-muted text-app-foreground disabled:opacity-35 hover:bg-app-primary/15"
+                        className="rounded border border-white/[0.08] p-1 text-[#9CA3AF] hover:text-[#F3F4F6] disabled:opacity-30"
                       >
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>
                     <button
                       type="button"
                       onClick={() => toggleWidget(kpi.id)}
-                      className="inline-flex items-center gap-1 text-red-500 text-xs font-medium hover:underline"
+                      className="inline-flex items-center gap-1 text-[#F87171] text-[11px] hover:underline"
                     >
-                      <EyeOff className="w-3.5 h-3.5" /> Hide
+                      <EyeOff className="w-3 h-3" /> Hide
                     </button>
                   </div>
                 )}
@@ -724,63 +716,30 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Low Stock Alert */}
-      {isProduct && data && data.lowStockProducts.length > 0 && (
-        <div className="app-card p-4 border border-red-500/30 bg-red-500/[0.04]">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
+      {/* Row 2: 12-Col Split (8 Cols Revenue & Margin Overview | 4 Cols Needs Attention Queue) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-8 glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-red-600 dark:text-red-400">
-                Low Stock Alerts ({data.lowStockProducts.length})
-              </h3>
-              <ul className="mt-1.5 space-y-1 text-sm text-red-600 dark:text-red-300">
-                {data.lowStockProducts.map((p) => (
-                  <li key={p.id}>
-                    <strong>{p.name}</strong> ({p.sku}) · {p.currentQuantity} left / Min {p.minimumQuantity}
-                    <Link to="/inventory" className="font-semibold underline ml-2">
-                      Restock
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Monthly Revenue & Expense Trend (Recharts) + Real-Time Activity Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Recharts Monthly Revenue & Expense Trend Line Chart */}
-        <div className="lg:col-span-7 app-card p-6 flex flex-col justify-between space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="app-section-title">Monthly Revenue &amp; Expense Trend</h3>
-              <p className="text-xs text-app-foreground-muted">
-                Interactive monthly revenue, operating expenses, and net profit trajectory.
+              <h2 className="text-sm font-semibold text-[#F3F4F6]">Revenue &amp; Margin Overview</h2>
+              <p className="text-xs text-[#6B7280]">
+                Monthly revenue, expenses, and net profit trajectory
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl overflow-hidden border border-app-border bg-app-surface-muted p-0.5">
-                {(['6m', '12m'] as const).map((win) => (
-                  <button
-                    key={win}
-                    type="button"
-                    onClick={() => setChartWindow(win)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-lg uppercase transition ${
-                      chartWindow === win
-                        ? 'bg-app-surface text-app-primary shadow-sm'
-                        : 'text-app-foreground-muted hover:text-app-foreground'
-                    }`}
-                  >
-                    {win}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5">
+              <Tabs
+                value={chartWindow}
+                onChange={(v) => setChartWindow(v as '6m' | '12m')}
+                items={[
+                  { id: '6m', label: '6M' },
+                  { id: '12m', label: '12M' },
+                ]}
+              />
+              <div className="flex items-center gap-1">
                 {([
-                  { key: 'revenue', label: 'Revenue', color: '#10b981' },
-                  { key: 'expenses', label: 'Expenses', color: '#ef4444' },
-                  { key: 'netProfit', label: 'Profit', color: '#6366f1' },
+                  { key: 'revenue', label: 'Revenue', color: '#3B82F6' },
+                  { key: 'expenses', label: 'Expenses', color: '#9CA3AF' },
+                  { key: 'netProfit', label: 'Profit', color: '#34D399' },
                 ] as const).map((series) => (
                   <button
                     key={series.key}
@@ -788,10 +747,10 @@ export const DashboardPage: React.FC = () => {
                     onClick={() =>
                       setVisibleSeries((prev) => ({ ...prev, [series.key]: !prev[series.key] }))
                     }
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                    className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                       visibleSeries[series.key]
-                        ? 'border-app-border bg-app-surface text-app-foreground shadow-sm'
-                        : 'border-transparent bg-app-surface-muted/50 text-app-foreground-muted opacity-60'
+                        ? 'border-white/[0.12] bg-[#141820] text-[#F3F4F6]'
+                        : 'border-transparent bg-transparent text-[#6B7280]'
                     }`}
                   >
                     <span
@@ -805,55 +764,66 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 py-3 border-y border-app-border">
+          <div className="grid grid-cols-3 gap-3 border-y border-white/[0.07] py-2.5">
             <div>
-              <div className="text-xs text-app-foreground-muted">{chartWindow.toUpperCase()} Revenue</div>
-              <div className="text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className="text-[11px] text-[#6B7280] uppercase tracking-wider">
+                {chartWindow.toUpperCase()} Revenue
+              </div>
+              <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
                 {formatCurrency(chartTotals.revenue)}
               </div>
             </div>
             <div>
-              <div className="text-xs text-app-foreground-muted">{chartWindow.toUpperCase()} Expenses</div>
-              <div className="text-lg font-semibold tabular-nums text-red-500">
+              <div className="text-[11px] text-[#6B7280] uppercase tracking-wider">
+                {chartWindow.toUpperCase()} Expenses
+              </div>
+              <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
                 {formatCurrency(chartTotals.expenses)}
               </div>
             </div>
             <div>
-              <div className="text-xs text-app-foreground-muted">{chartWindow.toUpperCase()} Net Profit</div>
-              <div className="text-lg font-semibold tabular-nums text-app-primary">
+              <div className="text-[11px] text-[#6B7280] uppercase tracking-wider">
+                {chartWindow.toUpperCase()} Net Profit
+              </div>
+              <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
                 {formatCurrency(chartTotals.netProfit)}
               </div>
             </div>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 8, right: 14, left: 4, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.1} />
+              <AreaChart data={chartData} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="obsidianRevFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
                 <XAxis
                   dataKey="month"
-                  tick={{ fontSize: 11, fill: 'currentColor', opacity: 0.7 }}
+                  tick={{ fontSize: 11, fill: '#9CA3AF' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   tickFormatter={(v) => `$${Math.round(Number(v) / 1000)}k`}
-                  tick={{ fontSize: 11, fill: 'currentColor', opacity: 0.7 }}
+                  tick={{ fontSize: 11, fill: '#9CA3AF' }}
                   axisLine={false}
                   tickLine={false}
-                  width={48}
+                  width={44}
                 />
                 <Tooltip content={<FinancialTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
                 {visibleSeries.revenue && (
-                  <Line
+                  <Area
                     type="monotone"
                     dataKey="revenue"
                     name="Revenue"
-                    stroke="#10b981"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, strokeWidth: 1.5 }}
-                    activeDot={{ r: 6 }}
+                    stroke="#3B82F6"
+                    strokeWidth={1.75}
+                    fill="url(#obsidianRevFill)"
+                    activeDot={{ r: 4, fill: '#3B82F6' }}
                   />
                 )}
                 {visibleSeries.expenses && (
@@ -861,10 +831,10 @@ export const DashboardPage: React.FC = () => {
                     type="monotone"
                     dataKey="expenses"
                     name="Expenses"
-                    stroke="#ef4444"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, strokeWidth: 1.5 }}
-                    activeDot={{ r: 6 }}
+                    stroke="#9CA3AF"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                    dot={false}
                   />
                 )}
                 {visibleSeries.netProfit && (
@@ -872,58 +842,334 @@ export const DashboardPage: React.FC = () => {
                     type="monotone"
                     dataKey="netProfit"
                     name="Net Profit"
-                    stroke="#6366f1"
-                    strokeWidth={2}
-                    strokeDasharray="5 3"
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 5 }}
+                    stroke="#34D399"
+                    strokeWidth={1.5}
+                    dot={false}
                   />
                 )}
-              </LineChart>
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Real-Time Recent System Activity Feed Widget */}
-        <div className="lg:col-span-5 app-card p-6 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="app-section-title flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-app-primary" />
-                  Recent System Activity
-                </h3>
-                <p className="text-xs text-app-foreground-muted">
-                  Live stream of team actions, inventory moves, and approvals.
-                </p>
+        {/* Right: Needs Attention Action Queue */}
+        <div className="lg:col-span-4 glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between space-y-3">
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#F3F4F6]">Needs Attention</h2>
+              <Badge tone={data && data.lowStockProducts.length > 0 ? 'warning' : 'success'}>
+                {data ? `${data.lowStockProducts.length} stock alerts` : 'Syncing'}
+              </Badge>
+            </div>
+            <p className="text-xs text-[#6B7280] mt-0.5">
+              Operational queue &amp; immediate actions
+            </p>
+          </div>
+
+          <div className="flex-1 space-y-2 overflow-y-auto max-h-[260px]">
+            {isProduct && data && data.lowStockProducts.length > 0 ? (
+              data.lowStockProducts.slice(0, 4).map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-white/[0.07] bg-[#141820] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[#F3F4F6] truncate">{p.name}</div>
+                    <div className="text-[11px] font-mono tabular-nums text-[#FBBF24]">
+                      {p.currentQuantity} left / min {p.minimumQuantity}
+                    </div>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => navigate(`/purchase-orders?new=1&productId=${p.id}`)}
+                  >
+                    <ShoppingCart className="w-3 h-3" /> Create PO
+                  </Button>
+                </div>
+              ))
+            ) : (
+              <div className="rounded-md border border-white/[0.07] bg-[#141820] px-3 py-3 text-xs text-[#9CA3AF]">
+                Inventory stock levels are currently above minimum thresholds.
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+            )}
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('/projects')}
+                className="rounded-md border border-white/[0.07] bg-[#141820] p-2.5 text-left hover:border-white/[0.15]"
+              >
+                <div className="text-[11px] text-[#6B7280]">Active Projects</div>
+                <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
+                  {stats ? stats.activeProjects : '—'}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/employees')}
+                className="rounded-md border border-white/[0.07] bg-[#141820] p-2.5 text-left hover:border-white/[0.15]"
+              >
+                <div className="text-[11px] text-[#6B7280]">Employees</div>
+                <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
+                  {stats ? stats.totalEmployees : '—'}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/time-tracking')}
+                className="rounded-md border border-white/[0.07] bg-[#141820] p-2.5 text-left hover:border-white/[0.15]"
+              >
+                <div className="text-[11px] text-[#6B7280]">Utilization</div>
+                <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
+                  {stats ? `${(stats.billableUtilization * 100).toFixed(0)}%` : '—'}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/finance')}
+                className="rounded-md border border-white/[0.07] bg-[#141820] p-2.5 text-left hover:border-white/[0.15]"
+              >
+                <div className="text-[11px] text-[#6B7280]">Unpaid AR</div>
+                <div className="text-base font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
+                  {stats ? formatCurrency(stats.outstandingInvoices) : '—'}
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-xs">
+            <Link to="/purchase-orders" className="text-[#3B82F6] hover:underline">
+              Procurement Queue
+            </Link>
+            <Link to="/projects" className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+              Gantt Schedule →
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 3: 12-Col Split (8 Cols Tabbed Operational Feed | 4 Cols Live Activity Stream) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-8 glass-tier-1 rounded-[10px] overflow-hidden flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#141820] px-4 py-2.5">
+            <Tabs
+              value={feedTab}
+              onChange={(v) => setFeedTab(v as 'orders' | 'projects' | 'alerts')}
+              items={[
+                { id: 'orders', label: 'Open Sales Orders', count: salesOrders.length },
+                { id: 'projects', label: 'Active Projects', count: projects.length },
+                { id: 'alerts', label: 'Low Stock Alerts', count: data?.lowStockProducts.length || 0 },
+              ]}
+            />
+            <Link
+              to={
+                feedTab === 'orders'
+                  ? '/sales-orders'
+                  : feedTab === 'projects'
+                    ? '/projects'
+                    : '/inventory'
+              }
+              className="text-xs text-[#3B82F6] hover:underline"
+            >
+              Open Module →
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto flex-1">
+            {feedTab === 'orders' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th className="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {salesOrders.slice(0, 6).map((so) => (
+                    <tr
+                      key={so.id}
+                      onClick={() =>
+                        setDrawerItem({
+                          type: 'order',
+                          title: so.soNumber,
+                          subtitle: `Order date ${so.orderDate}`,
+                          status: so.status,
+                          fields: [
+                            { label: 'Order Number', value: so.soNumber },
+                            { label: 'Order Date', value: so.orderDate },
+                            { label: 'Total Amount', value: formatCurrency(so.totalAmount) },
+                            { label: 'Notes', value: so.notes || '—' },
+                          ],
+                          to: '/sales-orders',
+                        })
+                      }
+                      className="cursor-pointer hover:bg-white/[0.03]"
+                    >
+                      <td className="font-mono font-medium text-[#F3F4F6]">{so.soNumber}</td>
+                      <td className="text-[#9CA3AF] tabular-nums">{so.orderDate}</td>
+                      <td>
+                        <Badge status={so.status}>{so.status}</Badge>
+                      </td>
+                      <td className="text-right font-mono tabular-nums text-[#F3F4F6]">
+                        {formatCurrency(so.totalAmount)}
+                      </td>
+                    </tr>
+                  ))}
+                  {salesOrders.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-[#6B7280]">
+                        No sales orders found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {feedTab === 'projects' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Schedule</th>
+                    <th>Status</th>
+                    <th className="text-right">Budget</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.slice(0, 6).map((pr) => (
+                    <tr
+                      key={pr.id}
+                      onClick={() =>
+                        setDrawerItem({
+                          type: 'project',
+                          title: pr.name,
+                          subtitle: `${pr.startDate} → ${pr.endDate}`,
+                          status: pr.status,
+                          fields: [
+                            { label: 'Project Name', value: pr.name },
+                            { label: 'Budget', value: formatCurrency(pr.budget) },
+                            { label: 'Spent', value: formatCurrency(pr.spent) },
+                            { label: 'Description', value: pr.description || '—' },
+                          ],
+                          to: '/projects',
+                        })
+                      }
+                      className="cursor-pointer hover:bg-white/[0.03]"
+                    >
+                      <td className="font-medium text-[#F3F4F6]">{pr.name}</td>
+                      <td className="text-[#9CA3AF] font-mono text-xs tabular-nums">
+                        {pr.startDate} → {pr.endDate}
+                      </td>
+                      <td>
+                        <Badge status={pr.status}>{pr.status}</Badge>
+                      </td>
+                      <td className="text-right font-mono tabular-nums text-[#F3F4F6]">
+                        {formatCurrency(pr.budget)}
+                      </td>
+                    </tr>
+                  ))}
+                  {projects.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-[#6B7280]">
+                        No active projects found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {feedTab === 'alerts' && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Product</th>
+                    <th className="text-right">On Hand</th>
+                    <th className="text-right">Minimum</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.lowStockProducts || []).map((p) => (
+                    <tr
+                      key={p.id}
+                      onClick={() =>
+                        setDrawerItem({
+                          type: 'product',
+                          title: p.name,
+                          subtitle: `SKU ${p.sku} · ${p.supplierName || 'Internal'}`,
+                          status: 'Low Stock',
+                          fields: [
+                            { label: 'SKU', value: p.sku },
+                            { label: 'On Hand', value: `${p.currentQuantity} units` },
+                            { label: 'Minimum Threshold', value: `${p.minimumQuantity} units` },
+                            { label: 'Unit Price', value: formatCurrency(p.unitPrice) },
+                          ],
+                          to: '/inventory',
+                        })
+                      }
+                      className="cursor-pointer hover:bg-white/[0.03]"
+                    >
+                      <td className="font-mono text-xs text-[#9CA3AF]">{p.sku}</td>
+                      <td className="font-medium text-[#F3F4F6]">{p.name}</td>
+                      <td className="text-right font-mono tabular-nums text-[#FBBF24]">
+                        {p.currentQuantity}
+                      </td>
+                      <td className="text-right font-mono tabular-nums text-[#9CA3AF]">
+                        {p.minimumQuantity}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!data?.lowStockProducts || data.lowStockProducts.length === 0) && (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-[#6B7280]">
+                        No low stock alerts right now.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Real-Time Activity Stream */}
+        <div className="lg:col-span-4 glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between space-y-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#F3F4F6] flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-[#3B82F6]" />
+                Recent Activity
+              </h2>
+              <div className="flex items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                    streamConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-app-foreground-muted'
+                    streamConnected ? 'text-[#34D399]' : 'text-[#6B7280]'
                   }`}
-                  title={streamConnected ? 'Connected to live activity stream' : 'Connecting to stream'}
                 >
-                  <Radio className="w-3.5 h-3.5" />
-                  {streamConnected ? 'Live' : 'Syncing'}
+                  <Radio className="w-3 h-3" />
+                  {streamConnected ? 'Live' : 'Sync'}
                 </span>
-                <Link to="/activity-feed" className="text-xs text-app-primary font-medium hover:underline">
-                  View all
+                <Link to="/activity-feed" className="text-[11px] text-[#3B82F6] hover:underline">
+                  All
                 </Link>
               </div>
             </div>
 
-            {/* Category filter buttons */}
-            <div className="flex flex-wrap gap-1.5">
-              {(['all', 'inventory', 'projects', 'finance', 'procurement', 'settings'] as const).map((cat) => (
+            <div className="flex flex-wrap gap-1">
+              {(['all', 'inventory', 'projects', 'finance', 'procurement'] as const).map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setActivityCategory(cat)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition ${
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize transition-colors ${
                     activityCategory === cat
-                      ? 'bg-app-primary text-white'
-                      : 'bg-app-surface-muted text-app-foreground-muted hover:text-app-foreground'
+                      ? 'bg-[#222834] text-[#F3F4F6]'
+                      : 'text-[#6B7280] hover:text-[#F3F4F6]'
                   }`}
                 >
                   {cat}
@@ -932,27 +1178,26 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Live Feed List */}
-          <div className="flex-1 space-y-2.5 max-h-64 overflow-y-auto pr-1">
+          <div className="flex-1 space-y-2 max-h-56 overflow-y-auto pr-1">
             {filteredActivity.length === 0 ? (
-              <div className="py-8 text-center text-xs text-app-foreground-muted">
-                No recent activity in this category yet.
+              <div className="py-8 text-center text-xs text-[#6B7280]">
+                No recent activity in this category.
               </div>
             ) : (
               filteredActivity.map((item) => (
                 <div
                   key={item.id}
-                  className="py-2.5 border-b border-app-border/70 last:border-b-0 flex items-start justify-between gap-3"
+                  className="border-b border-white/[0.06] pb-2 last:border-b-0 flex items-start justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-app-foreground">
-                      <span>{item.userName}</span>{' '}
-                      <span className="text-app-primary font-semibold">{item.action}</span>{' '}
-                      <span className="text-app-foreground-muted">· {item.category} · {item.entity}</span>
+                    <div className="text-xs text-[#F3F4F6]">
+                      <span className="font-medium">{item.userName}</span>{' '}
+                      <span className="font-mono text-[11px] text-[#60A5FA]">{item.action}</span>{' '}
+                      <span className="text-[#6B7280]">· {item.entity}</span>
                     </div>
-                    <div className="text-xs text-app-foreground-muted mt-0.5 truncate">{item.details}</div>
+                    <div className="text-[11px] text-[#9CA3AF] truncate">{item.details}</div>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-app-foreground-muted whitespace-nowrap shrink-0">
+                  <span className="font-mono text-[10px] tabular-nums text-[#6B7280] shrink-0">
                     {item.createdAt.slice(5)}
                   </span>
                 </div>
@@ -960,64 +1205,65 @@ export const DashboardPage: React.FC = () => {
             )}
           </div>
 
-          {/* Post Live Team Update */}
-          <form onSubmit={postTeamUpdate} className="pt-2 border-t border-app-border flex gap-2">
+          <form onSubmit={postTeamUpdate} className="pt-2 border-t border-white/[0.07] flex gap-1.5">
             <input
               type="text"
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Broadcast a live team update..."
-              className="text-xs py-2"
+              placeholder="Post team note..."
+              className="h-8 text-xs"
             />
-            <button
-              type="submit"
-              disabled={postingNote || !noteInput.trim()}
-              className="app-button-primary py-2 px-3 text-xs whitespace-nowrap shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" /> Post
-            </button>
+            <Button type="submit" variant="primary" size="xs" disabled={postingNote || !noteInput.trim()}>
+              <Send className="w-3 h-3" /> Post
+            </Button>
           </form>
         </div>
       </div>
 
-      {/* Quick Actions */}
-      <div className="app-card">
-        <div className="app-card-header">
-          <h3 className="app-section-title">Quick Actions</h3>
-        </div>
-        <div className="app-card-body">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {isProduct && (
-              <Link to="/inventory" className="app-button-primary flex items-center justify-center text-sm">
-                Manage Inventory
-              </Link>
-            )}
-            {isService && (
-              <Link to="/services" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-purple-600 hover:bg-purple-700">
-                Manage Services
-              </Link>
-            )}
-            <Link to="/tasks" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-green-600 hover:bg-green-700">
-              View Tasks
-            </Link>
-            <Link to="/clients" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-cyan-600 hover:bg-cyan-700">
-              Manage Clients
-            </Link>
-            <Link to="/employees" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-indigo-600 hover:bg-indigo-700">
-              Employees
-            </Link>
-            <Link to="/crm-pipeline" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-orange-600 hover:bg-orange-700">
-              CRM Pipeline
-            </Link>
-            <Link to="/finance" className="flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-2xl text-white bg-amber-600 hover:bg-amber-700">
-              Finance
-            </Link>
-            <Link to="/projects" className="app-button-secondary flex items-center justify-center text-sm">
-              Projects
-            </Link>
+      {/* Quick Inspection Drawer */}
+      <ErpDrawer
+        open={Boolean(drawerItem)}
+        onClose={() => setDrawerItem(null)}
+        title={drawerItem?.title || ''}
+        subtitle={drawerItem?.subtitle}
+        status={drawerItem?.status}
+        footer={
+          drawerItem && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setDrawerItem(null)}>
+                Close
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  const target = drawerItem.to;
+                  setDrawerItem(null);
+                  navigate(target);
+                }}
+              >
+                Open in Module <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </>
+          )
+        }
+      >
+        {drawerItem && (
+          <div className="space-y-3">
+            {drawerItem.fields.map((f) => (
+              <div
+                key={f.label}
+                className="rounded-md border border-white/[0.07] bg-[#141820] px-3.5 py-2.5"
+              >
+                <div className="text-[11px] uppercase tracking-wider text-[#6B7280]">{f.label}</div>
+                <div className="mt-0.5 text-[13px] font-medium text-[#F3F4F6] tabular-nums">
+                  {f.value}
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
-      </div>
+        )}
+      </ErpDrawer>
     </div>
   );
 };

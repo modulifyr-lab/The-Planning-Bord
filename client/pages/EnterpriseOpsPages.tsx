@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileText, Play, Plus } from 'lucide-react';
+import { Download, FileText, Play, Plus, X } from 'lucide-react';
 import { api, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
+import { Badge, Button } from '../components/ui/Primitives';
+import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import type {
   ApprovalItem,
   AssetItem,
@@ -23,63 +25,120 @@ export const AssetsPage: React.FC = () => {
   const { showToast } = useApp();
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<Partial<AssetItem>>({ category: 'IT Infrastructure', depreciationMethod: 'Straight-Line', usefulLifeMonths: 48, purchaseCost: 10000, status: 'Active' });
+  const [form, setForm] = useState<Partial<AssetItem>>({
+    category: 'IT Infrastructure',
+    depreciationMethod: 'Straight-Line',
+    usefulLifeMonths: 48,
+    purchaseCost: 10000,
+    status: 'Active',
+  });
 
   const load = useCallback(async () => setAssets(await api<AssetItem[]>('/api/assets')), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api('/api/assets', { method: 'POST', body: JSON.stringify({ ...form, purchaseDate: new Date().toISOString().slice(0, 10) }) });
+    await api('/api/assets', {
+      method: 'POST',
+      body: JSON.stringify({ ...form, purchaseDate: new Date().toISOString().slice(0, 10) }),
+    });
     showToast('Asset registered', 'success');
     setOpen(false);
     await load();
   };
 
+  const columns: ErpColumn<AssetItem>[] = [
+    {
+      key: 'name',
+      label: 'Asset',
+      sortValue: (a) => a.name,
+      render: (a) => <span className="font-medium text-[#F3F4F6]">{a.name}</span>,
+    },
+    {
+      key: 'serialNumber',
+      label: 'Serial #',
+      sortValue: (a) => a.serialNumber,
+      render: (a) => <span className="font-mono text-xs text-[#9CA3AF]">{a.serialNumber}</span>,
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      sortValue: (a) => a.category,
+      render: (a) => <span className="text-[#9CA3AF]">{a.category}</span>,
+    },
+    {
+      key: 'location',
+      label: 'Location',
+      sortValue: (a) => a.location,
+      render: (a) => <span className="text-[#9CA3AF]">{a.location}</span>,
+    },
+    {
+      key: 'purchaseCost',
+      label: 'Cost',
+      align: 'right',
+      sortValue: (a) => a.purchaseCost,
+      render: (a) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(a.purchaseCost)}</span>,
+    },
+    {
+      key: 'dep',
+      label: 'Monthly Dep.',
+      align: 'right',
+      sortValue: (a) => a.purchaseCost / Math.max(1, a.usefulLifeMonths),
+      render: (a) => (
+        <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">
+          {formatCurrency(a.purchaseCost / Math.max(1, a.usefulLifeMonths))}/mo
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (a) => a.status,
+      render: (a) => <Badge status={a.status}>{a.status}</Badge>,
+    },
+  ];
+
   return (
     <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Asset Management</h1>
-          <p className="app-page-subtitle">Monitor company equipment, vehicles, and depreciation schedules.</p>
-        </div>
-        <button type="button" onClick={() => setOpen(true)} className="app-button-primary text-sm">
-          <Plus className="w-4 h-4" /> Register Asset
-        </button>
-      </div>
-
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr><th>Asset</th><th>Serial #</th><th>Category</th><th>Location</th><th>Cost</th><th>Monthly Dep.</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {assets.map((a) => (
-              <tr key={a.id} className="app-table-row">
-                <td className="font-semibold">{a.name}</td>
-                <td className="font-mono text-xs">{a.serialNumber}</td>
-                <td>{a.category}</td>
-                <td>{a.location}</td>
-                <td>{formatCurrency(a.purchaseCost)}</td>
-                <td>{formatCurrency(a.purchaseCost / Math.max(1, a.usefulLifeMonths))}/mo</td>
-                <td><span className="app-badge">{a.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpListReport
+        title="Asset Management"
+        subtitle="Monitor company equipment, vehicles, and depreciation schedules."
+        rows={assets}
+        rowKey={(a) => a.id}
+        columns={columns}
+        searchPlaceholder="Search asset, serial, or location..."
+        primaryAction={{ label: 'Register Asset', onClick: () => setOpen(true) }}
+      />
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={save} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Register Asset</h3>
-            <input required placeholder="Asset Name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input placeholder="Serial Number" value={form.serialNumber || ''} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
-            <input placeholder="Location" value={form.location || ''} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-            <input type="number" placeholder="Purchase Cost" value={form.purchaseCost ?? 10000} onChange={(e) => setForm({ ...form, purchaseCost: Number(e.target.value) })} />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={save} className="glass-tier-2 max-w-md w-full rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Register Asset</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <input required placeholder="Asset Name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input placeholder="Serial Number" value={form.serialNumber || ''} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
+              <input placeholder="Location" value={form.location || ''} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+              <input
+                type="number"
+                placeholder="Purchase Cost"
+                value={form.purchaseCost ?? 10000}
+                onChange={(e) => setForm({ ...form, purchaseCost: Number(e.target.value) })}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <Button variant="secondary" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save
+              </Button>
             </div>
           </form>
         </div>
@@ -98,7 +157,9 @@ export const SlaTrackingPage: React.FC = () => {
     setSlas(s);
     setClients(c);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const resolve = async (id: number) => {
     await api(`/api/slas/${id}`, { method: 'PUT', body: JSON.stringify({ status: 'Resolved' }) });
@@ -106,45 +167,77 @@ export const SlaTrackingPage: React.FC = () => {
     await load();
   };
 
+  const columns: ErpColumn<SlaRecord>[] = [
+    {
+      key: 'ticketNumber',
+      label: 'Ticket',
+      sortValue: (s) => s.ticketNumber,
+      render: (s) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{s.ticketNumber}</span>,
+    },
+    {
+      key: 'client',
+      label: 'Client',
+      sortValue: (s) => clients.find((c) => c.id === s.clientId)?.companyName || '',
+      render: (s) => <span className="text-[#9CA3AF]">{clients.find((c) => c.id === s.clientId)?.companyName || 'Client'}</span>,
+    },
+    {
+      key: 'subject',
+      label: 'Subject',
+      sortValue: (s) => s.subject,
+      render: (s) => <span className="font-medium text-[#F3F4F6]">{s.subject}</span>,
+    },
+    {
+      key: 'priority',
+      label: 'Priority',
+      sortValue: (s) => s.priority,
+      render: (s) => <Badge status={s.priority}>{s.priority}</Badge>,
+    },
+    {
+      key: 'elapsed',
+      label: 'Elapsed / Target',
+      align: 'right',
+      sortValue: (s) => s.elapsedHours,
+      render: (s) => (
+        <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">
+          {s.elapsedHours}h / {s.responseTargetHours}h
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (s) => s.status,
+      render: (s) => <Badge status={s.status}>{s.status}</Badge>,
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (s) =>
+        s.status !== 'Resolved' ? (
+          <Button variant="secondary" size="xs" onClick={() => resolve(s.id)}>
+            Resolve
+          </Button>
+        ) : (
+          <span className="text-xs text-[#6B7280]">Closed</span>
+        ),
+    },
+  ];
+
   return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">SLA Tracking</h1>
-          <p className="app-page-subtitle">Monitor response and resolution times against client agreements.</p>
-        </div>
-      </div>
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr><th>Ticket</th><th>Client</th><th>Subject</th><th>Priority</th><th>Target / Elapsed</th><th>Status</th><th className="text-right">Action</th></tr>
-          </thead>
-          <tbody>
-            {slas.map((s) => (
-              <tr key={s.id} className="app-table-row">
-                <td className="font-mono text-xs font-semibold">{s.ticketNumber}</td>
-                <td>{clients.find((c) => c.id === s.clientId)?.companyName || 'Client'}</td>
-                <td className="font-medium">{s.subject}</td>
-                <td><span className="app-badge">{s.priority}</span></td>
-                <td>{s.elapsedHours}h / {s.responseTargetHours}h</td>
-                <td>
-                  <span className={`app-badge ${s.status === 'Breached' ? '!text-red-600' : s.status === 'At Risk' ? '!text-amber-600' : ''}`}>
-                    {s.status}
-                  </span>
-                </td>
-                <td className="text-right">
-                  {s.status !== 'Resolved' && (
-                    <button type="button" onClick={() => resolve(s.id)} className="app-button-secondary py-1 px-3 text-xs">
-                      Resolve
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <ErpListReport
+      title="SLA Tracking"
+      subtitle="Monitor response and resolution times against client agreements."
+      rows={slas}
+      rowKey={(s) => s.id}
+      columns={columns}
+      searchPlaceholder="Search ticket, subject, or client..."
+      savedViews={[
+        { id: 'all', label: 'All', predicate: () => true },
+        { id: 'open', label: 'Open / At Risk', predicate: (s) => s.status !== 'Resolved' },
+        { id: 'resolved', label: 'Resolved', predicate: (s) => s.status === 'Resolved' },
+      ]}
+    />
   );
 };
 
@@ -167,22 +260,24 @@ export const CalendarPage: React.FC = () => {
   }, []);
 
   return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Schedule Calendar</h1>
-          <p className="app-page-subtitle">Aggregated view of project milestones, tasks, and contract renewals.</p>
-        </div>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Schedule Calendar</h1>
+        <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+          Aggregated view of project milestones, scheduled tasks, and contract renewals.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {events.map((ev, i) => (
-          <div key={i} className="app-card p-5 flex items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-app-primary">{ev.date}</div>
-              <div className="text-sm font-semibold mt-1">{ev.title}</div>
+          <div key={i} className="glass-tier-1 rounded-[10px] p-4 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-mono text-xs font-medium text-[#60A5FA] tabular-nums">{ev.date}</div>
+              <div className="text-[13px] font-medium text-[#F3F4F6] mt-1 truncate">{ev.title}</div>
             </div>
-            <span className="app-badge">{ev.type}</span>
+            <Badge tone={ev.type === 'Milestone' ? 'info' : ev.type === 'Contract' ? 'warning' : 'neutral'}>
+              {ev.type}
+            </Badge>
           </div>
         ))}
       </div>
@@ -258,41 +353,91 @@ export const ReportsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="app-page-header">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="app-page-title">Executive Reports</h1>
-          <p className="app-page-subtitle">Financial, operational, and inventory performance exports.</p>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Executive Reports</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            Financial, operational, and inventory performance exports.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={exportSummaryCsv} disabled={!summary} className="app-button-secondary text-sm">
-            <Download className="w-4 h-4" /> Export Summary CSV
-          </button>
-          <button type="button" onClick={exportSummaryPdf} disabled={!summary} className="app-button-primary text-sm">
-            <FileText className="w-4 h-4" /> Export Summary PDF
-          </button>
+          <Button variant="secondary" onClick={exportSummaryCsv} disabled={!summary}>
+            <Download className="w-3.5 h-3.5" /> Export Summary CSV
+          </Button>
+          <Button variant="primary" onClick={exportSummaryPdf} disabled={!summary}>
+            <FileText className="w-3.5 h-3.5" /> Export Summary PDF
+          </Button>
         </div>
       </div>
 
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="app-stat-card">
-            <div className="app-stat-label">Total Revenue</div>
-            <div className="app-stat-value text-app-success">{formatCurrency(summary.stats.totalRevenue)}</div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="glass-tier-1 rounded-[10px] p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#9CA3AF]">Total Revenue</span>
+                <Badge tone="info">{summary.stats.totalSales} sales</Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tabular-nums">
+                {formatCurrency(summary.stats.totalRevenue)}
+              </div>
+            </div>
+            <div className="glass-tier-1 rounded-[10px] p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#9CA3AF]">Net Profit</span>
+                <Badge tone={summary.stats.netProfit >= 0 ? 'success' : 'danger'}>Net</Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tabular-nums">
+                {formatCurrency(summary.stats.netProfit)}
+              </div>
+            </div>
+            <div className="glass-tier-1 rounded-[10px] p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#9CA3AF]">Active Projects</span>
+                <Badge tone="neutral">{summary.stats.totalProjects} total</Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tabular-nums">
+                {summary.stats.activeProjects ?? 0}
+              </div>
+            </div>
+            <div className="glass-tier-1 rounded-[10px] p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#9CA3AF]">Inventory Valuation</span>
+                <Badge tone={summary.stats.lowStockItems > 0 ? 'warning' : 'success'}>
+                  {summary.stats.lowStockItems} low
+                </Badge>
+              </div>
+              <div className="text-[24px] font-semibold text-[#F3F4F6] tabular-nums">
+                {formatCurrency(summary.stats.inventoryValue)}
+              </div>
+            </div>
           </div>
-          <div className="app-stat-card">
-            <div className="app-stat-label">Net Profit</div>
-            <div className="app-stat-value text-app-primary">{formatCurrency(summary.stats.netProfit)}</div>
+
+          <div className="glass-tier-1 rounded-[10px] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.07]">
+              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Exportable Metric Breakdown</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th className="text-right">Current Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buildRows().map(([label, val]) => (
+                    <tr key={String(label)}>
+                      <td className="text-[#9CA3AF]">{label}</td>
+                      <td className="text-right font-mono font-medium text-[#F3F4F6] tabular-nums">{val}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="app-stat-card">
-            <div className="app-stat-label">Active Projects</div>
-            <div className="app-stat-value">{summary.stats.activeProjects ?? 0}</div>
-          </div>
-          <div className="app-stat-card">
-            <div className="app-stat-label">Inventory Valuation</div>
-            <div className="app-stat-value">{formatCurrency(summary.stats.inventoryValue)}</div>
-          </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -309,7 +454,19 @@ interface OperationsPayload {
   integrations: IntegrationItem[];
 }
 
-export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'scheduled-tasks' | 'complaints' | 'activity-feed' | 'messages' | 'notifications' | 'integrations' | 'help' | 'feedback' }> = ({ section }) => {
+export const OperationsPage: React.FC<{
+  section:
+    | 'workflows'
+    | 'approvals'
+    | 'scheduled-tasks'
+    | 'complaints'
+    | 'activity-feed'
+    | 'messages'
+    | 'notifications'
+    | 'integrations'
+    | 'help'
+    | 'feedback';
+}> = ({ section }) => {
   const { showToast, user } = useApp();
   const [ops, setOps] = useState<OperationsPayload | null>(null);
   const [msgForm, setMsgForm] = useState({ recipient: 'Anita Sharma', subject: '', body: '' });
@@ -320,39 +477,64 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
     setOps(await api<OperationsPayload>('/api/operations'));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   if (!ops && section !== 'help' && section !== 'feedback') {
-    return <div className="app-card p-8 text-center text-app-foreground-muted">Loading...</div>;
+    return (
+      <div className="glass-tier-1 rounded-[10px] p-8 text-center text-xs text-[#9CA3AF]">
+        Loading operational data...
+      </div>
+    );
   }
 
   if (section === 'workflows' && ops) {
     return (
-      <div>
-        <div className="app-page-header">
-          <div>
-            <h1 className="app-page-title">Workflows</h1>
-            <p className="app-page-subtitle">Automate procurement, invoice reminders, and SLA alerts.</p>
-          </div>
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Workflows</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Automate procurement, invoice reminders, and SLA alerts.</p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {ops.workflows.map((w) => (
-            <div key={w.id} className="app-card p-6 space-y-3">
-              <div className="flex justify-between items-start">
-                <h3 className="font-semibold">{w.name}</h3>
-                <span className="app-badge">{w.isActive ? 'Active' : 'Paused'}</span>
+            <div key={w.id} className="glass-tier-1 rounded-[10px] p-5 space-y-3">
+              <div className="flex justify-between items-start gap-2">
+                <h3 className="text-[14px] font-semibold text-[#F3F4F6]">{w.name}</h3>
+                <Badge tone={w.isActive ? 'success' : 'neutral'}>{w.isActive ? 'Active' : 'Paused'}</Badge>
               </div>
-              <p className="text-xs text-app-foreground-muted">Trigger: <code>{w.trigger}</code></p>
-              <p className="text-xs text-app-foreground-muted">Action: <code>{w.action}</code></p>
-              <div className="flex justify-between items-center pt-2">
-                <span className="text-xs text-app-foreground-muted">{w.executions} runs</span>
+              <div className="space-y-1 text-xs text-[#9CA3AF]">
+                <div>
+                  Trigger: <code className="font-mono text-[#F3F4F6]">{w.trigger}</code>
+                </div>
+                <div>
+                  Action: <code className="font-mono text-[#F3F4F6]">{w.action}</code>
+                </div>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-white/[0.07]">
+                <span className="font-mono text-xs text-[#6B7280] tabular-nums">{w.executions} runs</span>
                 <div className="flex gap-2">
-                  <button type="button" onClick={async () => { await api(`/api/workflows/${w.id}/toggle`, { method: 'PUT' }); load(); }} className="app-button-secondary py-1 px-3 text-xs">
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={async () => {
+                      await api(`/api/workflows/${w.id}/toggle`, { method: 'PUT' });
+                      load();
+                    }}
+                  >
                     {w.isActive ? 'Pause' : 'Enable'}
-                  </button>
-                  <button type="button" onClick={async () => { await api(`/api/workflows/${w.id}/run`, { method: 'POST' }); showToast(`Ran ${w.name}`, 'success'); load(); }} className="app-button-primary py-1 px-3 text-xs">
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    onClick={async () => {
+                      await api(`/api/workflows/${w.id}/run`, { method: 'POST' });
+                      showToast(`Ran ${w.name}`, 'success');
+                      load();
+                    }}
+                  >
                     <Play className="w-3 h-3" /> Run
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -363,120 +545,164 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
   }
 
   if (section === 'approvals' && ops) {
+    const approvalColumns: ErpColumn<ApprovalItem>[] = [
+      { key: 'title', label: 'Request', sortValue: (a) => a.title, render: (a) => <span className="font-medium text-[#F3F4F6]">{a.title}</span> },
+      { key: 'requester', label: 'Requester', sortValue: (a) => a.requester, render: (a) => <span className="text-[#9CA3AF]">{a.requester}</span> },
+      { key: 'category', label: 'Category', sortValue: (a) => a.category, render: (a) => <Badge tone="neutral">{a.category}</Badge> },
+      { key: 'amount', label: 'Amount', align: 'right', sortValue: (a) => a.amount, render: (a) => <span className="font-semibold text-[#F3F4F6] tabular-nums">{formatCurrency(a.amount)}</span> },
+      { key: 'status', label: 'Status', sortValue: (a) => a.status, render: (a) => <Badge status={a.status}>{a.status}</Badge> },
+      {
+        key: 'action',
+        label: 'Action',
+        align: 'right',
+        render: (a) =>
+          a.status === 'Pending' ? (
+            <div className="inline-flex items-center gap-1.5">
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={async () => {
+                  await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Approved' }) });
+                  showToast('Approved', 'success');
+                  load();
+                }}
+              >
+                Approve
+              </Button>
+              <Button
+                variant="danger"
+                size="xs"
+                onClick={async () => {
+                  await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Rejected' }) });
+                  showToast('Rejected', 'info');
+                  load();
+                }}
+              >
+                Reject
+              </Button>
+            </div>
+          ) : (
+            <span className="text-xs text-[#6B7280]">Reviewed</span>
+          ),
+      },
+    ];
     return (
-      <div>
-        <div className="app-page-header">
-          <div><h1 className="app-page-title">Approvals</h1><p className="app-page-subtitle">Review pending procurement and expense requests.</p></div>
-        </div>
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head"><tr><th>Request</th><th>Requester</th><th>Category</th><th>Amount</th><th>Status</th><th className="text-right">Action</th></tr></thead>
-            <tbody>
-              {ops.approvals.map((a) => (
-                <tr key={a.id} className="app-table-row">
-                  <td className="font-medium">{a.title}</td>
-                  <td>{a.requester}</td>
-                  <td>{a.category}</td>
-                  <td className="font-semibold">{formatCurrency(a.amount)}</td>
-                  <td><span className="app-badge">{a.status}</span></td>
-                  <td className="text-right space-x-2">
-                    {a.status === 'Pending' && (
-                      <>
-                        <button type="button" onClick={async () => { await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Approved' }) }); showToast('Approved', 'success'); load(); }} className="text-xs text-green-600 font-medium hover:underline">Approve</button>
-                        <button type="button" onClick={async () => { await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Rejected' }) }); showToast('Rejected', 'info'); load(); }} className="text-xs text-red-500 font-medium hover:underline">Reject</button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <ErpListReport
+        title="Approvals"
+        subtitle="Review pending procurement and expense requests."
+        rows={ops.approvals}
+        rowKey={(a) => a.id}
+        columns={approvalColumns}
+        searchPlaceholder="Search approvals..."
+      />
     );
   }
 
   if (section === 'scheduled-tasks' && ops) {
+    const cronColumns: ErpColumn<ScheduledTaskItem>[] = [
+      { key: 'name', label: 'Job Name', sortValue: (st) => st.name, render: (st) => <span className="font-medium text-[#F3F4F6]">{st.name}</span> },
+      { key: 'cron', label: 'Cron', sortValue: (st) => st.cron, render: (st) => <span className="font-mono text-xs text-[#60A5FA]">{st.cron}</span> },
+      { key: 'lastRun', label: 'Last Run', sortValue: (st) => st.lastRun, render: (st) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{st.lastRun}</span> },
+      { key: 'nextRun', label: 'Next Run', sortValue: (st) => st.nextRun, render: (st) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{st.nextRun}</span> },
+      { key: 'status', label: 'Status', sortValue: (st) => st.status, render: (st) => <Badge status={st.status}>{st.status}</Badge> },
+    ];
     return (
-      <div>
-        <div className="app-page-header"><div><h1 className="app-page-title">Scheduled Tasks</h1><p className="app-page-subtitle">Automated background jobs and recurring schedules.</p></div></div>
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head"><tr><th>Job Name</th><th>Cron</th><th>Last Run</th><th>Next Run</th><th>Status</th></tr></thead>
-            <tbody>
-              {ops.scheduledTasks.map((st) => (
-                <tr key={st.id} className="app-table-row">
-                  <td className="font-medium">{st.name}</td>
-                  <td className="font-mono text-xs">{st.cron}</td>
-                  <td>{st.lastRun}</td>
-                  <td>{st.nextRun}</td>
-                  <td><span className="app-badge">{st.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <ErpListReport
+        title="Scheduled Tasks"
+        subtitle="Automated background jobs and recurring schedules."
+        rows={ops.scheduledTasks}
+        rowKey={(st) => st.id}
+        columns={cronColumns}
+        searchPlaceholder="Search scheduled jobs..."
+      />
     );
   }
 
   if (section === 'complaints' && ops) {
+    const complaintColumns: ErpColumn<ComplaintItem>[] = [
+      { key: 'subject', label: 'Subject', sortValue: (c) => c.subject, render: (c) => <span className="font-medium text-[#F3F4F6]">{c.subject}</span> },
+      { key: 'submittedBy', label: 'Submitted By', sortValue: (c) => c.submittedBy, render: (c) => <span className="text-[#9CA3AF]">{c.submittedBy}</span> },
+      { key: 'priority', label: 'Priority', sortValue: (c) => c.priority, render: (c) => <Badge status={c.priority}>{c.priority}</Badge> },
+      { key: 'createdAt', label: 'Date', sortValue: (c) => c.createdAt, render: (c) => <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">{c.createdAt}</span> },
+      { key: 'status', label: 'Status', sortValue: (c) => c.status, render: (c) => <Badge status={c.status}>{c.status}</Badge> },
+      {
+        key: 'action',
+        label: 'Action',
+        align: 'right',
+        render: (c) =>
+          c.status !== 'Resolved' ? (
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={async () => {
+                await api(`/api/complaints/${c.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Resolved' }) });
+                load();
+              }}
+            >
+              Resolve
+            </Button>
+          ) : (
+            <span className="text-xs text-[#6B7280]">Resolved</span>
+          ),
+      },
+    ];
     return (
-      <div className="space-y-6">
-        <div className="app-page-header"><div><h1 className="app-page-title">Complaints &amp; Issues</h1><p className="app-page-subtitle">Log and resolve internal operational issues.</p></div></div>
+      <div className="space-y-5">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             if (!complaintText.trim()) return;
-            await api('/api/complaints', { method: 'POST', body: JSON.stringify({ subject: complaintText, submittedBy: user?.fullName || 'CEO', category: 'Operations', priority: 'Medium', status: 'Open' }) });
+            await api('/api/complaints', {
+              method: 'POST',
+              body: JSON.stringify({
+                subject: complaintText,
+                submittedBy: user?.fullName || 'CEO',
+                category: 'Operations',
+                priority: 'Medium',
+                status: 'Open',
+              }),
+            });
             setComplaintText('');
             showToast('Complaint submitted', 'success');
             load();
           }}
-          className="app-card p-4 flex gap-3"
+          className="glass-tier-1 rounded-[10px] p-3 flex gap-2.5"
         >
-          <input placeholder="Describe an issue or complaint..." value={complaintText} onChange={(e) => setComplaintText(e.target.value)} />
-          <button type="submit" className="app-button-primary text-sm whitespace-nowrap">Submit</button>
+          <input placeholder="Log an operational issue or complaint..." value={complaintText} onChange={(e) => setComplaintText(e.target.value)} />
+          <Button type="submit" variant="primary" className="shrink-0">
+            <Plus className="w-3.5 h-3.5" /> Submit
+          </Button>
         </form>
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head"><tr><th>Subject</th><th>Submitted By</th><th>Priority</th><th>Date</th><th>Status</th><th className="text-right">Action</th></tr></thead>
-            <tbody>
-              {ops.complaints.map((c) => (
-                <tr key={c.id} className="app-table-row">
-                  <td className="font-medium">{c.subject}</td>
-                  <td>{c.submittedBy}</td>
-                  <td><span className="app-badge">{c.priority}</span></td>
-                  <td>{c.createdAt}</td>
-                  <td><span className="app-badge">{c.status}</span></td>
-                  <td className="text-right">
-                    {c.status !== 'Resolved' && (
-                      <button type="button" onClick={async () => { await api(`/api/complaints/${c.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Resolved' }) }); load(); }} className="text-xs text-app-primary hover:underline">
-                        Resolve
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Complaints & Issues"
+          subtitle="Log and resolve internal operational issues."
+          rows={ops.complaints}
+          rowKey={(c) => c.id}
+          columns={complaintColumns}
+          searchPlaceholder="Search issues..."
+        />
       </div>
     );
   }
 
   if (section === 'activity-feed' && ops) {
     return (
-      <div>
-        <div className="app-page-header"><div><h1 className="app-page-title">Activity Feed</h1><p className="app-page-subtitle">Real-time workspace audit and collaboration stream.</p></div></div>
-        <div className="space-y-3">
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Activity Feed</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Real-time workspace audit and collaboration stream.</p>
+        </div>
+        <div className="glass-tier-1 rounded-[10px] divide-y divide-white/[0.06]">
           {ops.auditLogs.map((l) => (
-            <div key={l.id} className="app-card p-4 flex justify-between items-center">
-              <div>
-                <div className="text-sm font-semibold">{l.userName} &bull; <span className="text-app-primary">{l.action}</span> {l.entity}</div>
-                <div className="text-xs text-app-foreground-muted">{l.details}</div>
+            <div key={l.id} className="px-4 py-3 flex justify-between items-center gap-4">
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-[#F3F4F6]">
+                  {l.userName} <span className="text-[#60A5FA] mx-1">{l.action}</span>{' '}
+                  <span className="font-mono text-xs text-[#9CA3AF]">{l.entity}</span>
+                </div>
+                <div className="text-xs text-[#9CA3AF] truncate mt-0.5">{l.details}</div>
               </div>
-              <span className="text-xs text-app-foreground-muted">{l.createdAt}</span>
+              <span className="font-mono text-xs text-[#6B7280] tabular-nums shrink-0">{l.createdAt}</span>
             </div>
           ))}
         </div>
@@ -486,32 +712,42 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
 
   if (section === 'messages' && ops) {
     return (
-      <div className="space-y-6">
-        <div className="app-page-header"><div><h1 className="app-page-title">Messages</h1><p className="app-page-subtitle">Internal team communication.</p></div></div>
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Messages</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Internal team communication log.</p>
+        </div>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await api('/api/messages', { method: 'POST', body: JSON.stringify({ ...msgForm, sender: user?.fullName || 'Rajan Mainali' }) });
+            await api('/api/messages', {
+              method: 'POST',
+              body: JSON.stringify({ ...msgForm, sender: user?.fullName || 'Rajan Mainali' }),
+            });
             setMsgForm({ recipient: 'Anita Sharma', subject: '', body: '' });
             showToast('Message sent', 'success');
             load();
           }}
-          className="app-card p-6 grid grid-cols-1 md:grid-cols-4 gap-3"
+          className="glass-tier-1 rounded-[10px] p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
         >
           <input placeholder="Recipient" value={msgForm.recipient} onChange={(e) => setMsgForm({ ...msgForm, recipient: e.target.value })} />
           <input required placeholder="Subject" value={msgForm.subject} onChange={(e) => setMsgForm({ ...msgForm, subject: e.target.value })} />
           <input required placeholder="Message..." value={msgForm.body} onChange={(e) => setMsgForm({ ...msgForm, body: e.target.value })} />
-          <button type="submit" className="app-button-primary text-sm">Send Message</button>
+          <Button type="submit" variant="primary">
+            Send Message
+          </Button>
         </form>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {ops.messages.map((m) => (
-            <div key={m.id} className="app-card p-5 space-y-1">
-              <div className="flex justify-between">
-                <h4 className="font-semibold">{m.subject}</h4>
-                <span className="text-xs text-app-foreground-muted">{m.timestamp}</span>
+            <div key={m.id} className="glass-tier-1 rounded-[10px] p-4 space-y-1">
+              <div className="flex justify-between gap-2">
+                <h4 className="text-[13px] font-semibold text-[#F3F4F6]">{m.subject}</h4>
+                <span className="font-mono text-xs text-[#6B7280] tabular-nums">{m.timestamp}</span>
               </div>
-              <p className="text-xs text-app-foreground-muted">From: {m.sender} &rarr; {m.recipient}</p>
-              <p className="text-sm pt-1">{m.body}</p>
+              <p className="text-xs text-[#9CA3AF]">
+                From: {m.sender} &rarr; {m.recipient}
+              </p>
+              <p className="text-[13px] text-[#F3F4F6] pt-1">{m.body}</p>
             </div>
           ))}
         </div>
@@ -521,19 +757,29 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
 
   if (section === 'notifications' && ops) {
     return (
-      <div>
-        <div className="app-page-header"><div><h1 className="app-page-title">Notifications</h1><p className="app-page-subtitle">System alerts for stock, contracts, and SLAs.</p></div></div>
-        <div className="space-y-3">
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Notifications</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">System alerts for stock, contracts, and SLAs.</p>
+        </div>
+        <div className="glass-tier-1 rounded-[10px] divide-y divide-white/[0.06]">
           {ops.notifications.map((n) => (
-            <div key={n.id} className={`app-card p-4 flex justify-between items-center ${n.read ? 'opacity-65' : ''}`}>
+            <div key={n.id} className={`px-4 py-3 flex justify-between items-center gap-3 ${n.read ? 'opacity-55' : ''}`}>
               <div>
-                <div className="font-semibold text-sm">{n.title}</div>
-                <div className="text-xs text-app-foreground-muted">{n.message}</div>
+                <div className="text-[13px] font-medium text-[#F3F4F6]">{n.title}</div>
+                <div className="text-xs text-[#9CA3AF] mt-0.5">{n.message}</div>
               </div>
               {!n.read && (
-                <button type="button" onClick={async () => { await api(`/api/notifications/${n.id}/read`, { method: 'PUT' }); load(); }} className="app-button-secondary py-1 px-3 text-xs">
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={async () => {
+                    await api(`/api/notifications/${n.id}/read`, { method: 'PUT' });
+                    load();
+                  }}
+                >
                   Mark Read
-                </button>
+                </Button>
               )}
             </div>
           ))}
@@ -544,19 +790,32 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
 
   if (section === 'integrations' && ops) {
     return (
-      <div>
-        <div className="app-page-header"><div><h1 className="app-page-title">Integrations</h1><p className="app-page-subtitle">Connect external messaging, email, and payment providers.</p></div></div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Integrations</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Connect external messaging, email, and payment providers.</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {ops.integrations.map((i) => (
-            <div key={i.id} className="app-card p-6 flex justify-between items-start gap-4">
-              <div>
-                <h3 className="font-semibold">{i.name}</h3>
-                <span className="app-badge my-1">{i.category}</span>
-                <p className="text-xs text-app-foreground-muted mt-1">{i.description}</p>
+            <div key={i.id} className="glass-tier-1 rounded-[10px] p-5 flex justify-between items-start gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-[14px] font-semibold text-[#F3F4F6]">{i.name}</h3>
+                  <Badge tone="neutral">{i.category}</Badge>
+                </div>
+                <p className="text-xs text-[#9CA3AF]">{i.description}</p>
               </div>
-              <button type="button" onClick={async () => { await api(`/api/integrations/${i.id}/toggle`, { method: 'PUT' }); showToast(`${i.name} updated`, 'success'); load(); }} className={i.connected ? 'app-button-secondary text-xs' : 'app-button-primary text-xs'}>
+              <Button
+                variant={i.connected ? 'secondary' : 'primary'}
+                size="xs"
+                onClick={async () => {
+                  await api(`/api/integrations/${i.id}/toggle`, { method: 'PUT' });
+                  showToast(`${i.name} updated`, 'success');
+                  load();
+                }}
+              >
                 {i.connected ? 'Connected' : 'Connect'}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -566,23 +825,45 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
 
   if (section === 'help') {
     return (
-      <div className="max-w-3xl space-y-6">
-        <div className="app-page-header"><div><h1 className="app-page-title">Help &amp; Documentation</h1><p className="app-page-subtitle">Guides for inventory, projects, finance, and administration.</p></div></div>
-        <div className="app-card p-6 space-y-4 text-sm text-app-foreground-muted">
-          <p><strong className="text-app-foreground">Inventory &amp; Procurement:</strong> Track stock levels, sell items directly from the Inventory grid, review 30-day velocity recommendations, and receive Purchase Orders to replenish stock automatically.</p>
-          <p><strong className="text-app-foreground">Projects &amp; Profitability:</strong> Switch between card overview, Gantt timeline, tasks, and team views, or inspect budget-vs-spent margins.</p>
-          <p><strong className="text-app-foreground">Keyboard Shortcuts:</strong> Press <kbd className="px-2 py-0.5 rounded bg-app-surface-muted border">Ctrl/Cmd + K</kbd> anywhere to search across the ERP.</p>
+      <div className="max-w-3xl space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Help &amp; Documentation</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Guides for inventory, projects, finance, and administration.</p>
+        </div>
+        <div className="glass-tier-1 rounded-[10px] p-5 space-y-4 text-[13px] text-[#9CA3AF]">
+          <p>
+            <strong className="text-[#F3F4F6]">Inventory &amp; Procurement:</strong> Track stock levels, sell items directly from the
+            Inventory grid, review 30-day velocity recommendations, and receive Purchase Orders to replenish stock automatically.
+          </p>
+          <p>
+            <strong className="text-[#F3F4F6]">Projects &amp; Profitability:</strong> Switch between card overview, Gantt timeline,
+            tasks, and team views, or inspect budget-vs-spent margins.
+          </p>
+          <p>
+            <strong className="text-[#F3F4F6]">Keyboard Shortcuts:</strong> Press{' '}
+            <kbd className="px-1.5 py-0.5 rounded bg-[#141820] border border-white/[0.12] font-mono text-xs text-[#F3F4F6]">
+              Ctrl / Cmd + K
+            </kbd>{' '}
+            anywhere to open the Command Palette, or{' '}
+            <kbd className="px-1.5 py-0.5 rounded bg-[#141820] border border-white/[0.12] font-mono text-xs text-[#F3F4F6]">
+              [
+            </kbd>{' '}
+            to toggle the navigation rail.
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-xl">
-      <div className="app-page-header"><div><h1 className="app-page-title">Feedback</h1><p className="app-page-subtitle">Share feature requests or report issues.</p></div></div>
-      <div className="app-card p-6 space-y-4">
+    <div className="max-w-xl space-y-5">
+      <div>
+        <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Feedback</h1>
+        <p className="text-[13px] text-[#9CA3AF] mt-0.5">Share feature requests or report operational issues.</p>
+      </div>
+      <div className="glass-tier-1 rounded-[10px] p-5 space-y-4">
         {feedbackSent ? (
-          <div className="text-sm text-app-success font-medium">Thank you! Your feedback has been recorded.</div>
+          <div className="text-[13px] text-[#34D399] font-medium">Thank you! Your feedback has been recorded.</div>
         ) : (
           <form
             onSubmit={(e) => {
@@ -593,7 +874,9 @@ export const OperationsPage: React.FC<{ section: 'workflows' | 'approvals' | 'sc
             className="space-y-3"
           >
             <textarea required rows={4} placeholder="Tell us what would improve your workflow..." />
-            <button type="submit" className="app-button-primary text-sm">Send Feedback</button>
+            <Button type="submit" variant="primary">
+              Send Feedback
+            </Button>
           </form>
         )}
       </div>

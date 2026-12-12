@@ -1,19 +1,112 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, HelpCircle, Menu, RefreshCw, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  AlertCircle,
+  BarChart3,
+  Bell,
+  BookOpen,
+  Briefcase,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  CheckSquare,
+  ChevronDown,
+  ClipboardList,
+  Clock,
+  DollarSign,
+  Download,
+  ExternalLink,
+  Factory,
+  FileText,
+  FolderKanban,
+  HelpCircle,
+  Layers,
+  LayoutDashboard,
+  Link2,
+  LogOut,
+  Mail,
+  Menu,
+  MessageSquare,
+  MonitorCheck,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Settings,
+  ShieldAlert,
+  ShoppingCart,
+  SlidersHorizontal,
+  Target,
+  Timer,
+  Users,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
+import { getInitials } from '../lib/utils';
+import { CommandPalette } from './erp/CommandPalette';
+import { Badge, Button } from './ui/Primitives';
+import type { NotificationItem } from '../../server/types';
 
-interface SearchResults {
-  products: { id: number; name: string; sku: string }[];
-  clients: { id: number; companyName: string; contactName: string }[];
-  employees: { id: number; fullName: string; position: string }[];
-  projects: { id: number; name: string; status: string }[];
-  tasks: { id: number; title: string; status: string }[];
+interface NavEntry {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  end?: boolean;
+  show?: boolean;
 }
 
-export const Layout: React.FC = () => {
+interface NavGroup {
+  title: string;
+  items: NavEntry[];
+}
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Dashboard',
+  '/calendar': 'Schedule Calendar',
+  '/clients': 'Clients',
+  '/crm-pipeline': 'CRM Pipeline',
+  '/quotes': 'Quotes',
+  '/sales-orders': 'Sales Orders',
+  '/contracts': 'Contracts',
+  '/inventory': 'Inventory & BOM',
+  '/suppliers': 'Suppliers',
+  '/purchase-orders': 'Purchase Orders',
+  '/tools': 'Tools & Equipment',
+  '/assets': 'Asset Management',
+  '/projects': 'Projects & Gantt',
+  '/project-profitability': 'Project Profitability',
+  '/tasks': 'Tasks',
+  '/services': 'Services Catalog',
+  '/resource-planning': 'Resource Planning',
+  '/time-tracking': 'Time Tracking',
+  '/employees': 'Employees',
+  '/attendance': 'Attendance',
+  '/sla-tracking': 'SLA Tracking',
+  '/workflows': 'Workflows',
+  '/approvals': 'Approvals',
+  '/scheduled-tasks': 'Scheduled Tasks',
+  '/activity-feed': 'Activity Feed',
+  '/messages': 'Messages',
+  '/complaints': 'Complaints',
+  '/integrations': 'Integrations',
+  '/notifications': 'Notifications',
+  '/help': 'Help Center',
+  '/feedback': 'Feedback',
+  '/finance': 'Finance',
+  '/finance/general-ledger': 'General Ledger',
+  '/reports': 'Reports',
+  '/settings': 'Settings & Updates',
+};
+
+export const AppShell: React.FC = () => {
   const {
     companyName,
     businessType,
@@ -30,24 +123,57 @@ export const Layout: React.FC = () => {
     showToast,
   } = useApp();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tpb_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [quickNewOpen, setQuickNewOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [installingDesktop, setInstallingDesktop] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
   const desktopUpdater = getDesktopUpdater();
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tpb_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchRef.current?.focus();
-      }
-      if (e.key === 'Escape') {
-        setSearchOpen(false);
+        setCmdOpen((prev) => !prev);
+      } else if (
+        e.key === '[' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')
+      ) {
+        e.preventDefault();
+        toggleCollapsed();
+      } else if (e.key === 'Escape') {
+        setQuickNewOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -55,387 +181,496 @@ export const Layout: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const q = searchTerm.trim();
-    if (!q) {
-      setSearchResults(null);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await api<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`);
-        setSearchResults(res);
-        setSearchOpen(true);
-      } catch {
-        // ignore
-      }
-    }, 180);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
+    if (!notifOpen) return;
+    api<{ notifications?: NotificationItem[] }>('/api/operations')
+      .then((res) => {
+        if (Array.isArray(res.notifications)) setNotifications(res.notifications);
+      })
+      .catch(() => {});
+  }, [notifOpen]);
 
   const role = user?.role || 'CEO';
   const isCeoOrManager = role === 'CEO' || role === 'Manager';
   const isProduct = businessType === 'product-only' || businessType === 'both';
   const isService = businessType === 'service-only' || businessType === 'both';
 
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    `app-nav-item ${isActive ? 'app-nav-item-active' : ''}`;
+  const navGroups: NavGroup[] = useMemo(
+    () => [
+      {
+        title: 'Overview',
+        items: [
+          { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, show: licenseLimits.hasDashboard },
+          { to: '/calendar', label: 'Calendar', icon: Calendar, show: true },
+        ],
+      },
+      {
+        title: 'CRM & Sales',
+        items: [
+          { to: '/clients', label: 'Clients', icon: Briefcase, show: isCeoOrManager },
+          { to: '/crm-pipeline', label: 'CRM Pipeline', icon: Target, show: licenseLimits.hasCrm },
+          { to: '/quotes', label: 'Quotes', icon: MessageSquare, show: isService && isCeoOrManager },
+          { to: '/sales-orders', label: 'Sales Orders', icon: ClipboardList, show: isProduct },
+          { to: '/contracts', label: 'Contracts', icon: ScrollText, show: isService && isCeoOrManager },
+        ],
+      },
+      {
+        title: 'Supply Chain',
+        items: [
+          { to: '/inventory', label: 'Inventory & BOM', icon: Package, show: isProduct },
+          { to: '/suppliers', label: 'Suppliers', icon: Factory, show: isProduct && isCeoOrManager },
+          { to: '/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart, show: isProduct },
+          { to: '/tools', label: 'Tools & Gear', icon: Wrench, show: licenseLimits.hasTools },
+          { to: '/assets', label: 'Fixed Assets', icon: Building2, show: licenseLimits.hasAssets },
+        ],
+      },
+      {
+        title: 'Operations & HR',
+        items: [
+          { to: '/projects', label: 'Projects', icon: FolderKanban, show: true },
+          { to: '/project-profitability', label: 'Profitability', icon: BarChart3, show: isCeoOrManager },
+          { to: '/tasks', label: 'Tasks', icon: CheckSquare, show: true },
+          { to: '/services', label: 'Services', icon: SlidersHorizontal, show: isService && isCeoOrManager },
+          { to: '/resource-planning', label: 'Resources', icon: Calendar, show: isService && licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/time-tracking', label: 'Time Tracking', icon: Clock, show: isService },
+          { to: '/employees', label: 'Employees', icon: Users, show: licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/attendance', label: 'Attendance', icon: MonitorCheck, show: licenseLimits.hasEmployees },
+          { to: '/sla-tracking', label: 'SLA Tracking', icon: Timer, show: licenseLimits.hasSlaTracking },
+        ],
+      },
+      {
+        title: 'Automation & Comms',
+        items: [
+          { to: '/workflows', label: 'Workflows', icon: Zap, show: licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/approvals', label: 'Approvals', icon: CheckCircle2, show: licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/scheduled-tasks', label: 'Scheduled Jobs', icon: Timer, show: licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/activity-feed', label: 'Activity Feed', icon: Activity, show: licenseTier !== 'single' },
+          { to: '/messages', label: 'Messages', icon: Mail, show: licenseTier !== 'single' },
+          { to: '/complaints', label: 'Complaints', icon: ShieldAlert, show: licenseLimits.hasEmployees },
+          { to: '/integrations', label: 'Integrations', icon: Link2, show: licenseLimits.hasEmployees },
+        ],
+      },
+      {
+        title: 'Finance & System',
+        items: [
+          { to: '/finance', label: 'Finance', icon: DollarSign, end: true, show: licenseLimits.hasFinance },
+          { to: '/finance/general-ledger', label: 'General Ledger', icon: BookOpen, show: licenseLimits.hasFinance },
+          { to: '/reports', label: 'Reports', icon: FileText, show: licenseLimits.hasEmployees && isCeoOrManager },
+          { to: '/settings', label: 'Settings', icon: Settings, show: true },
+        ],
+      },
+    ],
+    [licenseLimits, isCeoOrManager, isProduct, isService, licenseTier]
+  );
+
+  const currentTitle = ROUTE_TITLES[location.pathname] || 'Workspace';
+  const brandDisplay = companyName?.split(' ')[0] || 'ApexTek';
 
   const handleLogout = () => {
+    setProfileOpen(false);
     logout();
     navigate('/login');
   };
 
-  const hasResults =
-    searchResults &&
-    (searchResults.products.length > 0 ||
-      searchResults.clients.length > 0 ||
-      searchResults.employees.length > 0 ||
-      searchResults.projects.length > 0 ||
-      searchResults.tasks.length > 0);
-
   return (
     <div className="app-shell">
-      {/* Sidebar */}
+      {/* Mobile Sidebar Scrim */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Tier-1 Collapsible Obsidian Sidebar */}
       <aside
-        className={`app-sidebar ${sidebarOpen ? 'fixed inset-y-0 left-0 z-40 block' : 'hidden md:block'}`}
+        className={`flex-shrink-0 flex flex-col border-r border-white/[0.07] bg-[#0F1218] transition-[width] duration-150 z-40 ${
+          mobileOpen ? 'fixed inset-y-0 left-0 w-[240px]' : 'hidden md:flex'
+        } ${collapsed && !mobileOpen ? 'md:w-[60px]' : 'md:w-[240px]'}`}
       >
-        <nav className="w-full flex-shrink-0 flex flex-col justify-between min-h-full">
-          <div className="mt-5">
-            <div className="flex items-center justify-between px-5 mb-8">
-              <span className="text-white text-2xl font-semibold truncate">{companyName}</span>
-              <button
-                type="button"
-                className="md:hidden text-white/70 hover:text-white"
-                onClick={() => setSidebarOpen(false)}
-              >
-                <X className="w-5 h-5" />
-              </button>
+        {/* Brand Header */}
+        <div className="h-[52px] flex items-center justify-between px-3 border-b border-white/[0.07] shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex items-center gap-2.5 min-w-0 text-left"
+            title={companyName}
+          >
+            <div className="h-7 w-7 rounded-md bg-[rgba(59,130,246,0.16)] border border-[rgba(59,130,246,0.35)] flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4 text-[#60A5FA]" strokeWidth={1.75} />
             </div>
+            {(!collapsed || mobileOpen) && (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[14px] font-semibold text-[#F3F4F6] tracking-tight truncate">
+                  {brandDisplay}
+                </span>
+                <span className="rounded bg-white/[0.06] border border-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#9CA3AF]">
+                  ERP
+                </span>
+              </div>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => (mobileOpen ? setMobileOpen(false) : toggleCollapsed())}
+            className="rounded-md p-1 text-[#6B7280] hover:bg-white/[0.06] hover:text-[#F3F4F6] shrink-0"
+            title={collapsed ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
+          >
+            {mobileOpen ? (
+              <X className="w-4 h-4" />
+            ) : collapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        </div>
 
-            <div className="app-nav" onClick={() => setSidebarOpen(false)}>
-              {licenseLimits.hasDashboard && (
-                <NavLink to="/" end className={navClass}>
-                  <span className="mr-1">📊</span> Dashboard
-                </NavLink>
-              )}
-
-              {isCeoOrManager && (
-                <NavLink to="/clients" className={navClass}>
-                  <span className="mr-1">👥</span> Clients
-                </NavLink>
-              )}
-
-              {isProduct && (
-                <>
-                  <NavLink to="/inventory" className={navClass}>
-                    <span className="mr-1">📦</span> Inventory
-                  </NavLink>
-                  {isCeoOrManager && (
-                    <NavLink to="/suppliers" className={navClass}>
-                      <span className="mr-1">🏭</span> Suppliers
-                    </NavLink>
-                  )}
-                  <NavLink to="/purchase-orders" className={navClass}>
-                    <span className="mr-1">🛒</span> Purchase Orders
-                  </NavLink>
-                  <NavLink to="/sales-orders" className={navClass}>
-                    <span className="mr-1">📋</span> Sales Orders
-                  </NavLink>
-                </>
-              )}
-
-              {isService && (
-                <>
-                  {isCeoOrManager && (
-                    <>
-                      <NavLink to="/services" className={navClass}>
-                        <span className="mr-1">🔧</span> Services
-                      </NavLink>
-                      <NavLink to="/contracts" className={navClass}>
-                        <span className="mr-1">📜</span> Contracts
-                      </NavLink>
-                      <NavLink to="/quotes" className={navClass}>
-                        <span className="mr-1">💬</span> Quotes
-                      </NavLink>
-                    </>
-                  )}
-                  <NavLink to="/time-tracking" className={navClass}>
-                    <span className="mr-1">⏱️</span> Time Tracking
-                  </NavLink>
-                  {licenseLimits.hasEmployees && isCeoOrManager && (
-                    <NavLink to="/resource-planning" className={navClass}>
-                      <span className="mr-1">🗓️</span> Resource Planning
-                    </NavLink>
-                  )}
-                </>
-              )}
-
-              {licenseLimits.hasTools && (
-                <NavLink to="/tools" className={navClass}>
-                  <span className="mr-1">🛠️</span> Tools
-                </NavLink>
-              )}
-
-              {licenseLimits.hasEmployees && isCeoOrManager && (
-                <NavLink to="/employees" className={navClass}>
-                  <span className="mr-1">👥</span> Employees
-                </NavLink>
-              )}
-
-              {licenseLimits.hasFinance && (
-                <>
-                  <NavLink to="/finance" end className={navClass}>
-                    <span className="mr-1">💰</span> Finance
-                  </NavLink>
-                  <NavLink to="/finance/general-ledger" className={({ isActive }) => `app-nav-item ml-4 ${isActive ? 'app-nav-item-active' : ''}`}>
-                    <span className="mr-1">📒</span> General Ledger
-                  </NavLink>
-                </>
-              )}
-
-              <NavLink to="/tasks" className={navClass}>
-                <span className="mr-1">✅</span> Tasks
-              </NavLink>
-              <NavLink to="/projects" className={navClass}>
-                <span className="mr-1">🚀</span> Projects
-              </NavLink>
-
-              {licenseLimits.hasEmployees && (
-                <>
-                  <NavLink to="/attendance" className={navClass}>
-                    <span className="mr-1">🕒</span> Attendance
-                  </NavLink>
-                  {isCeoOrManager && (
-                    <NavLink to="/reports" className={navClass}>
-                      <span className="mr-1">📈</span> Reports
-                    </NavLink>
-                  )}
-                  <NavLink to="/integrations" className={navClass}>
-                    <span className="mr-1">🔗</span> Integrations
-                  </NavLink>
-                  {isCeoOrManager && (
-                    <>
-                      <div className="app-nav-title mt-4">Automation</div>
-                      <NavLink to="/workflows" className={navClass}>
-                        <span className="mr-1">⚡</span> Workflows
-                      </NavLink>
-                      <NavLink to="/approvals" className={navClass}>
-                        <span className="mr-1">✓</span> Approvals
-                      </NavLink>
-                      <NavLink to="/scheduled-tasks" className={navClass}>
-                        <span className="mr-1">⏰</span> Scheduled Tasks
-                      </NavLink>
-                    </>
-                  )}
-                  <NavLink to="/complaints" className={navClass}>
-                    <span className="mr-1">📢</span> Complaints
-                  </NavLink>
-                </>
-              )}
-
-              {licenseTier !== 'single' && (
-                <>
-                  <NavLink to="/activity-feed" className={navClass}>
-                    <span className="mr-1">📋</span> Activity Feed
-                  </NavLink>
-                  <NavLink to="/messages" className={navClass}>
-                    <span className="mr-1">✉️</span> Messages
-                  </NavLink>
-                </>
-              )}
-
-              <NavLink to="/calendar" className={navClass}>
-                <span className="mr-1">📅</span> Schedule Calendar
-              </NavLink>
-
-              {licenseLimits.hasCrm && (
-                <NavLink to="/crm-pipeline" className={navClass}>
-                  <span className="mr-1">🎯</span> CRM Pipeline
-                </NavLink>
-              )}
-
-              {licenseLimits.hasAssets && (
-                <NavLink to="/assets" className={navClass}>
-                  <span className="mr-1">🏛️</span> Asset Management
-                </NavLink>
-              )}
-
-              {licenseLimits.hasSlaTracking && (
-                <NavLink to="/sla-tracking" className={navClass}>
-                  <span className="mr-1">⏱️</span> SLA Tracking
-                </NavLink>
-              )}
-
-              <NavLink to="/notifications" className={navClass}>
-                <span className="mr-1">🔔</span> Notifications
-              </NavLink>
-              <NavLink to="/help" className={navClass}>
-                <span className="mr-1">❓</span> Help
-              </NavLink>
-              <NavLink to="/feedback" className={navClass}>
-                <span className="mr-1">💬</span> Feedback
-              </NavLink>
-            </div>
-          </div>
-
-          <div className="px-3 pb-5 pt-4">
-            <NavLink to="/settings" className={navClass}>
-              <span className="mr-1">⚙️</span> Settings
-            </NavLink>
-          </div>
-        </nav>
-      </aside>
-
-      {/* Main Column */}
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header className="app-header">
-          <div className="app-header-inner">
-            <div className="flex items-center min-w-0">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen((v) => !v)}
-                className="mr-4 app-button-ghost md:hidden"
-                aria-label="Toggle Menu"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <h1 className="app-title">{companyName}</h1>
-            </div>
-
-            <div className="flex items-center space-x-3">
-              {/* Global Search */}
-              <div className="relative hidden sm:block w-64">
-                <Search className="w-4 h-4 text-app-foreground-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={searchRef}
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  onFocus={() => searchResults && setSearchOpen(true)}
-                  placeholder="Search (Ctrl+K)..."
-                  className="app-input app-input-search py-2 text-sm"
-                />
-                {searchOpen && searchTerm.trim() && (
-                  <div className="app-dropdown right-0">
-                    {!hasResults ? (
-                      <div className="p-4 text-sm text-app-foreground-muted text-center">No matches found</div>
-                    ) : (
-                      <>
-                        {searchResults!.products.length > 0 && (
-                          <div>
-                            <div className="app-dropdown-header">Products</div>
-                            {searchResults!.products.map((p) => (
-                              <button
-                                key={`p-${p.id}`}
-                                type="button"
-                                className="app-dropdown-item"
-                                onClick={() => {
-                                  setSearchOpen(false);
-                                  navigate('/inventory');
-                                }}
-                              >
-                                <div className="text-sm font-medium">{p.name}</div>
-                                <div className="text-xs text-app-foreground-muted">{p.sku}</div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults!.clients.length > 0 && (
-                          <div>
-                            <div className="app-dropdown-header">Clients</div>
-                            {searchResults!.clients.map((c) => (
-                              <button
-                                key={`c-${c.id}`}
-                                type="button"
-                                className="app-dropdown-item"
-                                onClick={() => {
-                                  setSearchOpen(false);
-                                  navigate('/clients');
-                                }}
-                              >
-                                <div className="text-sm font-medium">{c.companyName}</div>
-                                <div className="text-xs text-app-foreground-muted">{c.contactName}</div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults!.employees.length > 0 && (
-                          <div>
-                            <div className="app-dropdown-header">Employees</div>
-                            {searchResults!.employees.map((emp) => (
-                              <button
-                                key={`e-${emp.id}`}
-                                type="button"
-                                className="app-dropdown-item"
-                                onClick={() => {
-                                  setSearchOpen(false);
-                                  navigate('/employees');
-                                }}
-                              >
-                                <div className="text-sm font-medium">{emp.fullName}</div>
-                                <div className="text-xs text-app-foreground-muted">{emp.position}</div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults!.projects.length > 0 && (
-                          <div>
-                            <div className="app-dropdown-header">Projects</div>
-                            {searchResults!.projects.map((pr) => (
-                              <button
-                                key={`pr-${pr.id}`}
-                                type="button"
-                                className="app-dropdown-item"
-                                onClick={() => {
-                                  setSearchOpen(false);
-                                  navigate('/projects');
-                                }}
-                              >
-                                <div className="text-sm font-medium">{pr.name}</div>
-                                <div className="text-xs text-app-foreground-muted">{pr.status}</div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
+        {/* Grouped Navigation */}
+        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+          {navGroups.map((group) => {
+            const visibleItems = group.items.filter((i) => i.show !== false);
+            if (visibleItems.length === 0) return null;
+            return (
+              <div key={group.title} className="space-y-0.5">
+                {(!collapsed || mobileOpen) && (
+                  <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                    {group.title}
                   </div>
                 )}
+                {visibleItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setMobileOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      className={({ isActive }) =>
+                        `relative group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+                          collapsed && !mobileOpen ? 'justify-center px-0' : ''
+                        } ${
+                          isActive
+                            ? 'bg-[#1A1F29] text-[#F3F4F6]'
+                            : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r bg-[#3B82F6]" />
+                          )}
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              isActive ? 'text-[#60A5FA]' : 'text-[#6B7280] group-hover:text-[#9CA3AF]'
+                            }`}
+                            strokeWidth={1.75}
+                          />
+                          {(!collapsed || mobileOpen) && (
+                            <span className="truncate">{item.label}</span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
               </div>
+            );
+          })}
+        </nav>
 
+        {/* Quiet Sidebar Footer Workspace Card */}
+        <div className="border-t border-white/[0.07] p-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setUpdatesOpen(true)}
+            title="Workspace & Software Updates"
+            className={`w-full flex items-center rounded-md border border-white/[0.07] bg-[#141820] hover:border-white/[0.14] transition-colors ${
+              collapsed && !mobileOpen ? 'justify-center p-2' : 'justify-between px-2.5 py-2'
+            }`}
+          >
+            {collapsed && !mobileOpen ? (
+              <div className="relative">
+                <Download className="w-4 h-4 text-[#9CA3AF]" />
+                {updateStatus?.updateAvailable && (
+                  <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-[#3B82F6]" />
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="text-left min-w-0">
+                  <div className="text-xs font-medium text-[#F3F4F6] capitalize truncate">
+                    {licenseTier || 'Enterprise'} Tier
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-[#6B7280]">
+                    v{appVersion}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {updateStatus?.updateAvailable && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-[#3B82F6]"
+                      title="Update available"
+                    />
+                  )}
+                  <Download className="w-3.5 h-3.5 text-[#6B7280]" />
+                </div>
+              </>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        {/* Tier-2 Sticky Blurred Top Bar */}
+        <header className="h-[52px] shrink-0 sticky top-0 z-20 border-b border-white/[0.07] bg-[#090B0F]/80 backdrop-blur-md px-4 flex items-center justify-between gap-3">
+          {/* Left: Sidebar Toggle + Dynamic Breadcrumb */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="md:hidden rounded-md p-1.5 text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F3F4F6]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-1.5 text-[13px] min-w-0">
+              <span className="hidden sm:inline text-[#6B7280] font-medium whitespace-nowrap">
+                {brandDisplay}
+              </span>
+              <span className="hidden sm:inline text-[#6B7280]">/</span>
+              <span className="font-semibold text-[#F3F4F6] truncate">{currentTitle}</span>
+            </div>
+          </div>
+
+          {/* Center: Global Search / Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="hidden sm:flex items-center justify-between gap-3 w-[260px] md:w-[320px] lg:w-[400px] h-8 rounded-md border border-white/[0.1] bg-[#141820]/90 px-3 text-[13px] text-[#6B7280] hover:border-white/[0.18] hover:text-[#9CA3AF] transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Search records, modules, actions...</span>
+            </span>
+            <kbd className="rounded border border-white/[0.1] bg-[#0F1218] px-1.5 py-0.5 font-mono text-[10px] text-[#9CA3AF] shrink-0">
+              Ctrl+K
+            </kbd>
+          </button>
+
+          {/* Right: Quick Create, Notifications, Help, Profile Dropdown */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="sm:hidden rounded-md p-1.5 text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F3F4F6]"
+              title="Search (Ctrl+K)"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            {/* Quick Create Dropdown */}
+            <div className="relative">
+              <Button
+                variant="primary"
+                size="xs"
+                onClick={() => {
+                  setQuickNewOpen((v) => !v);
+                  setNotifOpen(false);
+                  setProfileOpen(false);
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">New</span>
+                <ChevronDown className="w-3 h-3 opacity-80" />
+              </Button>
+              {quickNewOpen && (
+                <div className="glass-tier-2 absolute right-0 mt-1.5 w-48 rounded-xl p-1.5 z-50 space-y-0.5">
+                  {[
+                    { label: 'Sales Order', to: '/sales-orders?new=1' },
+                    { label: 'Purchase Order', to: '/purchase-orders?new=1' },
+                    { label: 'Client Quote', to: '/quotes?new=1' },
+                    { label: 'Client Account', to: '/clients?new=1' },
+                    { label: 'Project', to: '/projects?new=1' },
+                  ].map((item) => (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => {
+                        setQuickNewOpen(false);
+                        navigate(item.to);
+                      }}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[#F3F4F6] hover:bg-[#222834]"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#3B82F6]" />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Notifications Bell Popover */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => setUpdatesOpen(true)}
-                className={
-                  updateStatus?.updateAvailable && updateStatus.latestRelease
-                    ? 'app-button-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5'
-                    : 'app-button-ghost text-xs px-2.5 py-1.5 inline-flex items-center gap-1.5 font-mono tabular-nums'
-                }
-                title="Software Updates"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setQuickNewOpen(false);
+                  setProfileOpen(false);
+                }}
+                className="relative rounded-md p-1.5 text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F3F4F6]"
+                title="Notifications"
               >
-                <Download className="h-4 w-4" />
-                <span>
-                  {updateStatus?.updateAvailable && updateStatus.latestRelease
-                    ? `Update v${updateStatus.latestRelease.version}`
-                    : `v${appVersion}`}
+                <Bell className="w-4 h-4" />
+                {updateStatus?.updateAvailable && (
+                  <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#3B82F6]" />
+                )}
+              </button>
+              {notifOpen && (
+                <div className="glass-tier-2 absolute right-0 mt-1.5 w-80 rounded-xl p-3 z-50 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#F3F4F6]">Notifications</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate('/notifications');
+                      }}
+                      className="text-[11px] text-[#3B82F6] hover:underline"
+                    >
+                      View all
+                    </button>
+                  </div>
+                  {updateStatus?.updateAvailable && updateStatus.latestRelease && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        setUpdatesOpen(true);
+                      }}
+                      className="w-full text-left rounded-md border border-[rgba(59,130,246,0.28)] bg-[rgba(59,130,246,0.1)] p-2 text-xs"
+                    >
+                      <div className="font-medium text-[#60A5FA]">
+                        Release v{updateStatus.latestRelease.version} available
+                      </div>
+                      <div className="text-[11px] text-[#9CA3AF] mt-0.5">
+                        Click to view release notes and install.
+                      </div>
+                    </button>
+                  )}
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-[#6B7280]">
+                        All caught up. No new alerts.
+                      </div>
+                    ) : (
+                      notifications.slice(0, 5).map((n) => (
+                        <div
+                          key={n.id}
+                          className="rounded-md border border-white/[0.06] bg-[#141820] p-2 text-xs"
+                        >
+                          <div className="font-medium text-[#F3F4F6]">{n.title}</div>
+                          <div className="text-[11px] text-[#9CA3AF] mt-0.5 line-clamp-2">
+                            {n.message}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Help Trigger */}
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="rounded-md p-1.5 text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F3F4F6]"
+              title="Keyboard Shortcuts & Help"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+
+            {/* User Profile Chip + Dropdown */}
+            <div className="relative pl-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen((v) => !v);
+                  setQuickNewOpen(false);
+                  setNotifOpen(false);
+                }}
+                className="flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#141820] px-2 py-1 hover:border-white/[0.16] transition-colors"
+              >
+                <span className="h-5 w-5 rounded-full bg-[rgba(59,130,246,0.18)] border border-[rgba(59,130,246,0.35)] text-[#60A5FA] text-[10px] font-semibold flex items-center justify-center">
+                  {getInitials(user?.fullName)}
                 </span>
+                <span className="hidden lg:flex items-center gap-1.5 text-xs">
+                  <span className="font-medium text-[#F3F4F6]">
+                    {user?.fullName || 'Administrator'}
+                  </span>
+                  <span className="text-[#6B7280] font-mono text-[11px]">
+                    {user?.role || 'CEO'}
+                  </span>
+                </span>
+                <ChevronDown className="w-3 h-3 text-[#6B7280]" />
               </button>
 
-              <button type="button" onClick={() => setHelpOpen(true)} className="app-button-ghost" title="Help">
-                <HelpCircle className="h-5 w-5" />
-              </button>
-
-              <span className="app-badge hidden md:inline-flex capitalize" title="Active subscription tier">
-                {licenseTier || 'Enterprise'}
-              </span>
-
-              <button type="button" onClick={handleLogout} className="app-button-danger text-sm">
-                Logout
-              </button>
+              {profileOpen && (
+                <div className="glass-tier-2 absolute right-0 mt-1.5 w-56 rounded-xl p-1.5 z-50 space-y-1">
+                  <div className="px-2.5 py-2 border-b border-white/[0.07]">
+                    <div className="text-xs font-semibold text-[#F3F4F6]">
+                      {user?.fullName || 'Administrator'}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] truncate">
+                      {user?.email || 'admin@apextek.com'} · {role}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate('/settings');
+                    }}
+                    className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[#F3F4F6] hover:bg-[#222834]"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                    <span>Workspace Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setUpdatesOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-[#F3F4F6] hover:bg-[#222834]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Download className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                      <span>Software Updates</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[#6B7280]">v{appVersion}</span>
+                  </button>
+                  <div className="border-t border-white/[0.07] pt-1">
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[#F87171] hover:bg-[rgba(239,68,68,0.12)]"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
+        {/* Scrollable Workspace Canvas */}
         <main className="app-main">
           <div className="app-content">
             <Outlet />
@@ -443,20 +678,28 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
+      {/* Floating Ctrl+K Command Palette */}
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        onToggleSidebar={toggleCollapsed}
+        onOpenUpdates={() => setUpdatesOpen(true)}
+      />
+
       {/* Toast Container */}
-      <div className="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm">
+      <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
             onClick={() => dismissToast(t.id)}
-            className={`app-card px-4 py-3 text-sm font-medium cursor-pointer border-l-4 ${
+            className={`glass-tier-2 rounded-[10px] px-3.5 py-2.5 text-xs font-medium cursor-pointer border-l-2 ${
               t.type === 'error'
-                ? 'border-l-red-500 text-red-600 dark:text-red-300'
+                ? 'border-l-[#F87171] text-[#FCA5A5]'
                 : t.type === 'success'
-                  ? 'border-l-green-500 text-green-700 dark:text-green-300'
+                  ? 'border-l-[#34D399] text-[#6EE7B7]'
                   : t.type === 'warning'
-                    ? 'border-l-amber-500 text-amber-700 dark:text-amber-300'
-                    : 'border-l-indigo-500 text-app-foreground'
+                    ? 'border-l-[#FBBF24] text-[#FDE68A]'
+                    : 'border-l-[#3B82F6] text-[#F3F4F6]'
             }`}
           >
             {t.message}
@@ -464,28 +707,61 @@ export const Layout: React.FC = () => {
         ))}
       </div>
 
-      {/* Quick Help Modal */}
+      {/* Quick Help & Shortcuts Modal */}
       {helpOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="app-card max-w-lg w-full p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center">
-              <h3 className="app-section-title">The Planning Bord — Quick Guide</h3>
-              <button type="button" onClick={() => setHelpOpen(false)} className="app-button-ghost p-1">
-                <X className="w-5 h-5" />
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">
+                ApexTek ERP — Keyboard Shortcuts
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                className="rounded-md p-1 text-[#9CA3AF] hover:text-[#F3F4F6]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2 text-sm text-app-foreground-muted">
-              <p><strong>Ctrl/Cmd + K:</strong> Focus global search across products, clients, employees, and projects.</p>
-              <p><strong>Business Mode:</strong> Switch between Product-Only, Service-Only, or Both in Settings &rarr; Maintenance or Setup.</p>
-              <p><strong>Appearance:</strong> Choose Light/Dark/System and 6 glassmorphic palettes in Settings &rarr; General.</p>
+            <div className="space-y-2 text-xs text-[#9CA3AF]">
+              <div className="flex items-center justify-between rounded-md border border-white/[0.07] bg-[#141820] px-3 py-2">
+                <span>Open Command Palette</span>
+                <kbd className="font-mono text-[#F3F4F6] bg-[#0F1218] px-1.5 py-0.5 rounded border border-white/[0.1]">
+                  Ctrl / Cmd + K
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between rounded-md border border-white/[0.07] bg-[#141820] px-3 py-2">
+                <span>Collapse / Expand Sidebar</span>
+                <kbd className="font-mono text-[#F3F4F6] bg-[#0F1218] px-1.5 py-0.5 rounded border border-white/[0.1]">
+                  [
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between rounded-md border border-white/[0.07] bg-[#141820] px-3 py-2">
+                <span>Close Drawers &amp; Modals</span>
+                <kbd className="font-mono text-[#F3F4F6] bg-[#0F1218] px-1.5 py-0.5 rounded border border-white/[0.1]">
+                  Esc
+                </kbd>
+              </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setHelpOpen(false); navigate('/help'); }} className="app-button-secondary text-sm">
-                Full Documentation
-              </button>
-              <button type="button" onClick={() => setHelpOpen(false)} className="app-button-primary text-sm">
-                Got it
-              </button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setHelpOpen(false);
+                  navigate('/help');
+                }}
+              >
+                Documentation
+              </Button>
+              <Button variant="primary" onClick={() => setHelpOpen(false)}>
+                Close
+              </Button>
             </div>
           </div>
         </div>
@@ -493,69 +769,77 @@ export const Layout: React.FC = () => {
 
       {/* Application Updates Modal */}
       {updatesOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="app-card max-w-xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setUpdatesOpen(false)}
+        >
+          <div
+            className="glass-tier-2 max-w-xl w-full rounded-xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center">
               <div className="flex items-center gap-2.5">
-                <Download className="w-5 h-5 text-app-primary" />
+                <Download className="w-4 h-4 text-[#3B82F6]" />
                 <div>
-                  <h3 className="app-section-title">Application Updates</h3>
-                  <p className="text-xs text-app-foreground-muted font-mono tabular-nums">
+                  <h3 className="text-sm font-semibold text-[#F3F4F6]">Application Updates</h3>
+                  <p className="text-xs text-[#9CA3AF] font-mono tabular-nums">
                     Installed version v{appVersion}
                   </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setUpdatesOpen(false)} className="app-button-ghost p-1">
-                <X className="w-5 h-5" />
+              <button
+                type="button"
+                onClick={() => setUpdatesOpen(false)}
+                className="rounded-md p-1 text-[#9CA3AF] hover:text-[#F3F4F6]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl border border-app-border bg-app-surface-muted/40 space-y-2">
+            <div className="p-3.5 rounded-[10px] border border-white/[0.08] bg-[#141820] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   {updateStatus?.updateAvailable ? (
-                    <span className="app-badge bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-                      Update Available
-                    </span>
+                    <Badge tone="info">Update Available</Badge>
                   ) : updateStatus?.status === 'error' ? (
-                    <span className="app-badge bg-amber-500/15 text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5" /> Check Unavailable
-                    </span>
+                    <Badge tone="warning">
+                      <AlertCircle className="w-3 h-3" /> Check Unavailable
+                    </Badge>
                   ) : (
-                    <span className="app-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    <Badge tone="success">
+                      <CheckCircle2 className="w-3 h-3" />
                       {updateStatus?.status === 'no-releases' ? 'No Releases Yet' : 'Up to Date'}
-                    </span>
+                    </Badge>
                   )}
                   {updateStatus?.checkedAt && (
-                    <span className="text-xs text-app-foreground-muted tabular-nums">
+                    <span className="text-[11px] text-[#6B7280] font-mono tabular-nums">
                       Checked {new Date(updateStatus.checkedAt).toLocaleTimeString()}
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="xs"
                   disabled={checkingUpdates}
                   onClick={() => checkForUpdates(true)}
-                  className="app-button-secondary text-xs inline-flex items-center gap-1.5"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? 'animate-spin' : ''}`} />
                   {checkingUpdates ? 'Checking...' : 'Check Now'}
-                </button>
+                </Button>
               </div>
-              <p className="text-sm text-app-foreground">
-                {updateStatus?.message || 'Click Check Now to fetch the latest release from GitHub.'}
+              <p className="text-xs text-[#9CA3AF]">
+                {updateStatus?.message || 'Click Check Now to fetch the latest release.'}
               </p>
             </div>
 
             {updateStatus?.latestRelease && (
-              <div className="p-4 rounded-2xl border border-app-border space-y-3">
+              <div className="p-3.5 rounded-[10px] border border-white/[0.08] bg-[#141820] space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="text-sm font-semibold">
+                    <div className="text-xs font-semibold text-[#F3F4F6]">
                       {updateStatus.latestRelease.name || `Release v${updateStatus.latestRelease.version}`}
                     </div>
-                    <div className="text-xs text-app-foreground-muted">
+                    <div className="text-[11px] text-[#9CA3AF]">
                       Tag <span className="font-mono">{updateStatus.latestRelease.tagName}</span>
                       {updateStatus.latestRelease.publishedAt
                         ? ` · Published ${new Date(updateStatus.latestRelease.publishedAt).toLocaleDateString()}`
@@ -563,20 +847,21 @@ export const Layout: React.FC = () => {
                     </div>
                   </div>
                   {updateStatus.latestRelease.prerelease && (
-                    <span className="app-badge">Pre-release</span>
+                    <Badge tone="warning">Pre-release</Badge>
                   )}
                 </div>
 
                 {updateStatus.latestRelease.notes && (
-                  <pre className="text-xs text-app-foreground-muted whitespace-pre-wrap font-sans bg-app-surface-muted/30 p-3 rounded-xl max-h-40 overflow-y-auto border border-app-border/60">
+                  <pre className="text-xs text-[#9CA3AF] whitespace-pre-wrap font-sans bg-[#0F1218] p-3 rounded-md max-h-40 overflow-y-auto border border-white/[0.07]">
                     {updateStatus.latestRelease.notes}
                   </pre>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
                   {desktopUpdater?.isDesktop && desktopUpdater.downloadAndInstall && updateStatus.updateAvailable && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="xs"
                       disabled={installingDesktop}
                       onClick={async () => {
                         setInstallingDesktop(true);
@@ -589,21 +874,20 @@ export const Layout: React.FC = () => {
                           setInstallingDesktop(false);
                         }
                       }}
-                      className="app-button-primary text-xs inline-flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      {installingDesktop ? 'Installing...' : 'Install & Restart Desktop App'}
-                    </button>
+                      {installingDesktop ? 'Installing...' : 'Install & Restart'}
+                    </Button>
                   )}
 
                   {updateStatus.latestRelease.exeAsset && (
                     <a
                       href={updateStatus.latestRelease.exeAsset.downloadUrl}
                       download={updateStatus.latestRelease.exeAsset.name}
-                      className="app-button-primary text-xs inline-flex items-center gap-1.5"
+                      className="app-button-primary text-xs"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Download Installer (.exe
+                      Installer (.exe
                       {formatFileSize(updateStatus.latestRelease.exeAsset.size)
                         ? ` · ${formatFileSize(updateStatus.latestRelease.exeAsset.size)}`
                         : ''})
@@ -614,7 +898,7 @@ export const Layout: React.FC = () => {
                     <a
                       href={updateStatus.latestRelease.portableAsset.downloadUrl}
                       download={updateStatus.latestRelease.portableAsset.name}
-                      className="app-button-secondary text-xs inline-flex items-center gap-1.5"
+                      className="app-button-secondary text-xs"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Portable .exe
@@ -625,7 +909,7 @@ export const Layout: React.FC = () => {
                     href={updateStatus.latestRelease.htmlUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="app-button-ghost text-xs inline-flex items-center gap-1"
+                    className="app-button-ghost text-xs"
                   >
                     Release Notes <ExternalLink className="w-3.5 h-3.5" />
                   </a>
@@ -634,19 +918,18 @@ export const Layout: React.FC = () => {
             )}
 
             <div className="flex justify-between items-center pt-1">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setUpdatesOpen(false);
                   navigate('/settings?tab=updates');
                 }}
-                className="app-button-secondary text-sm"
               >
                 Update Settings &amp; History
-              </button>
-              <button type="button" onClick={() => setUpdatesOpen(false)} className="app-button-ghost text-sm">
+              </Button>
+              <Button variant="ghost" onClick={() => setUpdatesOpen(false)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -654,3 +937,5 @@ export const Layout: React.FC = () => {
     </div>
   );
 };
+
+export const Layout = AppShell;

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Building2, Lock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
+import { Button } from '../components/ui/Primitives';
 import type { BusinessType, LicenseTier, User } from '../../server/types';
 
 export const LoginPage: React.FC = () => {
@@ -34,11 +35,14 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full app-card p-8 space-y-6">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold text-app-foreground">Sign in to your account</h2>
-          <p className="mt-2 text-sm text-app-foreground-muted">{companyName}</p>
+    <div className="min-h-screen bg-[#090B0F] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full glass-tier-1 rounded-[10px] p-7 space-y-6">
+        <div className="flex flex-col items-center text-center">
+          <div className="w-10 h-10 rounded-lg border border-white/[0.1] bg-[#141820] flex items-center justify-center mb-3">
+            <Building2 className="w-5 h-5 text-[#3B82F6]" />
+          </div>
+          <h2 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Sign in to workspace</h2>
+          <p className="mt-1 text-[13px] text-[#9CA3AF]">{companyName}</p>
         </div>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
@@ -65,17 +69,21 @@ export const LoginPage: React.FC = () => {
             />
           </div>
 
-          {error && <div className="text-red-500 text-sm text-center">{error}</div>}
+          {error && (
+            <div className="rounded-md border border-[rgba(239,68,68,0.25)] bg-[rgba(239,68,68,0.12)] px-3 py-2 text-xs text-[#F87171] text-center">
+              {error}
+            </div>
+          )}
 
-          <button type="submit" disabled={loading} className="app-button-primary w-full">
-            <Lock className="w-4 h-4" />
+          <Button type="submit" variant="primary" size="md" disabled={loading} className="w-full">
+            <Lock className="w-3.5 h-3.5" />
             <span>{loading ? 'Signing in...' : 'Sign in'}</span>
-          </button>
+          </Button>
         </form>
 
-        <div className="pt-4 border-t border-app-border text-xs text-app-foreground-muted flex justify-between items-center">
-          <span>Demo: admin / password123</span>
-          <Link to="/setup" className="text-app-primary hover:underline font-medium">
+        <div className="pt-4 border-t border-white/[0.07] text-xs text-[#9CA3AF] flex justify-between items-center">
+          <span className="font-mono">Demo: admin / password123</span>
+          <Link to="/setup" className="text-[#60A5FA] hover:underline font-medium">
             Setup Wizard &rarr;
           </Link>
         </div>
@@ -138,34 +146,41 @@ export const SetupPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-6">
-        <h2 className="text-3xl font-bold text-app-foreground">System Setup</h2>
-        <p className="mt-2 text-sm text-app-foreground-muted">Welcome to The Planning Bord. Let&apos;s get you set up.</p>
+    <div className="min-h-screen bg-[#090B0F] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-5">
+        <h2 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">System Setup</h2>
+        <p className="mt-1 text-[13px] text-[#9CA3AF]">Configure your ERP workspace profile and administrator account.</p>
       </div>
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md app-card p-8">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md glass-tier-1 rounded-[10px] p-6">
         {step === 0 && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-app-foreground">Who are you?</h3>
+          <div className="space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Who are you?</h3>
             <button
               type="button"
-              onClick={() => { setRole('CEO'); setStep(1); }}
-              className="w-full text-left p-4 rounded-2xl border border-app-border hover:border-app-primary transition-colors"
+              onClick={() => {
+                setRole('CEO');
+                setStep(1);
+              }}
+              className="w-full text-left p-3.5 rounded-lg border border-white/[0.08] bg-[#141820] hover:border-[#3B82F6]/60 transition-colors"
             >
-              <div className="font-medium text-app-foreground">CEO / Business Owner</div>
-              <div className="text-xs text-app-foreground-muted">Set up a new ERP workspace for my company.</div>
+              <div className="text-[13px] font-medium text-[#F3F4F6]">CEO / Business Owner</div>
+              <div className="text-xs text-[#9CA3AF] mt-0.5">Set up a new ERP workspace for my company.</div>
             </button>
             <button
               type="button"
-              onClick={() => { setRole('Single'); setLicenseTier('single'); setStep(1); }}
-              className="w-full text-left p-4 rounded-2xl border border-app-border hover:border-app-primary transition-colors"
+              onClick={() => {
+                setRole('Single');
+                setLicenseTier('single');
+                setStep(1);
+              }}
+              className="w-full text-left p-3.5 rounded-lg border border-white/[0.08] bg-[#141820] hover:border-[#3B82F6]/60 transition-colors"
             >
-              <div className="font-medium text-app-foreground">Single User</div>
-              <div className="text-xs text-app-foreground-muted">Freelancer or solo operator mode.</div>
+              <div className="text-[13px] font-medium text-[#F3F4F6]">Single User</div>
+              <div className="text-xs text-[#9CA3AF] mt-0.5">Freelancer or solo operator mode.</div>
             </button>
             <div className="pt-2 text-center">
-              <Link to="/" className="text-xs text-app-primary hover:underline">
+              <Link to="/" className="text-xs text-[#60A5FA] hover:underline">
                 Return to Workspace
               </Link>
             </div>
@@ -174,31 +189,36 @@ export const SetupPage: React.FC = () => {
 
         {step === 1 && (
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-app-foreground">Step 1: Data Store</h3>
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Step 1: Data Store</h3>
             <div className="space-y-2">
               {(['memory', 'local', 'cloud'] as const).map((m) => (
-                <label key={m} className="flex items-center gap-3 p-3 rounded-2xl border border-app-border cursor-pointer">
+                <label
+                  key={m}
+                  className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer ${
+                    dbMode === m ? 'border-[#3B82F6]/60 bg-[#3B82F6]/10' : 'border-white/[0.08] bg-[#141820]'
+                  }`}
+                >
                   <input type="radio" checked={dbMode === m} onChange={() => setDbMode(m)} />
-                  <div>
-                    <div className="text-sm font-medium text-app-foreground capitalize">
-                      {m === 'memory' ? 'In-Memory Workspace (Active)' : m === 'local' ? 'Local Storage' : 'Cloud SQL (Configurable)'}
-                    </div>
+                  <div className="text-[13px] font-medium text-[#F3F4F6]">
+                    {m === 'memory' ? 'In-Memory Workspace (Active)' : m === 'local' ? 'Local Storage' : 'Cloud SQL (Configurable)'}
                   </div>
                 </label>
               ))}
             </div>
-            <button type="button" onClick={() => setStep(role === 'Single' ? 4 : 2)} className="app-button-primary w-full">
-              Save &amp; Continue
-            </button>
-            <button type="button" onClick={() => setStep(0)} className="app-button-ghost w-full text-sm">
-              Back
-            </button>
+            <div className="space-y-2">
+              <Button variant="primary" size="md" onClick={() => setStep(role === 'Single' ? 4 : 2)} className="w-full">
+                Save &amp; Continue
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setStep(0)} className="w-full">
+                Back
+              </Button>
+            </div>
           </div>
         )}
 
         {step === 2 && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-app-foreground">Step 2: Business Type</h3>
+          <div className="space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Step 2: Business Type</h3>
             {([
               { id: 'product-only', title: 'Product-Based Only', desc: 'Inventory, suppliers, POs, and sales orders.' },
               { id: 'service-only', title: 'Service-Based Only', desc: 'Services, billable time, contracts, and quotes.' },
@@ -208,26 +228,28 @@ export const SetupPage: React.FC = () => {
                 key={opt.id}
                 type="button"
                 onClick={() => setBusinessType(opt.id)}
-                className={`w-full text-left p-4 rounded-2xl border transition-colors ${
-                  businessType === opt.id ? 'border-app-primary bg-app-primary/10' : 'border-app-border'
+                className={`w-full text-left p-3.5 rounded-lg border transition-colors ${
+                  businessType === opt.id ? 'border-[#3B82F6]/60 bg-[#3B82F6]/10' : 'border-white/[0.08] bg-[#141820]'
                 }`}
               >
-                <div className="text-sm font-semibold text-app-foreground">{opt.title}</div>
-                <div className="text-xs text-app-foreground-muted">{opt.desc}</div>
+                <div className="text-[13px] font-semibold text-[#F3F4F6]">{opt.title}</div>
+                <div className="text-xs text-[#9CA3AF] mt-0.5">{opt.desc}</div>
               </button>
             ))}
-            <button type="button" onClick={() => setStep(3)} className="app-button-primary w-full">
-              Continue
-            </button>
-            <button type="button" onClick={() => setStep(1)} className="app-button-ghost w-full text-sm">
-              Back
-            </button>
+            <div className="space-y-2 pt-1">
+              <Button variant="primary" size="md" onClick={() => setStep(3)} className="w-full">
+                Continue
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setStep(1)} className="w-full">
+                Back
+              </Button>
+            </div>
           </div>
         )}
 
         {step === 3 && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-app-foreground">Step 3: Business Profile</h3>
+          <div className="space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Step 3: Business Profile</h3>
             {([
               { id: 'single', title: 'Single User', desc: 'Solo workspace' },
               { id: 'professional', title: 'Medium Business (2-100)', desc: 'Team, finance, HR, and CRM' },
@@ -237,12 +259,12 @@ export const SetupPage: React.FC = () => {
                 key={tier.id}
                 type="button"
                 onClick={() => setLicenseTier(tier.id)}
-                className={`w-full text-left p-4 rounded-2xl border transition-colors ${
-                  licenseTier === tier.id ? 'border-app-primary bg-app-primary/10' : 'border-app-border'
+                className={`w-full text-left p-3.5 rounded-lg border transition-colors ${
+                  licenseTier === tier.id ? 'border-[#3B82F6]/60 bg-[#3B82F6]/10' : 'border-white/[0.08] bg-[#141820]'
                 }`}
               >
-                <div className="text-sm font-semibold text-app-foreground">{tier.title}</div>
-                <div className="text-xs text-app-foreground-muted">{tier.desc}</div>
+                <div className="text-[13px] font-semibold text-[#F3F4F6]">{tier.title}</div>
+                <div className="text-xs text-[#9CA3AF] mt-0.5">{tier.desc}</div>
               </button>
             ))}
             {licenseTier !== 'single' && (
@@ -251,18 +273,20 @@ export const SetupPage: React.FC = () => {
                 <input type="text" value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} />
               </div>
             )}
-            <button type="button" onClick={() => setStep(4)} className="app-button-primary w-full">
-              Continue
-            </button>
-            <button type="button" onClick={() => setStep(2)} className="app-button-ghost w-full text-sm">
-              Back
-            </button>
+            <div className="space-y-2 pt-1">
+              <Button variant="primary" size="md" onClick={() => setStep(4)} className="w-full">
+                Continue
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setStep(2)} className="w-full">
+                Back
+              </Button>
+            </div>
           </div>
         )}
 
         {step === 4 && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-app-foreground">Create Administrator Account</h3>
+          <div className="space-y-3">
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Create Administrator Account</h3>
             <div>
               <label className="block mb-1">Company Name</label>
               <input type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
@@ -287,12 +311,14 @@ export const SetupPage: React.FC = () => {
               <label className="block mb-1">Confirm Password</label>
               <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
             </div>
-            <button type="button" disabled={saving} onClick={handleFinish} className="app-button-primary w-full">
-              {saving ? 'Launching...' : 'Create Account & Launch'}
-            </button>
-            <button type="button" onClick={() => setStep(role === 'Single' ? 1 : 3)} className="app-button-ghost w-full text-sm">
-              Back
-            </button>
+            <div className="space-y-2 pt-1">
+              <Button variant="primary" size="md" disabled={saving} onClick={handleFinish} className="w-full">
+                {saving ? 'Launching...' : 'Create Account & Launch'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setStep(role === 'Single' ? 1 : 3)} className="w-full">
+                Back
+              </Button>
+            </div>
           </div>
         )}
       </div>

@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { DollarSign, Plus, Trash2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { DollarSign, Plus, Trash2, X } from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
+import { getInitials } from '../lib/utils';
 import { useApp } from '../context/AppContext';
+import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { GanttTimeline } from '../components/GanttTimeline';
 import type { Client, Employee, Project, ProjectMilestone, ProjectPhase, TaskItem } from '../../server/types';
 
 export const ProjectsPage: React.FC = () => {
   const { showToast } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<'overview' | 'timeline' | 'tasks' | 'team'>('overview');
   const [projects, setProjects] = useState<Project[]>([]);
   const [phases, setPhases] = useState<ProjectPhase[]>([]);
@@ -41,6 +45,14 @@ export const ProjectsPage: React.FC = () => {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setForm({ name: '', description: '', clientId: clients[0]?.id ?? null, status: 'Planning', startDate: '2026-12-15', endDate: '2027-02-28', budget: 50000 });
+      setModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams, clients]);
+
   const saveProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (form.id) {
@@ -64,43 +76,40 @@ export const ProjectsPage: React.FC = () => {
   const projectTasks = tasks.filter((t) => selectedId === 'all' || t.projectId === selectedProject?.id);
 
   return (
-    <div>
-      <div className="app-page-header">
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="app-page-title">Projects</h1>
-          <p className="app-page-subtitle">Track delivery, Gantt timelines, tasks, and team assignments.</p>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Projects &amp; Scheduling</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Track delivery, interactive Gantt timelines, tasks, and staffing.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl overflow-hidden border border-app-border">
-            {(['overview', 'timeline', 'tasks', 'team'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                className={`px-3 py-2 text-xs font-medium capitalize ${tab === t ? 'bg-app-primary text-white' : 'bg-app-surface text-app-foreground-muted'}`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-          <Link to="/project-profitability" className="app-button-secondary text-sm">
-            <DollarSign className="w-4 h-4" /> Profitability
+          <Tabs
+            value={tab}
+            onChange={(v) => setTab(v as 'overview' | 'timeline' | 'tasks' | 'team')}
+            items={[
+              { id: 'overview', label: 'Overview', count: projects.length },
+              { id: 'timeline', label: 'Gantt Timeline' },
+              { id: 'tasks', label: 'Tasks', count: projectTasks.length },
+              { id: 'team', label: 'Team' },
+            ]}
+          />
+          <Link to="/project-profitability" className="app-button-secondary">
+            <DollarSign className="w-3.5 h-3.5" /> Profitability
           </Link>
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => {
               setForm({ name: '', description: '', clientId: clients[0]?.id ?? null, status: 'Planning', startDate: '2026-12-15', endDate: '2027-02-28', budget: 50000 });
               setModalOpen(true);
             }}
-            className="app-button-primary text-sm"
           >
             <Plus className="w-4 h-4" /> New Project
-          </button>
+          </Button>
         </div>
       </div>
 
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {projects.map((p) => (
             <div
               key={p.id}
@@ -108,39 +117,47 @@ export const ProjectsPage: React.FC = () => {
                 setSelectedId(p.id);
                 setTab('timeline');
               }}
-              className="app-card p-6 cursor-pointer hover:shadow-card-hover transition-shadow flex flex-col"
+              className="glass-tier-1 rounded-[10px] p-4 cursor-pointer hover:border-white/[0.15] transition-colors flex flex-col justify-between gap-3"
             >
-              <div className="flex justify-between items-start gap-2 mb-3">
-                <h3 className="text-lg font-semibold">{p.name}</h3>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deleteProject(p.id);
-                  }}
-                  className="text-app-foreground-muted hover:text-red-500 p-1"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              <div>
+                <div className="flex justify-between items-start gap-2 mb-1.5">
+                  <h3 className="text-sm font-semibold text-[#F3F4F6]">{p.name}</h3>
+                  <div className="flex items-center gap-1.5">
+                    <Badge status={p.status}>{p.status}</Badge>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteProject(p.id);
+                      }}
+                      className="text-[#6B7280] hover:text-[#F87171] p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-[#9CA3AF] line-clamp-2">{p.description}</p>
               </div>
-              <p className="text-sm text-app-foreground-muted flex-1 mb-4">{p.description}</p>
-              <div className="flex justify-between text-xs text-app-foreground-muted mb-3">
-                <span>Status: <strong className="text-app-primary">{p.status}</strong></span>
-                <span>{p.startDate} &rarr; {p.endDate}</span>
-              </div>
-              <div className="flex justify-between items-center pt-3 border-t border-app-border">
-                <div className="flex -space-x-2">
+
+              <div className="flex justify-between items-center pt-2.5 border-t border-white/[0.06]">
+                <div className="flex -space-x-1.5">
                   {p.assignedEmployeeIds.slice(0, 4).map((eid) => {
                     const emp = employees.find((e) => e.id === eid);
-                    const initials = emp ? `${emp.firstName[0] || ''}${emp.lastName[0] || ''}` : 'TM';
                     return (
-                      <div key={eid} title={emp?.fullName} className="h-7 w-7 rounded-full bg-indigo-500/20 border border-white/40 flex items-center justify-center text-[10px] font-bold">
-                        {initials}
+                      <div
+                        key={eid}
+                        title={emp?.fullName}
+                        className="h-6 w-6 rounded-full bg-[#1A1F29] border border-white/[0.15] flex items-center justify-center text-[10px] font-semibold text-[#F3F4F6]"
+                      >
+                        {getInitials(emp?.fullName)}
                       </div>
                     );
                   })}
                 </div>
-                <span className="text-xs font-semibold">{formatCurrency(p.budget)}</span>
+                <div className="text-right">
+                  <div className="text-xs font-mono font-semibold tabular-nums text-[#F3F4F6]">{formatCurrency(p.budget)}</div>
+                  <div className="text-[10px] font-mono text-[#6B7280]">{p.startDate} → {p.endDate}</div>
+                </div>
               </div>
             </div>
           ))}
@@ -162,9 +179,9 @@ export const ProjectsPage: React.FC = () => {
       )}
 
       {tab === 'tasks' && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
+        <div className="glass-tier-1 rounded-[10px] overflow-x-auto">
+          <table>
+            <thead>
               <tr>
                 <th>Task</th>
                 <th>Assignee</th>
@@ -175,12 +192,12 @@ export const ProjectsPage: React.FC = () => {
             </thead>
             <tbody>
               {projectTasks.map((t) => (
-                <tr key={t.id} className="app-table-row">
-                  <td className="font-medium">{t.title}</td>
-                  <td>{employees.find((e) => e.id === t.employeeId)?.fullName || 'Unassigned'}</td>
-                  <td>{t.dueDate}</td>
-                  <td><span className="app-badge capitalize">{t.priority}</span></td>
-                  <td><span className="app-badge capitalize">{t.status.replace('_', ' ')}</span></td>
+                <tr key={t.id} className="hover:bg-white/[0.03]">
+                  <td className="font-medium text-[#F3F4F6]">{t.title}</td>
+                  <td className="text-[#9CA3AF]">{employees.find((e) => e.id === t.employeeId)?.fullName || 'Unassigned'}</td>
+                  <td className="font-mono text-xs text-[#9CA3AF]">{t.dueDate}</td>
+                  <td><Badge status={t.priority}>{t.priority}</Badge></td>
+                  <td><Badge status={t.status}>{t.status.replace('_', ' ')}</Badge></td>
                 </tr>
               ))}
             </tbody>
@@ -189,15 +206,15 @@ export const ProjectsPage: React.FC = () => {
       )}
 
       {tab === 'team' && selectedProject && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {selectedProject.assignedEmployeeIds.map((eid) => {
             const emp = employees.find((e) => e.id === eid);
             if (!emp) return null;
             return (
-              <div key={eid} className="app-card p-5">
-                <h4 className="font-semibold">{emp.fullName}</h4>
-                <p className="text-xs text-app-foreground-muted">{emp.position} &bull; {emp.department}</p>
-                <p className="text-xs text-app-foreground-muted mt-2">{emp.email}</p>
+              <div key={eid} className="glass-tier-1 rounded-[10px] p-4">
+                <h4 className="text-sm font-semibold text-[#F3F4F6]">{emp.fullName}</h4>
+                <p className="text-xs text-[#9CA3AF]">{emp.position} · {emp.department}</p>
+                <p className="text-xs text-[#6B7280] mt-1.5">{emp.email}</p>
               </div>
             );
           })}
@@ -205,9 +222,12 @@ export const ProjectsPage: React.FC = () => {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={saveProject} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">New Project</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={saveProject} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">New Project</h3>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]"><X className="w-4 h-4" /></button>
+            </div>
             <input required placeholder="Project Name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <textarea rows={2} placeholder="Description" value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             <select value={form.clientId ?? ''} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
@@ -219,8 +239,8 @@ export const ProjectsPage: React.FC = () => {
               <input type="date" value={form.endDate || ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setModalOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save Project</button>
+              <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Save Project</Button>
             </div>
           </form>
         </div>
@@ -236,45 +256,31 @@ export const ProjectProfitabilityPage: React.FC = () => {
     api<{ projects: Project[] }>('/api/projects').then((r) => setProjects(r.projects));
   }, []);
 
-  return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Project Profitability</h1>
-          <p className="app-page-subtitle">Real-time margin analysis comparing budget vs. incurred cost.</p>
-        </div>
-      </div>
+  const columns: ErpColumn<Project>[] = [
+    { key: 'name', label: 'Project', sortValue: (p) => p.name, render: (p) => <span className="font-semibold text-[#F3F4F6]">{p.name}</span> },
+    { key: 'status', label: 'Status', render: (p) => <Badge status={p.status}>{p.status}</Badge> },
+    { key: 'budget', label: 'Budget', align: 'right', sortValue: (p) => p.budget, render: (p) => <span className="font-mono">{formatCurrency(p.budget)}</span> },
+    { key: 'spent', label: 'Spent', align: 'right', sortValue: (p) => p.spent, render: (p) => <span className="font-mono text-[#9CA3AF]">{formatCurrency(p.spent)}</span> },
+    { key: 'rem', label: 'Remaining', align: 'right', render: (p) => <span className="font-mono text-[#F3F4F6]">{formatCurrency(p.budget - p.spent)}</span> },
+    {
+      key: 'margin',
+      label: 'Margin',
+      align: 'right',
+      render: (p) => {
+        const margin = p.budget > 0 ? ((p.budget - p.spent) / p.budget) * 100 : 0;
+        return <Badge tone={margin >= 25 ? 'success' : margin >= 10 ? 'warning' : 'danger'}>{margin.toFixed(1)}%</Badge>;
+      },
+    },
+  ];
 
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Project</th>
-              <th>Status</th>
-              <th>Budget</th>
-              <th>Spent</th>
-              <th>Remaining</th>
-              <th>Margin</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((p) => {
-              const margin = p.budget > 0 ? ((p.budget - p.spent) / p.budget) * 100 : 0;
-              return (
-                <tr key={p.id} className="app-table-row">
-                  <td className="font-semibold">{p.name}</td>
-                  <td><span className="app-badge">{p.status}</span></td>
-                  <td>{formatCurrency(p.budget)}</td>
-                  <td>{formatCurrency(p.spent)}</td>
-                  <td className="font-semibold text-app-success">{formatCurrency(p.budget - p.spent)}</td>
-                  <td className="font-bold">{margin.toFixed(1)}%</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  return (
+    <ErpListReport
+      title="Project Profitability"
+      subtitle="Real-time margin analysis comparing budget vs. incurred cost"
+      rows={projects}
+      rowKey={(p) => p.id}
+      columns={columns}
+    />
   );
 };
 
@@ -320,75 +326,73 @@ export const TasksPage: React.FC = () => {
     await load();
   };
 
+  const columns: ErpColumn<TaskItem>[] = [
+    {
+      key: 'title',
+      label: 'Task',
+      sortValue: (t) => t.title,
+      render: (t) => (
+        <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" checked={t.status === 'completed'} onChange={() => toggleStatus(t)} />
+          <span className={`font-medium ${t.status === 'completed' ? 'line-through text-[#6B7280]' : 'text-[#F3F4F6]'}`}>{t.title}</span>
+        </div>
+      ),
+    },
+    { key: 'assignee', label: 'Assignee', render: (t) => <span className="text-[#9CA3AF]">{employees.find((e) => e.id === t.employeeId)?.fullName || 'Unassigned'}</span> },
+    { key: 'due', label: 'Due Date', sortValue: (t) => t.dueDate, render: (t) => <span className="font-mono text-xs text-[#9CA3AF]">{t.dueDate}</span> },
+    { key: 'priority', label: 'Priority', render: (t) => <Badge status={t.priority}>{t.priority}</Badge> },
+    { key: 'status', label: 'Status', render: (t) => <Badge status={t.status}>{t.status.replace('_', ' ')}</Badge> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      render: (t) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              setForm(t);
+              setOpen(true);
+            }}
+          >
+            Edit
+          </Button>
+          <Button variant="ghost" size="xs" onClick={() => deleteTask(t.id)} className="text-[#F87171]">
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <div className="app-page-header">
-        <div>
-          <h3 className="app-page-title">Task Management</h3>
-          <p className="app-page-subtitle">Stay on top of assignments and priorities.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
+      <ErpListReport
+        title="Task Management"
+        subtitle="Stay on top of assignments, deadlines, and team priorities"
+        rows={tasks}
+        rowKey={(t) => t.id}
+        columns={columns}
+        searchPlaceholder="Search tasks..."
+        savedViews={[
+          { id: 'all', label: 'All Tasks', predicate: () => true },
+          { id: 'open', label: 'Open', predicate: (t) => t.status !== 'completed' },
+          { id: 'completed', label: 'Completed', predicate: (t) => t.status === 'completed' },
+        ]}
+        primaryAction={{
+          label: 'New Task',
+          onClick: () => {
             setForm({ title: '', description: '', employeeId: employees[0]?.id ?? null, priority: 'medium', status: 'pending', dueDate: '2026-12-20' });
             setOpen(true);
-          }}
-          className="app-button-primary text-sm"
-        >
-          <Plus className="w-4 h-4" /> New Task
-        </button>
-      </div>
-
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Title</th>
-              <th>Assignee</th>
-              <th>Due Date</th>
-              <th>Priority</th>
-              <th>Status</th>
-              <th className="text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.map((t) => (
-              <tr key={t.id} className="app-table-row">
-                <td>
-                  <div className="flex items-center gap-3">
-                    <input type="checkbox" checked={t.status === 'completed'} onChange={() => toggleStatus(t)} className="h-4 w-4 cursor-pointer" />
-                    <span className={`font-medium ${t.status === 'completed' ? 'line-through text-app-foreground-muted' : ''}`}>{t.title}</span>
-                  </div>
-                </td>
-                <td>{employees.find((e) => e.id === t.employeeId)?.fullName || 'Unassigned'}</td>
-                <td>{t.dueDate}</td>
-                <td><span className="app-badge capitalize">{t.priority}</span></td>
-                <td><span className="app-badge capitalize">{t.status.replace('_', ' ')}</span></td>
-                <td className="text-right space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm(t);
-                      setOpen(true);
-                    }}
-                    className="text-xs text-app-primary hover:underline"
-                  >
-                    Edit
-                  </button>
-                  <button type="button" onClick={() => deleteTask(t.id)} className="text-xs text-red-500">
-                    <Trash2 className="w-3.5 h-3.5 inline" />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          },
+        }}
+      />
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={saveTask} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">{form.id ? 'Edit Task' : 'New Task'}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={saveTask} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">{form.id ? 'Edit Task' : 'New Task'}</h3>
             <input required placeholder="Task Title" value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <textarea rows={2} placeholder="Description" value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             <select value={form.employeeId ?? ''} onChange={(e) => setForm({ ...form, employeeId: e.target.value ? Number(e.target.value) : null })}>
@@ -409,8 +413,8 @@ export const TasksPage: React.FC = () => {
             </div>
             <input type="date" value={form.dueDate || ''} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save Task</button>
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Save Task</Button>
             </div>
           </form>
         </div>

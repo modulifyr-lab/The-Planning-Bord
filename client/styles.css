@@ -5,205 +5,166 @@
 @layer base {
   :root {
     color-scheme: light;
-    --app-bg: 240 244 255;
+    --app-bg: 244 246 250;
     --app-surface: 255 255 255;
-    --app-surface-muted: 244 247 255;
-    --app-surface-strong: 232 239 255;
-    --app-border: 255 255 255;
-    --app-border-strong: 189 201 228;
-    --app-foreground: 23 37 84;
-    --app-foreground-muted: 96 113 155;
-    --app-primary: 99 102 241;
+    --app-surface-muted: 248 250 252;
+    --app-surface-strong: 241 245 249;
+    --app-border: 226 232 240;
+    --app-border-strong: 203 213 225;
+    --app-foreground: 15 23 42;
+    --app-foreground-muted: 100 116 139;
+    --app-primary: 59 130 246;
     --app-primary-foreground: 255 255 255;
-    --app-success: 22 163 74;
+    --app-success: 16 185 129;
     --app-warning: 245 158 11;
     --app-danger: 239 68 68;
-    --app-ring: 129 140 248;
-    --app-sidebar-foreground: 236 245 255;
-    --app-sidebar-muted: 186 210 255;
-    --app-gradient-start: 191 219 254;
-    --app-gradient-mid: 224 231 255;
-    --app-gradient-end: 249 168 212;
-    --app-orb-1: 129 140 248;
-    --app-orb-2: 56 189 248;
-    --app-orb-3: 244 114 182;
-    --app-surface-alpha: 0.72;
-    --app-muted-alpha: 0.58;
-    --app-strong-alpha: 0.9;
-    --app-glass-blur: 24px;
-    --app-shadow-card: 0 20px 55px rgb(76 96 143 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.7);
-    --app-shadow-card-hover: 0 24px 70px rgb(76 96 143 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.76);
-    --app-shadow-clay: 18px 18px 38px rgb(140 153 187 / 0.24), -14px -14px 30px rgb(255 255 255 / 0.8);
-    --app-shadow-pressed: inset 10px 10px 24px rgb(142 154 190 / 0.16), inset -8px -8px 18px rgb(255 255 255 / 0.72);
-    --app-bg-gradient: radial-gradient(circle at top left, rgb(var(--app-gradient-start) / 0.8), transparent 34%), radial-gradient(circle at top right, rgb(var(--app-gradient-end) / 0.5), transparent 32%), linear-gradient(135deg, rgb(var(--app-bg)) 0%, rgb(248 250 255) 100%);
+    --app-ring: 59 130 246;
+    --app-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --app-shadow-card-hover: 0 8px 24px rgba(15, 23, 42, 0.08);
   }
 
   .dark {
     color-scheme: dark;
-    --app-bg: 10 14 33;
-    --app-surface: 17 25 49;
-    --app-surface-muted: 24 34 63;
-    --app-surface-strong: 13 20 40;
-    --app-border: 120 140 197;
-    --app-border-strong: 141 161 214;
-    --app-foreground: 235 241 255;
-    --app-foreground-muted: 157 173 209;
-    --app-primary: 129 140 248;
-    --app-primary-foreground: 15 23 42;
-    --app-success: 74 222 128;
+    --app-bg: 9 11 15;
+    --app-surface: 15 18 24;
+    --app-surface-muted: 20 24 32;
+    --app-surface-strong: 26 31 41;
+    --app-border: 255 255 255;
+    --app-border-strong: 255 255 255;
+    --app-foreground: 243 244 246;
+    --app-foreground-muted: 156 163 175;
+    --app-primary: 59 130 246;
+    --app-primary-foreground: 255 255 255;
+    --app-success: 52 211 153;
     --app-warning: 251 191 36;
     --app-danger: 248 113 113;
-    --app-ring: 165 180 252;
-    --app-sidebar-foreground: 239 244 255;
-    --app-sidebar-muted: 164 180 252;
-    --app-surface-alpha: 0.56;
-    --app-muted-alpha: 0.4;
-    --app-strong-alpha: 0.72;
-    --app-shadow-card: 0 24px 70px rgb(2 6 23 / 0.46), inset 0 1px 0 rgb(255 255 255 / 0.08);
-    --app-shadow-card-hover: 0 30px 85px rgb(2 6 23 / 0.58), inset 0 1px 0 rgb(255 255 255 / 0.12);
-    --app-shadow-clay: 20px 20px 46px rgb(2 6 23 / 0.45), -12px -12px 28px rgb(44 64 112 / 0.18);
-    --app-shadow-pressed: inset 14px 14px 28px rgb(2 6 23 / 0.42), inset -10px -10px 22px rgb(52 72 120 / 0.16);
-    --app-bg-gradient: radial-gradient(circle at top left, rgb(var(--app-orb-1) / 0.22), transparent 28%), radial-gradient(circle at top right, rgb(var(--app-orb-3) / 0.18), transparent 26%), linear-gradient(145deg, rgb(7 10 27) 0%, rgb(var(--app-bg)) 100%);
+    --app-ring: 59 130 246;
+    --app-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.28);
+    --app-shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 32px rgba(0, 0, 0, 0.36);
   }
 
   :root[data-theme='ocean'] {
     --app-primary: 14 165 233;
     --app-ring: 56 189 248;
-    --app-gradient-start: 125 211 252;
-    --app-gradient-mid: 186 230 253;
-    --app-gradient-end: 45 212 191;
-    --app-orb-1: 34 211 238;
-    --app-orb-2: 14 165 233;
-    --app-orb-3: 45 212 191;
   }
 
   :root[data-theme='forest'] {
-    --app-primary: 34 197 94;
-    --app-ring: 74 222 128;
-    --app-gradient-start: 167 243 208;
-    --app-gradient-mid: 220 252 231;
-    --app-gradient-end: 110 231 183;
-    --app-orb-1: 74 222 128;
-    --app-orb-2: 16 185 129;
-    --app-orb-3: 132 204 22;
+    --app-primary: 16 185 129;
+    --app-ring: 52 211 153;
   }
 
   :root[data-theme='sunset'] {
-    --app-primary: 249 115 22;
-    --app-ring: 251 146 60;
-    --app-gradient-start: 253 186 116;
-    --app-gradient-mid: 254 215 170;
-    --app-gradient-end: 244 114 182;
-    --app-orb-1: 251 146 60;
-    --app-orb-2: 244 114 182;
-    --app-orb-3: 251 191 36;
+    --app-primary: 245 158 11;
+    --app-ring: 251 191 36;
   }
 
   :root[data-theme='midnight'] {
-    --app-primary: 168 85 247;
-    --app-ring: 196 181 253;
-    --app-gradient-start: 129 140 248;
-    --app-gradient-mid: 196 181 253;
-    --app-gradient-end: 244 114 182;
-    --app-orb-1: 129 140 248;
-    --app-orb-2: 168 85 247;
-    --app-orb-3: 244 114 182;
+    --app-primary: 99 102 241;
+    --app-ring: 129 140 248;
   }
 
   :root[data-theme='rose'] {
-    --app-primary: 236 72 153;
-    --app-ring: 244 114 182;
-    --app-gradient-start: 251 207 232;
-    --app-gradient-mid: 254 242 242;
-    --app-gradient-end: 196 181 253;
-    --app-orb-1: 244 114 182;
-    --app-orb-2: 251 113 133;
-    --app-orb-3: 192 132 252;
+    --app-primary: 225 29 72;
+    --app-ring: 244 63 94;
   }
 
   html,
   body {
-    @apply h-full text-app-foreground font-sans antialiased;
-    background: var(--app-bg-gradient);
+    @apply h-full bg-app-bg text-app-foreground font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   body {
-    position: relative;
     min-height: 100vh;
     overflow: hidden;
-  }
-
-  body::before,
-  body::after {
-    content: '';
-    position: fixed;
-    inset: auto;
-    border-radius: 9999px;
-    filter: blur(72px);
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.45;
-  }
-
-  body::before {
-    width: 28rem;
-    height: 28rem;
-    top: -8rem;
-    left: -6rem;
-    background: rgb(var(--app-orb-1) / 0.28);
-  }
-
-  body::after {
-    width: 26rem;
-    height: 26rem;
-    right: -7rem;
-    bottom: -7rem;
-    background: rgb(var(--app-orb-3) / 0.24);
   }
 
   #root,
   #app,
   .app-shell {
     position: relative;
-    z-index: 1;
+    height: 100%;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Scrollbars tuned for high-density obsidian tables and sidebars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(156, 163, 175, 0.22);
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(156, 163, 175, 0.38);
   }
 
   table {
-    @apply w-full text-left;
+    @apply w-full text-left border-collapse;
   }
 
   thead {
-    @apply text-xs font-medium uppercase tracking-wide text-app-foreground-muted;
-    background-color: rgb(var(--app-surface-muted) / 0.5);
+    @apply text-[11px] font-semibold uppercase tracking-wider text-app-foreground-muted;
+    background-color: #141820;
+  }
+
+  html:not(.dark) thead {
+    background-color: rgb(248 250 252);
   }
 
   tbody {
-    @apply divide-y divide-app-border;
+    divide-color: rgba(255, 255, 255, 0.06);
   }
 
   th {
-    @apply px-6 py-3;
+    @apply px-4 py-2.5 border-b;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  html:not(.dark) th {
+    border-color: rgb(226 232 240);
   }
 
   td {
-    @apply px-6 py-4 text-sm text-app-foreground;
+    @apply px-4 py-2.5 text-[13px] text-app-foreground border-b;
+    border-color: rgba(255, 255, 255, 0.05);
+  }
+
+  html:not(.dark) td {
+    border-color: rgb(241 245 249);
   }
 
   input:not([type='checkbox']):not([type='radio']):not([type='color']),
   select,
   textarea {
-    @apply w-full rounded-2xl border text-app-foreground placeholder:text-app-foreground-muted px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-app-ring focus:border-transparent;
-    border-color: rgb(var(--app-border) / 0.5);
-    background: rgb(var(--app-surface) / 0.62);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 12px 30px rgb(15 23 42 / 0.08);
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.55)) saturate(150%);
-    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, transform 150ms ease;
+    @apply w-full rounded-md border text-[13px] text-app-foreground placeholder:text-[#6B7280] px-3 py-1.5 focus:outline-none;
+    border-color: rgba(255, 255, 255, 0.12);
+    background-color: #141820;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  }
+
+  html:not(.dark) input:not([type='checkbox']):not([type='radio']):not([type='color']),
+  html:not(.dark) select,
+  html:not(.dark) textarea {
+    border-color: rgb(203 213 225);
+    background-color: rgb(255 255 255);
   }
 
   input:not([type='checkbox']):not([type='radio']):not([type='color']):focus,
   select:focus,
   textarea:focus {
-    box-shadow: 0 0 0 1px rgb(var(--app-ring) / 0.35), 0 20px 40px rgb(var(--app-primary) / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.28);
+    border-color: rgb(var(--app-primary));
+    box-shadow: 0 0 0 2px rgb(var(--app-primary) / 0.22);
   }
 
   input[type='checkbox'],
@@ -212,79 +173,106 @@
   }
 
   label {
-    @apply text-sm font-medium text-app-foreground-muted;
-  }
-
-  button,
-  a,
-  input,
-  select,
-  textarea {
-    transition: all 160ms ease;
+    @apply text-xs font-medium text-app-foreground-muted;
   }
 }
 
 @layer components {
+  /* Tier 1 Engineered Glass (Scrolling surfaces — NO backdrop-filter for WebView performance) */
+  .glass-tier-1 {
+    background-color: #0F1218;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .glass-tier-1-elevated {
+    background-color: #141820;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  html:not(.dark) .glass-tier-1,
+  html:not(.dark) .glass-tier-1-elevated {
+    background-color: #ffffff;
+    border-color: rgb(226 232 240);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  /* Tier 2 Floating Glass (Sticky Top Bar, Modals, Command Palette, Drawers, Popovers) */
+  .glass-tier-2 {
+    background-color: rgba(17, 21, 29, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  html:not(.dark) .glass-tier-2 {
+    background-color: rgba(255, 255, 255, 0.88);
+    border-color: rgb(203 213 225);
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
+  }
+
   .app-shell {
-    @apply flex h-screen overflow-hidden text-app-foreground;
-  }
-
-  .app-sidebar {
-    @apply w-72 flex-shrink-0 overflow-y-auto overflow-x-hidden border-r;
-    color: rgb(var(--app-sidebar-foreground));
-    border-color: rgb(var(--app-border) / 0.22);
-    background: linear-gradient(180deg, rgb(18 26 56 / 0.94), rgb(13 20 44 / 0.88));
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.9)) saturate(150%);
-    box-shadow: var(--app-shadow-card);
-  }
-
-  .app-header {
-    @apply border-b;
-    border-color: rgb(var(--app-border) / 0.22);
-    background: rgb(var(--app-surface) / 0.5);
-    backdrop-filter: blur(var(--app-glass-blur)) saturate(160%);
-    box-shadow: var(--app-shadow-card);
-  }
-
-  .app-header-inner {
-    @apply max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex justify-between items-center;
-  }
-
-  .app-title {
-    @apply text-2xl font-semibold truncate;
-    letter-spacing: -0.02em;
+    @apply flex h-screen overflow-hidden bg-app-bg text-app-foreground;
   }
 
   .app-main {
-    @apply flex-1 overflow-x-hidden overflow-y-auto;
-    background: transparent;
+    @apply flex-1 overflow-x-hidden overflow-y-auto bg-app-bg;
   }
 
   .app-content {
-    @apply container mx-auto px-6 py-8;
+    @apply max-w-[1600px] mx-auto px-4 sm:px-6 py-5;
   }
 
-  .app-chip,
+  /* Compatibility & ERP utility classes mapped to Sleek Obsidian Glass */
   .app-card,
   .app-stat-card,
-  .app-dropdown,
   .app-glass-panel {
-    border: 1px solid rgb(var(--app-border) / 0.38);
-    background: rgb(var(--app-surface) / var(--app-surface-alpha));
-    backdrop-filter: blur(var(--app-glass-blur)) saturate(165%);
-    box-shadow: var(--app-shadow-card);
+    @apply glass-tier-1 rounded-[10px];
   }
 
-  .app-chip {
-    @apply flex items-center gap-2 px-3 py-1.5 rounded-full;
+  .app-card-header {
+    @apply px-4 py-3 border-b;
+    border-color: rgba(255, 255, 255, 0.07);
+    background-color: #141820;
   }
 
-  .app-chip-text {
-    @apply text-sm font-medium text-app-foreground-muted;
+  html:not(.dark) .app-card-header {
+    border-color: rgb(226 232 240);
+    background-color: rgb(248 250 252);
   }
 
-  .app-link-muted {
-    @apply text-app-foreground-muted hover:text-app-foreground;
+  .app-card-body {
+    @apply p-4;
+  }
+
+  .app-stat-card {
+    @apply p-4;
+  }
+
+  .app-stat-label {
+    @apply text-xs font-medium text-app-foreground-muted;
+  }
+
+  .app-stat-value {
+    @apply mt-1 text-2xl font-semibold text-app-foreground tabular-nums tracking-tight;
+  }
+
+  .app-page-header {
+    @apply flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-5;
+  }
+
+  .app-page-title {
+    @apply text-xl font-semibold text-app-foreground tracking-tight;
+  }
+
+  .app-page-subtitle {
+    @apply text-[13px] text-app-foreground-muted mt-0.5;
+  }
+
+  .app-section-title {
+    @apply text-sm font-semibold text-app-foreground tracking-tight;
   }
 
   .app-button-primary,
@@ -292,55 +280,81 @@
   .app-button-danger,
   .app-button-ghost,
   .app-button-soft {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 font-medium;
-    border-radius: 1.125rem;
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.8)) saturate(160%);
+    @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .app-button-primary {
+    background-color: rgb(var(--app-primary));
     color: rgb(var(--app-primary-foreground));
-    background: linear-gradient(135deg, rgb(var(--app-primary) / 0.96), rgb(var(--app-orb-3) / 0.84));
-    box-shadow: 0 16px 34px rgb(var(--app-primary) / 0.26), inset 0 1px 0 rgb(255 255 255 / 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.14);
   }
 
   .app-button-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 22px 40px rgb(var(--app-primary) / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.28);
+    background-color: #2563EB;
   }
 
   .app-button-secondary,
   .app-button-soft {
-    color: rgb(var(--app-foreground));
-    border: 1px solid rgb(var(--app-border) / 0.48);
-    background: rgb(var(--app-surface) / 0.62);
-    box-shadow: var(--app-shadow-card);
+    background-color: #141820;
+    color: #F3F4F6;
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .app-button-secondary:hover,
   .app-button-soft:hover {
-    transform: translateY(-1px);
-    background: rgb(var(--app-surface-muted) / 0.72);
-    box-shadow: var(--app-shadow-card-hover);
+    background-color: #1A1F29;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  html:not(.dark) .app-button-secondary,
+  html:not(.dark) .app-button-soft {
+    background-color: #ffffff;
+    color: #0f172a;
+    border-color: rgb(203 213 225);
+  }
+
+  html:not(.dark) .app-button-secondary:hover,
+  html:not(.dark) .app-button-soft:hover {
+    background-color: rgb(248 250 252);
   }
 
   .app-button-ghost {
-    color: rgb(var(--app-foreground-muted));
-    background: rgb(var(--app-surface) / 0.28);
+    color: #9CA3AF;
+    background-color: transparent;
     border: 1px solid transparent;
   }
 
   .app-button-ghost:hover {
-    color: rgb(var(--app-foreground));
-    border-color: rgb(var(--app-border) / 0.28);
-    background: rgb(var(--app-surface) / 0.5);
-    box-shadow: var(--app-shadow-card);
+    color: #F3F4F6;
+    background-color: #1A1F29;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  html:not(.dark) .app-button-ghost {
+    color: rgb(100 116 139);
+  }
+
+  html:not(.dark) .app-button-ghost:hover {
+    color: rgb(15 23 42);
+    background-color: rgb(241 245 249);
   }
 
   .app-button-danger {
-    color: rgb(255 240 240);
-    border: 1px solid rgb(254 202 202 / 0.18);
-    background: linear-gradient(135deg, rgb(220 38 38 / 0.88), rgb(248 113 113 / 0.78));
-    box-shadow: 0 16px 34px rgb(239 68 68 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.18);
+    color: #F87171;
+    background-color: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.25);
+  }
+
+  .app-button-danger:hover {
+    background-color: rgba(239, 68, 68, 0.2);
+    color: #FCA5A5;
+  }
+
+  .app-badge {
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums;
+    color: #60A5FA;
+    background-color: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.25);
   }
 
   .app-input {
@@ -348,85 +362,20 @@
   }
 
   .app-input-search {
-    @apply pl-10;
-  }
-
-  .app-dropdown {
-    @apply absolute z-50 mt-2 w-96 max-h-96 overflow-y-auto rounded-3xl;
-  }
-
-  .app-dropdown-header {
-    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wide text-app-foreground-muted sticky top-0;
-    background: rgb(var(--app-surface-muted) / 0.78);
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.75));
-  }
-
-  .app-dropdown-item {
-    @apply w-full px-4 py-3 text-left border-b last:border-b-0;
-    border-color: rgb(var(--app-border) / 0.24);
-  }
-
-  .app-dropdown-item:hover {
-    background: rgb(var(--app-surface-muted) / 0.62);
-  }
-
-  .app-badge {
-    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold;
-    color: rgb(var(--app-primary));
-    background: rgb(var(--app-primary) / 0.14);
-    border: 1px solid rgb(var(--app-primary) / 0.18);
-  }
-
-  .app-page-header {
-    @apply flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6;
-  }
-
-  .app-page-title {
-    @apply text-2xl font-semibold text-app-foreground;
-    letter-spacing: -0.02em;
-  }
-
-  .app-page-subtitle {
-    @apply text-sm text-app-foreground-muted mt-1;
-  }
-
-  .app-section-title {
-    @apply text-lg font-semibold text-app-foreground;
-  }
-
-  .app-stat-card {
-    @apply rounded-[1.75rem] p-5;
-  }
-
-  .app-stat-label {
-    @apply text-sm font-medium text-app-foreground-muted;
-  }
-
-  .app-stat-value {
-    @apply mt-1 text-3xl font-semibold text-app-foreground;
-  }
-
-  .app-card {
-    @apply rounded-[1.75rem];
-  }
-
-  .app-card-header {
-    @apply px-6 py-4 border-b;
-    border-color: rgb(var(--app-border) / 0.22);
-    background: rgb(var(--app-surface-muted) / 0.34);
-  }
-
-  .app-card-body {
-    @apply px-6 py-5;
+    @apply pl-8;
   }
 
   .app-table {
-    @apply min-w-full divide-y divide-app-border;
+    @apply min-w-full;
   }
 
   .app-table-head {
-    @apply text-xs font-medium uppercase tracking-wide text-app-foreground-muted;
-    background: rgb(var(--app-surface-muted) / 0.45);
+    @apply text-[11px] font-semibold uppercase tracking-wider text-app-foreground-muted;
+    background-color: #141820;
+  }
+
+  html:not(.dark) .app-table-head {
+    background-color: rgb(248 250 252);
   }
 
   .app-table-row {
@@ -434,57 +383,28 @@
   }
 
   .app-table-row:hover {
-    background: rgb(var(--app-surface-muted) / 0.4);
+    background-color: rgba(255, 255, 255, 0.03);
+  }
+
+  html:not(.dark) .app-table-row:hover {
+    background-color: rgb(248 250 252);
   }
 
   .app-table-cell {
-    @apply px-6 py-4 text-sm text-app-foreground;
-  }
-
-  .app-nav {
-    @apply px-3 space-y-1.5;
-  }
-
-  .app-nav-title {
-    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wider;
-    color: rgb(var(--app-sidebar-muted) / 0.78);
-  }
-
-  .app-nav-item {
-    @apply flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-2xl transition-colors;
-    color: rgb(var(--app-sidebar-foreground) / 0.76);
-    border: 1px solid transparent;
-    background: rgb(255 255 255 / 0.02);
-  }
-
-  .app-nav-item:hover {
-    color: rgb(var(--app-sidebar-foreground));
-    border-color: rgb(255 255 255 / 0.1);
-    background: rgb(255 255 255 / 0.08);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 10px 28px rgb(2 6 23 / 0.18);
-  }
-
-  .app-nav-item-active {
-    color: rgb(var(--app-sidebar-foreground));
-    border-color: rgb(255 255 255 / 0.14);
-    background: linear-gradient(135deg, rgb(var(--app-primary) / 0.3), rgb(255 255 255 / 0.1));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 14px 30px rgb(2 6 23 / 0.22);
+    @apply px-4 py-2.5 text-[13px] text-app-foreground;
   }
 
   .app-toggle {
-    @apply relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent;
-    background: rgb(var(--app-border-strong) / 0.45);
-    box-shadow: var(--app-shadow-pressed);
+    @apply relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border border-white/10 transition-colors;
+    background-color: #222834;
   }
 
   .app-toggle[data-state='on'] {
-    background: linear-gradient(135deg, rgb(var(--app-primary) / 0.95), rgb(var(--app-orb-2) / 0.76));
-    box-shadow: 0 14px 28px rgb(var(--app-primary) / 0.24);
+    background-color: rgb(var(--app-primary));
   }
 
   .app-toggle-thumb {
-    @apply pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform ring-0;
-    box-shadow: 0 10px 22px rgb(15 23 42 / 0.18);
+    @apply pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform;
   }
 
   .app-theme-grid {
@@ -492,27 +412,21 @@
   }
 
   .app-theme-option {
-    @apply relative flex items-start gap-3 rounded-[1.5rem] border p-4 text-left;
-    border-color: rgb(var(--app-border) / 0.42);
-    background: rgb(var(--app-surface) / 0.5);
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.8)) saturate(160%);
-    box-shadow: var(--app-shadow-card);
+    @apply relative flex items-start gap-3 rounded-[10px] border p-4 text-left glass-tier-1 transition-colors;
   }
 
   .app-theme-option:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--app-shadow-card-hover);
+    background-color: #141820;
+    border-color: rgba(255, 255, 255, 0.14);
   }
 
   .app-theme-option.active {
-    border-color: rgb(var(--app-primary) / 0.58);
-    box-shadow: 0 0 0 1px rgb(var(--app-primary) / 0.3), 0 24px 54px rgb(var(--app-primary) / 0.14);
+    border-color: rgb(var(--app-primary));
+    box-shadow: 0 0 0 1px rgb(var(--app-primary) / 0.35);
   }
 
   .app-theme-preview {
-    @apply flex h-11 w-11 items-center justify-center rounded-2xl;
-    background: linear-gradient(135deg, rgb(var(--app-primary) / 0.95), rgb(var(--app-orb-3) / 0.7));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 14px 28px rgb(var(--app-primary) / 0.16);
+    @apply flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-[#141820] text-app-foreground;
   }
 
   .app-palette-grid {
@@ -520,111 +434,36 @@
   }
 
   .app-palette-option {
-    @apply rounded-[1.5rem] border p-4 text-left;
-    border-color: rgb(var(--app-border) / 0.42);
-    background: rgb(var(--app-surface) / 0.5);
-    backdrop-filter: blur(calc(var(--app-glass-blur) * 0.8)) saturate(160%);
-    box-shadow: var(--app-shadow-card);
+    @apply rounded-[10px] border p-4 text-left glass-tier-1 transition-colors;
   }
 
   .app-palette-option:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--app-shadow-card-hover);
+    background-color: #141820;
+    border-color: rgba(255, 255, 255, 0.14);
   }
 
   .app-palette-option.active {
-    border-color: rgb(var(--app-primary) / 0.58);
-    box-shadow: 0 0 0 1px rgb(var(--app-primary) / 0.28), 0 24px 54px rgb(var(--app-primary) / 0.14);
+    border-color: rgb(var(--app-primary));
+    box-shadow: 0 0 0 1px rgb(var(--app-primary) / 0.35);
   }
 
   .app-palette-swatch {
-    @apply mb-3 flex items-center gap-2;
+    @apply mb-2.5 flex items-center gap-2;
   }
 
   .app-palette-dot {
-    @apply h-8 w-8 rounded-full border border-white/30;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 10px 22px rgb(15 23 42 / 0.12);
+    @apply h-6 w-6 rounded-full border border-white/20;
   }
 
   .connection-status-dot {
-    @apply w-2.5 h-2.5 rounded-full;
-    box-shadow: 0 0 0 4px rgb(255 255 255 / 0.1);
+    @apply w-2 h-2 rounded-full;
   }
 
   .connection-status-dot.online {
-    @apply bg-green-500;
+    @apply bg-emerald-400;
   }
 
   .connection-status-dot.offline {
-    @apply bg-red-500;
-  }
-}
-
-@layer utilities {
-  .bg-white,
-  .bg-gray-50,
-  .bg-gray-100,
-  .dark .bg-gray-700,
-  .dark .bg-gray-800,
-  .dark .bg-gray-900 {
-    background-color: rgb(var(--app-surface) / var(--app-surface-alpha)) !important;
-    backdrop-filter: blur(var(--app-glass-blur)) saturate(160%);
-  }
-
-  .bg-gray-50,
-  .bg-gray-100,
-  .dark .bg-gray-900,
-  .dark .bg-gray-900\/50 {
-    background-color: rgb(var(--app-surface-muted) / var(--app-muted-alpha)) !important;
-  }
-
-  .border-gray-200,
-  .border-gray-300,
-  .dark .border-gray-600,
-  .dark .border-gray-700 {
-    border-color: rgb(var(--app-border) / 0.38) !important;
-  }
-
-  .text-gray-900,
-  .text-gray-800,
-  .text-gray-700,
-  .dark .text-white,
-  .dark .text-gray-200,
-  .dark .text-gray-300 {
-    color: rgb(var(--app-foreground)) !important;
-  }
-
-  .text-gray-600,
-  .text-gray-500,
-  .text-gray-400,
-  .dark .text-gray-400,
-  .dark .text-gray-500 {
-    color: rgb(var(--app-foreground-muted)) !important;
-  }
-
-  .shadow,
-  .shadow-sm,
-  .shadow-md,
-  .shadow-lg,
-  .shadow-xl {
-    box-shadow: var(--app-shadow-card) !important;
-  }
-
-  .hover\:bg-gray-50:hover,
-  .dark .dark\:hover\:bg-gray-600:hover,
-  .dark .dark\:hover\:bg-gray-700:hover,
-  .dark .dark\:hover\:bg-gray-800:hover {
-    background-color: rgb(var(--app-surface-muted) / 0.62) !important;
-  }
-
-  .focus\:ring-blue-500:focus,
-  .focus\:ring-green-500:focus,
-  .focus\:ring-gray-500:focus {
-    --tw-ring-color: rgb(var(--app-ring) / 0.5) !important;
-  }
-
-  .focus\:border-blue-500:focus,
-  .focus\:border-blue-600:focus {
-    border-color: rgb(var(--app-ring) / 0.5) !important;
+    @apply bg-red-400;
   }
 }

@@ -1,17 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LayoutGrid, List, Plus, Search, Ticket } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Clock, LayoutGrid, List, Ticket, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { getInitials } from '../lib/utils';
 import { useApp } from '../context/AppContext';
+import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
+import { ErpDrawer } from '../components/erp/ErpDrawer';
 import type { AttendanceRecord, Employee, Invite, LeaveRequest, Tool } from '../../server/types';
 
 export const EmployeesPage: React.FC = () => {
   const { showToast } = useApp();
   const [activeTab, setActiveTab] = useState<'employees' | 'invitations' | 'leave'>('employees');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
 
   const [empModal, setEmpModal] = useState(false);
   const [empForm, setEmpForm] = useState<Partial<Employee>>({ role: 'Employee', department: 'Engineering', position: 'Software Engineer', salary: 75000 });
@@ -32,17 +36,6 @@ export const EmployeesPage: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return employees;
-    return employees.filter(
-      (e) =>
-        e.fullName.toLowerCase().includes(q) ||
-        e.department.toLowerCase().includes(q) ||
-        e.position.toLowerCase().includes(q)
-    );
-  }, [employees, search]);
 
   const saveEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,219 +65,219 @@ export const EmployeesPage: React.FC = () => {
     await load();
   };
 
-  const initials = (name: string) =>
-    name
-      .split(' ')
-      .map((p) => p[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
-
-  return (
-    <div className="flex flex-col h-full">
-      <div className="app-page-header">
-        <div>
-          <h3 className="app-page-title">Employee Directory</h3>
-          <p className="app-page-subtitle">Manage employees, invitations, and leave requests.</p>
+  const empColumns: ErpColumn<Employee>[] = [
+    { key: 'id', label: 'ID', sortValue: (e) => e.employeeId, render: (e) => <span className="font-mono text-xs text-[#9CA3AF]">{e.employeeId}</span> },
+    { key: 'name', label: 'Employee', sortValue: (e) => e.fullName, render: (e) => <span className="font-medium text-[#F3F4F6]">{e.fullName}</span> },
+    { key: 'pos', label: 'Position', render: (e) => <span className="text-[#9CA3AF]">{e.position}</span> },
+    { key: 'dept', label: 'Department', render: (e) => <span className="text-[#9CA3AF]">{e.department}</span> },
+    { key: 'email', label: 'Email', render: (e) => <span className="text-xs text-[#6B7280]">{e.email}</span> },
+    { key: 'role', label: 'Role', render: (e) => <Badge tone="info">{e.role}</Badge> },
+    { key: 'status', label: 'Status', render: (e) => <Badge status={e.status}>{e.status.replace('_', ' ')}</Badge> },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (e) => (
+        <div onClick={(ev) => ev.stopPropagation()}>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              setEmpForm(e);
+              setEmpModal(true);
+            }}
+          >
+            Edit
+          </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-64">
-            <Search className="w-4 h-4 text-app-foreground-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employees..." className="app-input app-input-search" />
+      ),
+    },
+  ];
+
+  const inviteColumns: ErpColumn<Invite>[] = [
+    { key: 'token', label: 'Token', render: (inv) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{inv.token}</span> },
+    { key: 'name', label: 'Name', render: (inv) => <span>{inv.name}</span> },
+    { key: 'email', label: 'Email', render: (inv) => <span className="text-xs text-[#9CA3AF]">{inv.email}</span> },
+    { key: 'role', label: 'Role', render: (inv) => <Badge tone="info">{inv.role}</Badge> },
+    { key: 'created', label: 'Created', render: (inv) => <span className="font-mono text-xs text-[#6B7280]">{inv.createdAt}</span> },
+    { key: 'status', label: 'Status', render: (inv) => <Badge tone={inv.isUsed ? 'neutral' : 'success'}>{inv.isUsed ? 'Used' : 'Active'}</Badge> },
+  ];
+
+  const leaveColumns: ErpColumn<LeaveRequest>[] = [
+    { key: 'emp', label: 'Employee', render: (l) => <span className="font-medium text-[#F3F4F6]">{l.employeeName}</span> },
+    { key: 'type', label: 'Type', render: (l) => <span className="text-[#9CA3AF]">{l.type}</span> },
+    { key: 'dates', label: 'Dates', render: (l) => <span className="font-mono text-xs text-[#9CA3AF]">{l.startDate} → {l.endDate}</span> },
+    { key: 'reason', label: 'Reason', render: (l) => <span className="text-xs text-[#9CA3AF]">{l.reason}</span> },
+    { key: 'status', label: 'Status', render: (l) => <Badge status={l.status}>{l.status}</Badge> },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (l) =>
+        l.status === 'pending' ? (
+          <div className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
+            <Button variant="secondary" size="xs" onClick={() => handleLeave(l.id, 'approved')}>Approve</Button>
+            <Button variant="danger" size="xs" onClick={() => handleLeave(l.id, 'rejected')}>Reject</Button>
           </div>
-          <div className="flex bg-app-surface-muted p-1 rounded-xl border border-app-border">
-            <button type="button" onClick={() => setViewMode('grid')} className={`px-3 py-1.5 rounded-lg text-sm ${viewMode === 'grid' ? 'bg-app-surface shadow text-app-primary' : 'text-app-foreground-muted'}`}>
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button type="button" onClick={() => setViewMode('list')} className={`px-3 py-1.5 rounded-lg text-sm ${viewMode === 'list' ? 'bg-app-surface shadow text-app-primary' : 'text-app-foreground-muted'}`}>
-              <List className="w-4 h-4" />
-            </button>
-          </div>
-          <button type="button" onClick={() => setInviteModal(true)} className="app-button-secondary text-sm">
-            <Ticket className="w-4 h-4" /> Generate Invite
+        ) : null,
+    },
+  ];
+
+  const tabSwitcher = (
+    <div className="flex items-center gap-2">
+      <Tabs
+        value={activeTab}
+        onChange={(v) => setActiveTab(v as 'employees' | 'invitations' | 'leave')}
+        items={[
+          { id: 'employees', label: 'Employees', count: employees.length },
+          { id: 'invitations', label: 'Invites', count: invites.length },
+          { id: 'leave', label: 'Leave', count: leaves.length },
+        ]}
+      />
+      {activeTab === 'employees' && (
+        <div className="inline-flex rounded-md border border-white/[0.08] bg-[#141820] p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`rounded-[5px] p-1.5 ${viewMode === 'list' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#6B7280]'}`}
+          >
+            <List className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => {
-              setEmpForm({ firstName: '', lastName: '', email: '', role: 'Employee', department: 'Engineering', position: 'Engineer', salary: 75000 });
-              setEmpModal(true);
-            }}
-            className="app-button-primary text-sm"
+            onClick={() => setViewMode('grid')}
+            className={`rounded-[5px] p-1.5 ${viewMode === 'grid' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#6B7280]'}`}
           >
-            <Plus className="w-4 h-4" /> New Employee
+            <LayoutGrid className="w-3.5 h-3.5" />
           </button>
         </div>
-      </div>
+      )}
+    </div>
+  );
 
-      <div className="mb-4 border-b border-app-border">
-        <nav className="-mb-px flex space-x-8">
-          {([
-            { id: 'employees', label: `Employees (${employees.length})` },
-            { id: 'invitations', label: `Invitations (${invites.length})` },
-            { id: 'leave', label: `Leave Requests (${leaves.length})` },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`py-3 px-1 border-b-2 font-medium text-sm ${activeTab === t.id ? 'border-app-primary text-app-primary' : 'border-transparent text-app-foreground-muted'}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-      </div>
-
-      {activeTab === 'employees' &&
-        (viewMode === 'grid' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filtered.map((e) => (
-              <div key={e.id} className="app-card p-6 flex flex-col">
-                <div className="flex items-center space-x-4 mb-4">
-                  <div className="h-12 w-12 rounded-full bg-indigo-500/20 text-app-primary flex items-center justify-center font-bold">
-                    {initials(e.fullName)}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-base font-semibold truncate">{e.fullName}</h4>
-                    <p className="text-xs text-app-foreground-muted truncate">{e.position}</p>
-                  </div>
-                </div>
-                <div className="space-y-1.5 text-xs text-app-foreground-muted flex-1">
-                  <div className="truncate">{e.email}</div>
-                  <div>Dept: {e.department}</div>
-                  <div><span className="app-badge">{e.role}</span></div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-app-border flex justify-between items-center">
-                  <span className="text-xs capitalize text-app-success font-medium">{e.status}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmpForm(e);
-                      setEmpModal(true);
-                    }}
-                    className="text-xs font-medium text-app-primary hover:underline"
+  return (
+    <div>
+      {activeTab === 'employees' && (
+        <ErpListReport
+          title="Employee Directory"
+          subtitle="Manage team profiles, invitations, and leave approvals"
+          rows={employees}
+          rowKey={(e) => e.id}
+          columns={empColumns}
+          searchPlaceholder="Search name, department, role..."
+          viewSwitcher={tabSwitcher}
+          headerExtra={
+            <Button variant="secondary" size="sm" onClick={() => setInviteModal(true)}>
+              <Ticket className="w-3.5 h-3.5" /> Invite Token
+            </Button>
+          }
+          primaryAction={{
+            label: 'New Employee',
+            onClick: () => {
+              setEmpForm({ firstName: '', lastName: '', email: '', role: 'Employee', department: 'Engineering', position: 'Engineer', salary: 75000 });
+              setEmpModal(true);
+            },
+          }}
+          onRowClick={(e) => setSelectedEmp(e)}
+          customContent={
+            viewMode === 'grid' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {employees.map((e) => (
+                  <div
+                    key={e.id}
+                    onClick={() => setSelectedEmp(e)}
+                    className="glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between gap-3 cursor-pointer hover:border-white/[0.15]"
                   >
-                    Edit Profile
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="app-card overflow-x-auto">
-            <table className="app-table">
-              <thead className="app-table-head">
-                <tr>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>Position</th>
-                  <th>Department</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th className="text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((e) => (
-                  <tr key={e.id} className="app-table-row">
-                    <td className="font-mono text-xs">{e.employeeId}</td>
-                    <td className="font-medium">{e.fullName}</td>
-                    <td>{e.position}</td>
-                    <td>{e.department}</td>
-                    <td className="text-xs text-app-foreground-muted">{e.email}</td>
-                    <td><span className="app-badge">{e.role}</span></td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmpForm(e);
-                          setEmpModal(true);
-                        }}
-                        className="text-xs text-app-primary hover:underline"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 rounded-full bg-[rgba(59,130,246,0.16)] border border-[rgba(59,130,246,0.3)] text-[#60A5FA] flex items-center justify-center text-xs font-semibold shrink-0">
+                        {getInitials(e.fullName)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[#F3F4F6] truncate">{e.fullName}</div>
+                        <div className="text-[11px] text-[#9CA3AF] truncate">{e.position}</div>
+                      </div>
+                    </div>
+                    <div className="text-xs text-[#6B7280] space-y-1">
+                      <div className="truncate">{e.email}</div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span>{e.department}</span>
+                        <Badge tone="info">{e.role}</Badge>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
+              </div>
+            ) : undefined
+          }
+        />
+      )}
 
       {activeTab === 'invitations' && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
-              <tr>
-                <th>Token</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Created</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invites.map((inv) => (
-                <tr key={inv.id} className="app-table-row">
-                  <td className="font-mono text-xs font-bold">{inv.token}</td>
-                  <td>{inv.name}</td>
-                  <td>{inv.email}</td>
-                  <td><span className="app-badge">{inv.role}</span></td>
-                  <td>{inv.createdAt}</td>
-                  <td>{inv.isUsed ? 'Used' : 'Active'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Employee Invitations"
+          subtitle="Track issued workspace onboarding tokens"
+          rows={invites}
+          rowKey={(i) => i.id}
+          columns={inviteColumns}
+          viewSwitcher={tabSwitcher}
+          primaryAction={{ label: 'Generate Invite', onClick: () => setInviteModal(true) }}
+        />
       )}
 
       {activeTab === 'leave' && (
-        <div className="app-card overflow-x-auto">
-          <table className="app-table">
-            <thead className="app-table-head">
-              <tr>
-                <th>Employee</th>
-                <th>Type</th>
-                <th>Dates</th>
-                <th>Reason</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leaves.map((l) => (
-                <tr key={l.id} className="app-table-row">
-                  <td className="font-medium">{l.employeeName}</td>
-                  <td>{l.type}</td>
-                  <td className="text-xs">{l.startDate} &rarr; {l.endDate}</td>
-                  <td>{l.reason}</td>
-                  <td><span className="app-badge capitalize">{l.status}</span></td>
-                  <td className="text-right space-x-2">
-                    {l.status === 'pending' && (
-                      <>
-                        <button type="button" onClick={() => handleLeave(l.id, 'approved')} className="text-xs text-green-600 font-medium hover:underline">
-                          Approve
-                        </button>
-                        <button type="button" onClick={() => handleLeave(l.id, 'rejected')} className="text-xs text-red-500 font-medium hover:underline">
-                          Reject
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ErpListReport
+          title="Leave Requests"
+          subtitle="Review and approve employee time-off requests"
+          rows={leaves}
+          rowKey={(l) => l.id}
+          columns={leaveColumns}
+          viewSwitcher={tabSwitcher}
+        />
       )}
 
+      <ErpDrawer
+        open={Boolean(selectedEmp)}
+        onClose={() => setSelectedEmp(null)}
+        title={selectedEmp?.fullName || ''}
+        subtitle={selectedEmp ? `${selectedEmp.employeeId} · ${selectedEmp.position}` : undefined}
+        status={selectedEmp?.status}
+        footer={
+          selectedEmp && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setEmpForm(selectedEmp);
+                setEmpModal(true);
+              }}
+            >
+              Edit Profile
+            </Button>
+          )
+        }
+      >
+        {selectedEmp && (
+          <div className="space-y-3">
+            <div className="rounded-md border border-white/[0.07] bg-[#141820] p-3 space-y-1">
+              <div className="text-[11px] uppercase text-[#6B7280]">Department &amp; Role</div>
+              <div className="text-xs font-medium text-[#F3F4F6]">{selectedEmp.department} · {selectedEmp.role}</div>
+              <div className="text-xs text-[#9CA3AF]">{selectedEmp.email}</div>
+            </div>
+            <div className="rounded-md border border-white/[0.07] bg-[#141820] p-3">
+              <div className="text-[11px] uppercase text-[#6B7280]">Hire Date</div>
+              <div className="text-xs font-mono text-[#F3F4F6] mt-0.5">{selectedEmp.hireDate}</div>
+            </div>
+          </div>
+        )}
+      </ErpDrawer>
+
       {empModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={saveEmployee} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">{empForm.id ? 'Edit Employee' : 'New Employee'}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={saveEmployee} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">{empForm.id ? 'Edit Employee' : 'New Employee'}</h3>
+              <button type="button" onClick={() => setEmpModal(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]"><X className="w-4 h-4" /></button>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="First Name" value={empForm.firstName || ''} onChange={(e) => setEmpForm({ ...empForm, firstName: e.target.value })} />
               <input required placeholder="Last Name" value={empForm.lastName || ''} onChange={(e) => setEmpForm({ ...empForm, lastName: e.target.value })} />
@@ -300,17 +293,17 @@ export const EmployeesPage: React.FC = () => {
               </select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEmpModal(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save</button>
+              <Button variant="secondary" onClick={() => setEmpModal(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Save</Button>
             </div>
           </form>
         </div>
       )}
 
       {inviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={generateInvite} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">Generate Employee Invite</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={generateInvite} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">Generate Employee Invite</h3>
             <input required placeholder="Full Name" value={inviteForm.name} onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })} />
             <input required type="email" placeholder="Email" value={inviteForm.email} onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })} />
             <select value={inviteForm.role} onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}>
@@ -318,8 +311,8 @@ export const EmployeesPage: React.FC = () => {
               <option value="Manager">Manager</option>
             </select>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setInviteModal(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Create Token</button>
+              <Button variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Create Token</Button>
             </div>
           </form>
         </div>
@@ -344,45 +337,28 @@ export const AttendancePage: React.FC = () => {
     await load();
   };
 
-  return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Attendance</h1>
-          <p className="app-page-subtitle">Daily clock-in/out logs with late arrival detection.</p>
-        </div>
-        <button type="button" onClick={clockIn} className="app-button-primary text-sm">
-          🕒 Clock In Now
-        </button>
-      </div>
+  const columns: ErpColumn<AttendanceRecord>[] = [
+    { key: 'emp', label: 'Employee', render: (r) => <span className="font-medium text-[#F3F4F6]">{r.employeeName}</span> },
+    { key: 'date', label: 'Date', render: (r) => <span className="font-mono text-xs text-[#9CA3AF]">{r.date}</span> },
+    { key: 'in', label: 'Clock In', render: (r) => <span className="font-mono text-xs">{r.clockIn}</span> },
+    { key: 'out', label: 'Clock Out', render: (r) => <span className="font-mono text-xs">{r.clockOut}</span> },
+    { key: 'hrs', label: 'Hours', align: 'right', render: (r) => <span className="font-mono">{r.hoursWorked}h</span> },
+    { key: 'status', label: 'Status', render: (r) => <Badge status={r.status}>{r.status.replace('_', ' ')}</Badge> },
+  ];
 
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Employee</th>
-              <th>Date</th>
-              <th>Clock In</th>
-              <th>Clock Out</th>
-              <th>Hours</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {records.map((r) => (
-              <tr key={r.id} className="app-table-row">
-                <td className="font-medium">{r.employeeName}</td>
-                <td>{r.date}</td>
-                <td>{r.clockIn}</td>
-                <td>{r.clockOut}</td>
-                <td>{r.hoursWorked}h</td>
-                <td><span className="app-badge capitalize">{r.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  return (
+    <ErpListReport
+      title="Attendance"
+      subtitle="Daily clock-in/out logs with late arrival detection"
+      rows={records}
+      rowKey={(r) => r.id}
+      columns={columns}
+      headerExtra={
+        <Button variant="primary" onClick={clockIn}>
+          <Clock className="w-3.5 h-3.5" /> Clock In Now
+        </Button>
+      }
+    />
   );
 };
 
@@ -397,30 +373,29 @@ export const ToolsPage: React.FC = () => {
     });
   }, []);
 
-  return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Tools &amp; Equipment</h1>
-          <p className="app-page-subtitle">Track field equipment assignments and condition.</p>
-        </div>
-      </div>
+  const columns: ErpColumn<Tool>[] = [
+    { key: 'name', label: 'Tool', render: (t) => <span className="font-medium text-[#F3F4F6]">{t.name}</span> },
+    { key: 'type', label: 'Category', render: (t) => <span className="text-[#9CA3AF]">{t.typeName}</span> },
+    { key: 'cond', label: 'Condition', render: (t) => <span className="text-[#9CA3AF]">{t.condition}</span> },
+    { key: 'status', label: 'Status', render: (t) => <Badge status={t.status}>{t.status}</Badge> },
+    {
+      key: 'assigned',
+      label: 'Assigned To',
+      render: (t) => (
+        <span className="text-xs text-[#9CA3AF]">
+          {employees.find((e) => e.id === t.assignedToEmployeeId)?.fullName || 'Unassigned'}
+        </span>
+      ),
+    },
+  ];
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {tools.map((t) => (
-          <div key={t.id} className="app-card p-5 space-y-2">
-            <div className="flex justify-between items-start">
-              <h3 className="font-semibold">{t.name}</h3>
-              <span className="app-badge capitalize">{t.status}</span>
-            </div>
-            <p className="text-xs text-app-foreground-muted">Category: {t.typeName}</p>
-            <p className="text-xs text-app-foreground-muted">Condition: {t.condition}</p>
-            <p className="text-xs font-medium pt-2">
-              Assigned: {employees.find((e) => e.id === t.assignedToEmployeeId)?.fullName || 'Unassigned'}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
+  return (
+    <ErpListReport
+      title="Tools & Equipment"
+      subtitle="Track field equipment assignments and condition"
+      rows={tools}
+      rowKey={(t) => t.id}
+      columns={columns}
+    />
   );
 };

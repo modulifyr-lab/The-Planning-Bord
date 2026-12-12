@@ -143,7 +143,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
-    return (localStorage.getItem('theme_preference') as ThemeMode) || 'system';
+    return (localStorage.getItem('theme_preference') as ThemeMode) || 'dark';
   });
   const [accent, setAccentState] = useState<AccentTheme>(() => {
     return (localStorage.getItem('theme_accent') as AccentTheme) || 'default';
@@ -153,8 +153,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const root = document.documentElement;
     const isDark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     root.classList.toggle('dark', isDark);
-    if (mode === 'system') localStorage.removeItem('theme_preference');
-    else localStorage.setItem('theme_preference', mode);
+    localStorage.setItem('theme_preference', mode);
   }, []);
 
   const applyAccent = useCallback((acc: AccentTheme) => {

@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, ArrowRight } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowRight, X } from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
+import { Badge, Button } from '../components/ui/Primitives';
+import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
+import { ErpObjectPage } from '../components/erp/ErpObjectPage';
 import type { Client, Contract, Employee, Project, Quote, ServiceItem, TimeEntry } from '../../server/types';
 
 export const ServicesPage: React.FC = () => {
@@ -21,59 +25,43 @@ export const ServicesPage: React.FC = () => {
     await load();
   };
 
+  const columns: ErpColumn<ServiceItem>[] = [
+    { key: 'code', label: 'Code', sortValue: (s) => s.serviceCode, render: (s) => <span className="font-mono text-xs text-[#9CA3AF]">{s.serviceCode}</span> },
+    { key: 'name', label: 'Service', sortValue: (s) => s.name, render: (s) => <span className="font-medium text-[#F3F4F6]">{s.name}</span> },
+    { key: 'cat', label: 'Category', render: (s) => <Badge tone="neutral">{s.category}</Badge> },
+    { key: 'rate', label: 'Hourly Rate', align: 'right', sortValue: (s) => s.ratePerHour, render: (s) => <span className="font-mono">{formatCurrency(s.ratePerHour)}/hr</span> },
+    { key: 'flat', label: 'Flat Price', align: 'right', render: (s) => <span className="font-mono text-[#9CA3AF]">{s.flatPrice ? formatCurrency(s.flatPrice) : '—'}</span> },
+    { key: 'dur', label: 'Duration', render: (s) => <span className="font-mono text-xs text-[#9CA3AF]">{s.typicalDurationDays}</span> },
+    { key: 'sla', label: 'SLA', render: (s) => <span className="text-xs text-[#9CA3AF]">{s.sla}</span> },
+  ];
+
   return (
     <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Services Catalog</h1>
-          <p className="app-page-subtitle">Manage billable service offerings, hourly rates, and SLAs.</p>
-        </div>
-        <button type="button" onClick={() => setOpen(true)} className="app-button-primary text-sm">
-          <Plus className="w-4 h-4" /> Add Service
-        </button>
-      </div>
-
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Code</th>
-              <th>Name</th>
-              <th>Category</th>
-              <th>Hourly Rate</th>
-              <th>Flat Price</th>
-              <th>Duration</th>
-              <th>SLA</th>
-            </tr>
-          </thead>
-          <tbody>
-            {services.map((s) => (
-              <tr key={s.id} className="app-table-row">
-                <td className="font-mono text-xs">{s.serviceCode}</td>
-                <td className="font-medium">{s.name}</td>
-                <td><span className="app-badge">{s.category}</span></td>
-                <td>{formatCurrency(s.ratePerHour)}/hr</td>
-                <td>{s.flatPrice ? formatCurrency(s.flatPrice) : '-'}</td>
-                <td>{s.typicalDurationDays}</td>
-                <td className="text-xs text-app-foreground-muted">{s.sla}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpListReport
+        title="Services Catalog"
+        subtitle="Manage billable service offerings, hourly rates, and SLA tiers"
+        rows={services}
+        rowKey={(s) => s.id}
+        columns={columns}
+        searchPlaceholder="Search services, code, category..."
+        primaryAction={{ label: 'Add Service', onClick: () => setOpen(true) }}
+      />
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={save} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">New Service</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={save} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">New Service</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]"><X className="w-4 h-4" /></button>
+            </div>
             <input required placeholder="Service Code (e.g. SVC-1021)" value={form.serviceCode || ''} onChange={(e) => setForm({ ...form, serviceCode: e.target.value })} />
             <input required placeholder="Service Name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <input placeholder="Category" value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} />
             <input type="number" placeholder="Rate Per Hour" value={form.ratePerHour ?? 100} onChange={(e) => setForm({ ...form, ratePerHour: Number(e.target.value) })} />
             <input placeholder="SLA Terms" value={form.sla || ''} onChange={(e) => setForm({ ...form, sla: e.target.value })} />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save</button>
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Save</Button>
             </div>
           </form>
         </div>
@@ -84,8 +72,10 @@ export const ServicesPage: React.FC = () => {
 
 export const QuotesPage: React.FC = () => {
   const { showToast } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [selectedQuote, setSelectedQuote] = useState<Quote | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ clientId: 1, title: '', amount: 20000, validUntil: '2027-01-31', notes: '' });
 
@@ -96,10 +86,18 @@ export const QuotesPage: React.FC = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
   const convert = async (id: number) => {
     await api(`/api/quotes/${id}/convert`, { method: 'POST' });
     showToast('Quote converted to Sales Order!', 'success');
     await load();
+    setSelectedQuote((prev) => (prev && prev.id === id ? { ...prev, status: 'Converted' } : prev));
   };
 
   const save = async (e: React.FormEvent) => {
@@ -110,57 +108,100 @@ export const QuotesPage: React.FC = () => {
     await load();
   };
 
+  if (selectedQuote) {
+    const client = clients.find((c) => c.id === selectedQuote.clientId);
+    return (
+      <ErpObjectPage
+        documentId={selectedQuote.quoteNumber}
+        title={selectedQuote.title}
+        status={selectedQuote.status}
+        onBack={() => setSelectedQuote(null)}
+        lifecycleStages={['Draft', 'Sent', 'Accepted', 'Converted']}
+        currentStage={selectedQuote.status}
+        facts={[
+          { label: 'Client Account', value: client?.companyName || 'Client' },
+          { label: 'Quote Total', value: formatCurrency(selectedQuote.amount) },
+          { label: 'Valid Until', value: selectedQuote.validUntil },
+          { label: 'Contact', value: client?.contactEmail || '—' },
+        ]}
+        actions={
+          selectedQuote.status !== 'Converted' && (
+            <Button variant="primary" size="sm" onClick={() => convert(selectedQuote.id)}>
+              Convert to Sales Order <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          )
+        }
+        tabs={[
+          {
+            id: 'summary',
+            label: 'Proposal Details',
+            content: (
+              <div className="space-y-3 text-xs text-[#9CA3AF]">
+                <div className="font-medium text-[#F3F4F6]">Commercial Terms &amp; Notes</div>
+                <p>{selectedQuote.notes || 'Standard ApexTek commercial terms and net-30 payment schedule.'}</p>
+              </div>
+            ),
+          },
+        ]}
+        chatterEntries={[
+          {
+            id: 'q-audit',
+            type: 'audit',
+            author: 'Sales Desk',
+            timestamp: selectedQuote.validUntil,
+            message: `Quote ${selectedQuote.quoteNumber} is currently in ${selectedQuote.status} stage.`,
+          },
+        ]}
+      />
+    );
+  }
+
+  const columns: ErpColumn<Quote>[] = [
+    { key: 'num', label: 'Quote #', sortValue: (q) => q.quoteNumber, render: (q) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{q.quoteNumber}</span> },
+    { key: 'title', label: 'Title', sortValue: (q) => q.title, render: (q) => <span className="font-medium text-[#F3F4F6]">{q.title}</span> },
+    { key: 'client', label: 'Client', render: (q) => <span>{clients.find((c) => c.id === q.clientId)?.companyName || 'Client'}</span> },
+    { key: 'amount', label: 'Amount', align: 'right', sortValue: (q) => q.amount, render: (q) => <span className="font-mono font-medium">{formatCurrency(q.amount)}</span> },
+    { key: 'valid', label: 'Valid Until', sortValue: (q) => q.validUntil, render: (q) => <span className="font-mono text-xs text-[#9CA3AF]">{q.validUntil}</span> },
+    { key: 'status', label: 'Status', render: (q) => <Badge status={q.status}>{q.status}</Badge> },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (q) =>
+        q.status !== 'Converted' ? (
+          <div onClick={(e) => e.stopPropagation()}>
+            <Button variant="secondary" size="xs" onClick={() => convert(q.id)}>
+              Convert to SO <ArrowRight className="w-3 h-3" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-[#6B7280]">Converted</span>
+        ),
+    },
+  ];
+
   return (
     <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Quotes</h1>
-          <p className="app-page-subtitle">Create client proposals and convert to sales orders in one click.</p>
-        </div>
-        <button type="button" onClick={() => setOpen(true)} className="app-button-primary text-sm">
-          <Plus className="w-4 h-4" /> New Quote
-        </button>
-      </div>
-
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Quote #</th>
-              <th>Title</th>
-              <th>Client</th>
-              <th>Amount</th>
-              <th>Valid Until</th>
-              <th>Status</th>
-              <th className="text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {quotes.map((q) => (
-              <tr key={q.id} className="app-table-row">
-                <td className="font-mono text-xs font-semibold">{q.quoteNumber}</td>
-                <td className="font-medium">{q.title}</td>
-                <td>{clients.find((c) => c.id === q.clientId)?.companyName || 'Client'}</td>
-                <td className="font-semibold">{formatCurrency(q.amount)}</td>
-                <td>{q.validUntil}</td>
-                <td><span className="app-badge">{q.status}</span></td>
-                <td className="text-right">
-                  {q.status !== 'Converted' && (
-                    <button type="button" onClick={() => convert(q.id)} className="app-button-secondary py-1 px-3 text-xs">
-                      Convert to SO <ArrowRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpListReport
+        title="Quotes"
+        subtitle="Create client proposals and convert accepted quotes into sales orders"
+        rows={quotes}
+        rowKey={(q) => q.id}
+        columns={columns}
+        searchPlaceholder="Search quote #, title, client..."
+        savedViews={[
+          { id: 'all', label: 'All Quotes', predicate: () => true },
+          { id: 'open', label: 'Open', predicate: (q) => q.status !== 'Converted' && q.status !== 'Declined' },
+          { id: 'converted', label: 'Converted', predicate: (q) => q.status === 'Converted' },
+        ]}
+        primaryAction={{ label: 'New Quote', onClick: () => setOpen(true) }}
+        onRowClick={(q) => setSelectedQuote(q)}
+      />
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={save} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">New Quote</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={save} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">New Quote</h3>
             <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}
             </select>
@@ -168,8 +209,8 @@ export const QuotesPage: React.FC = () => {
             <input type="number" placeholder="Amount" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
             <input type="date" value={form.validUntil} onChange={(e) => setForm({ ...form, validUntil: e.target.value })} />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Create Quote</button>
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Create Quote</Button>
             </div>
           </form>
         </div>
@@ -200,51 +241,35 @@ export const ContractsPage: React.FC = () => {
     await load();
   };
 
+  const columns: ErpColumn<Contract>[] = [
+    { key: 'num', label: 'Contract #', sortValue: (c) => c.contractNumber, render: (c) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{c.contractNumber}</span> },
+    { key: 'title', label: 'Title', sortValue: (c) => c.title, render: (c) => <span className="font-medium text-[#F3F4F6]">{c.title}</span> },
+    { key: 'client', label: 'Client', render: (c) => <span>{clients.find((cl) => cl.id === c.clientId)?.companyName || 'Client'}</span> },
+    { key: 'val', label: 'Annual Value', align: 'right', sortValue: (c) => c.value, render: (c) => <span className="font-mono font-medium">{formatCurrency(c.value)}</span> },
+    { key: 'period', label: 'Term', render: (c) => <span className="font-mono text-xs text-[#9CA3AF]">{c.startDate} → {c.endDate}</span> },
+    { key: 'status', label: 'Status', render: (c) => <Badge status={c.status}>{c.status}</Badge> },
+  ];
+
   return (
     <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Contracts</h1>
-          <p className="app-page-subtitle">Monitor active service agreements and upcoming renewals.</p>
-        </div>
-        <button type="button" onClick={() => setOpen(true)} className="app-button-primary text-sm">
-          <Plus className="w-4 h-4" /> New Contract
-        </button>
-      </div>
-
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
-            <tr>
-              <th>Contract #</th>
-              <th>Title</th>
-              <th>Client</th>
-              <th>Value</th>
-              <th>Period</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {contracts.map((c) => (
-              <tr key={c.id} className="app-table-row">
-                <td className="font-mono text-xs font-semibold">{c.contractNumber}</td>
-                <td className="font-medium">{c.title}</td>
-                <td>{clients.find((cl) => cl.id === c.clientId)?.companyName || 'Client'}</td>
-                <td className="font-semibold text-app-success">{formatCurrency(c.value)}</td>
-                <td className="text-xs text-app-foreground-muted">{c.startDate} &rarr; {c.endDate}</td>
-                <td>
-                  <span className={`app-badge ${c.status === 'Expiring Soon' ? '!text-amber-600' : ''}`}>{c.status}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpListReport
+        title="Contracts"
+        subtitle="Monitor active service agreements and renewal schedules"
+        rows={contracts}
+        rowKey={(c) => c.id}
+        columns={columns}
+        searchPlaceholder="Filter contracts..."
+        savedViews={[
+          { id: 'all', label: 'All', predicate: () => true },
+          { id: 'expiring', label: 'Expiring Soon', predicate: (c) => c.status === 'Expiring Soon' },
+        ]}
+        primaryAction={{ label: 'New Contract', onClick: () => setOpen(true) }}
+      />
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={save} className="app-card max-w-md w-full p-6 space-y-3">
-            <h3 className="app-section-title">New Contract</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={save} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">New Contract</h3>
             <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}
             </select>
@@ -255,8 +280,8 @@ export const ContractsPage: React.FC = () => {
               <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="app-button-secondary text-sm">Cancel</button>
-              <button type="submit" className="app-button-primary text-sm">Save</button>
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary">Save</Button>
             </div>
           </form>
         </div>
@@ -296,59 +321,57 @@ export const TimeTrackingPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Time Tracking</h1>
-          <p className="app-page-subtitle">Log billable and internal project hours.</p>
-        </div>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Time Tracking</h1>
+        <p className="text-[13px] text-[#9CA3AF] mt-0.5">Log billable and internal project hours.</p>
       </div>
 
-      <form onSubmit={submit} className="app-card p-6 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+      <form onSubmit={submit} className="glass-tier-1 rounded-[10px] p-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
         <div>
-          <label className="block mb-1 text-xs">Employee</label>
+          <label className="block mb-1">Employee</label>
           <select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: Number(e.target.value) })}>
             {employees.slice(0, 20).map((emp) => <option key={emp.id} value={emp.id}>{emp.fullName}</option>)}
           </select>
         </div>
         <div>
-          <label className="block mb-1 text-xs">Project</label>
+          <label className="block mb-1">Project</label>
           <select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: Number(e.target.value) })}>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         <div className="md:col-span-2">
-          <label className="block mb-1 text-xs">Task Description</label>
+          <label className="block mb-1">Task Description</label>
           <input required placeholder="What did you work on?" value={form.taskTitle} onChange={(e) => setForm({ ...form, taskTitle: e.target.value })} />
         </div>
         <div>
-          <label className="block mb-1 text-xs">Hours</label>
+          <label className="block mb-1">Hours</label>
           <input type="number" step="0.5" min="0.5" value={form.hours} onChange={(e) => setForm({ ...form, hours: Number(e.target.value) })} />
         </div>
-        <button type="submit" className="app-button-primary text-sm">Log Hours</button>
+        <Button type="submit" variant="primary" size="md">Log Hours</Button>
       </form>
 
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
+      <div className="glass-tier-1 rounded-[10px] overflow-x-auto">
+        <table>
+          <thead>
             <tr>
               <th>Date</th>
               <th>Employee</th>
               <th>Project</th>
               <th>Task</th>
-              <th>Hours</th>
-              <th>Billable</th>
+              <th className="text-right">Hours</th>
+              <th>Type</th>
             </tr>
           </thead>
           <tbody>
             {entries.map((t) => (
-              <tr key={t.id} className="app-table-row">
-                <td>{t.date}</td>
-                <td className="font-medium">{employees.find((e) => e.id === t.employeeId)?.fullName || 'Staff'}</td>
-                <td>{projects.find((p) => p.id === t.projectId)?.name || 'General'}</td>
-                <td>{t.taskTitle}</td>
-                <td className="font-semibold">{t.hours}h</td>
-                <td><span className="app-badge">{t.billable ? 'Billable' : 'Internal'}</span></td>
+              <tr key={t.id} className="hover:bg-white/[0.03]">
+                <td className="font-mono text-xs text-[#9CA3AF]">{t.date}</td>
+                <td className="font-medium text-[#F3F4F6]">{employees.find((e) => e.id === t.employeeId)?.fullName || 'Staff'}</td>
+                <td className="text-[#9CA3AF]">{projects.find((p) => p.id === t.projectId)?.name || 'General'}</td>
+                <td className="text-[#F3F4F6]">{t.taskTitle}</td>
+                <td className="text-right font-mono tabular-nums font-medium">{t.hours}h</td>
+                <td><Badge tone={t.billable ? 'info' : 'neutral'}>{t.billable ? 'Billable' : 'Internal'}</Badge></td>
               </tr>
             ))}
           </tbody>
@@ -370,22 +393,20 @@ export const ResourcePlanningPage: React.FC = () => {
   }, []);
 
   return (
-    <div>
-      <div className="app-page-header">
-        <div>
-          <h1 className="app-page-title">Resource Planning</h1>
-          <p className="app-page-subtitle">Allocate engineering and consulting capacity across active projects.</p>
-        </div>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Resource Planning</h1>
+        <p className="text-[13px] text-[#9CA3AF] mt-0.5">Allocate engineering and consulting capacity across active projects.</p>
       </div>
 
-      <div className="app-card overflow-x-auto">
-        <table className="app-table">
-          <thead className="app-table-head">
+      <div className="glass-tier-1 rounded-[10px] overflow-x-auto">
+        <table>
+          <thead>
             <tr>
               <th>Employee</th>
               <th>Department</th>
               <th>Assigned Projects</th>
-              <th>Utilization</th>
+              <th className="w-52">Utilization</th>
             </tr>
           </thead>
           <tbody>
@@ -393,20 +414,20 @@ export const ResourcePlanningPage: React.FC = () => {
               const assigned = projects.filter((p) => p.assignedEmployeeIds.includes(emp.id));
               const util = Math.min(100, assigned.length * 45 + 30);
               return (
-                <tr key={emp.id} className="app-table-row">
-                  <td className="font-medium">{emp.fullName}</td>
-                  <td>{emp.department}</td>
+                <tr key={emp.id} className="hover:bg-white/[0.03]">
+                  <td className="font-medium text-[#F3F4F6]">{emp.fullName}</td>
+                  <td className="text-[#9CA3AF]">{emp.department}</td>
                   <td>
                     <div className="flex flex-wrap gap-1.5">
-                      {assigned.length > 0 ? assigned.map((p) => <span key={p.id} className="app-badge">{p.name}</span>) : <span className="text-xs text-app-foreground-muted">Available</span>}
+                      {assigned.length > 0 ? assigned.map((p) => <Badge key={p.id} tone="info">{p.name}</Badge>) : <span className="text-xs text-[#6B7280]">Available</span>}
                     </div>
                   </td>
-                  <td className="w-48">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 bg-app-surface-muted rounded-full h-2">
-                        <div className={`h-2 rounded-full ${util > 85 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${util}%` }} />
+                  <td>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex-1 bg-[#141820] rounded h-1.5 overflow-hidden">
+                        <div className={`h-full ${util > 85 ? 'bg-[#FBBF24]' : 'bg-[#34D399]'}`} style={{ width: `${util}%` }} />
                       </div>
-                      <span className="text-xs font-semibold">{util}%</span>
+                      <span className="text-xs font-mono tabular-nums text-[#F3F4F6]">{util}%</span>
                     </div>
                   </td>
                 </tr>
