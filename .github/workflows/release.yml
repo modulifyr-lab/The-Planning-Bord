@@ -1,0 +1,107 @@
+name: Auto Release Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version_bump:
+        description: "Optional version override (e.g. 1.0.5). Leave blank for automatic version."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    if: "!contains(github.event.head_commit.message, '[skip release]')"
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and lint
+        run: npm run lint
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $manual = "${{ github.event.inputs.version_bump }}".Trim()
+          if ($manual -ne "") {
+            $ver = $manual -replace '^v', ''
+          } elseif ("${{ github.ref }}" -like "refs/tags/v*") {
+            $ver = "${{ github.ref_name }}" -replace '^v', ''
+          } else {
+            $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+            $parts = $pkg.version.Split('.')
+            $major = if ($parts.Length -ge 1) { $parts[0] } else { "1" }
+            $minor = if ($parts.Length -ge 2) { $parts[1] } else { "0" }
+            $ver = "$major.$minor.${{ github.run_number }}"
+          }
+          $tag = "v$ver"
+          Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+          npm version $ver --no-git-tag-version --allow-same-version
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Bundle standalone backend server
+        run: npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite
+
+      - name: Install Windows desktop packager
+        run: npm install --no-save electron electron-builder electron-updater
+
+      - name: Build Windows .exe installer and portable executable
+        run: npx electron-builder --config electron-builder.json --win nsis portable --publish never
+
+      - name: Generate release manifest
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $installer = Get-ChildItem -Path release -Filter "*Setup*.exe" | Select-Object -First 1
+          $portable = Get-ChildItem -Path release -Filter "*portable*.exe" | Select-Object -First 1
+          $manifest = @{
+            version = $ver
+            tagName = $tag
+            releaseDate = (Get-Date).ToUniversalTime().ToString("o")
+            installerExe = if ($installer) { $installer.Name } else { $null }
+            portableExe = if ($portable) { $portable.Name } else { $null }
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "release/latest.json" -Encoding UTF8
+
+      - name: Publish GitHub Release with .exe binaries
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "The Planning Bord ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release/*.exe
+            release/latest*.yml
+            release/latest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

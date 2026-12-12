@@ -1,9 +1,9 @@
-const defaultTheme = require('tailwindcss/defaultTheme')
+import defaultTheme from 'tailwindcss/defaultTheme';
 
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+export default {
   darkMode: 'class',
-  content: ["./src/**/*.{razor,html,cshtml}"],
+  content: ['./index.html', './client/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
@@ -20,7 +20,7 @@ module.exports = {
         'app-success': 'rgb(var(--app-success) / <alpha-value>)',
         'app-warning': 'rgb(var(--app-warning) / <alpha-value>)',
         'app-danger': 'rgb(var(--app-danger) / <alpha-value>)',
-        'app-ring': 'rgb(var(--app-ring) / <alpha-value>)'
+        'app-ring': 'rgb(var(--app-ring) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['Inter', ...defaultTheme.fontFamily.sans],
@@ -37,4 +37,4 @@ module.exports = {
     },
   },
   plugins: [],
-}
+};

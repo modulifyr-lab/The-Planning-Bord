@@ -499,4 +499,6 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 /dist
+/dist-server
+/release
 /tests
