@@ -40,9 +40,9 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path package-lock.json) {
-            npm ci --no-audit --no-fund
+            npm ci --no-audit --no-fund --legacy-peer-deps
           } else {
-            npm install --no-audit --no-fund
+            npm install --no-audit --no-fund --legacy-peer-deps
           }
 
       - name: Type-check and lint
@@ -94,8 +94,8 @@ jobs:
       - name: Install Windows desktop packager
         shell: pwsh
         run: |
-          npm install --save --no-audit --no-fund electron-updater
-          npm install --no-save --no-audit --no-fund electron electron-builder esbuild
+          npm install --save --no-audit --no-fund --legacy-peer-deps electron-updater
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps electron electron-builder esbuild
 
       - name: Bundle standalone backend server
         run: npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite

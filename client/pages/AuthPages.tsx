@@ -97,7 +97,7 @@ export const SetupPage: React.FC = () => {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<'CEO' | 'Single' | 'Employee'>('CEO');
-  const [dbMode, setDbMode] = useState<'memory' | 'local' | 'cloud'>('memory');
+  const [dbMode, setDbMode] = useState<'memory' | 'local'>('memory');
   const [businessType, setBusinessType] = useState<BusinessType>('both');
   const [licenseTier, setLicenseTier] = useState<LicenseTier>('enterprise');
   const [licenseKey, setLicenseKey] = useState('TPB-ENT-2026-APEXTEK');
@@ -189,9 +189,9 @@ export const SetupPage: React.FC = () => {
 
         {step === 1 && (
           <div className="space-y-4">
-            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Step 1: Data Store</h3>
+            <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Step 1: Local Desktop Data Store</h3>
             <div className="space-y-2">
-              {(['memory', 'local', 'cloud'] as const).map((m) => (
+              {(['memory', 'local'] as const).map((m) => (
                 <label
                   key={m}
                   className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer ${
@@ -200,7 +200,7 @@ export const SetupPage: React.FC = () => {
                 >
                   <input type="radio" checked={dbMode === m} onChange={() => setDbMode(m)} />
                   <div className="text-[13px] font-medium text-[#F3F4F6]">
-                    {m === 'memory' ? 'In-Memory Workspace (Active)' : m === 'local' ? 'Local Storage' : 'Cloud SQL (Configurable)'}
+                    {m === 'memory' ? 'Embedded Desktop Workspace (Active)' : 'Local Workstation Store'}
                   </div>
                 </label>
               ))}
