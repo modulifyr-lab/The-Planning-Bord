@@ -1,14 +1,36 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { AppUpdateStatus, BusinessType, DashboardKpiConfig, LicenseLimits, LicenseTier, UpdaterConfig, User } from '../../server/types';
+import { setRuntimeFiscalFormat } from '../lib/utils';
+import type {
+  AppUpdateStatus,
+  BusinessType,
+  CompanyProfile,
+  DashboardKpiConfig,
+  FiscalConfig,
+  LicenseLimits,
+  LicenseTier,
+  PermissionKey,
+  RolePermissionsMatrix,
+  UpdaterConfig,
+  User,
+} from '../../server/types';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type AccentTheme = 'default' | 'ocean' | 'forest' | 'sunset' | 'midnight' | 'rose';
+export type SyncState = 'synced' | 'syncing' | 'offline';
 
-interface Toast {
+export interface ToastActionOptions {
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
+  durationMs?: number;
+}
+
+export interface Toast {
   id: number;
   message: string;
   type: 'success' | 'error' | 'info' | 'warning';
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
 }
 
 interface BootstrapResponse {
@@ -31,6 +53,9 @@ interface BootstrapResponse {
   hiddenDashboardWidgets: string[];
   dashboardKpiConfig?: DashboardKpiConfig;
   updaterConfig?: UpdaterConfig;
+  companyProfile?: CompanyProfile;
+  fiscalConfig?: FiscalConfig;
+  rolePermissions?: RolePermissionsMatrix;
   appVersion?: string;
   defaultUser: User | null;
 }
@@ -49,6 +74,11 @@ interface AppContextValue {
   hiddenDashboardWidgets: string[];
   dashboardKpiConfig: DashboardKpiConfig;
   updaterConfig: UpdaterConfig;
+  companyProfile: CompanyProfile;
+  fiscalConfig: FiscalConfig;
+  rolePermissions: RolePermissionsMatrix;
+  hasPermission: (key: PermissionKey) => boolean;
+  syncState: SyncState;
   appVersion: string;
   updateStatus: AppUpdateStatus | null;
   checkingUpdates: boolean;
@@ -57,7 +87,7 @@ interface AppContextValue {
   toasts: Toast[];
   setTheme: (mode: ThemeMode) => void;
   setAccent: (accent: AccentTheme) => void;
-  showToast: (message: string, type?: Toast['type']) => void;
+  showToast: (message: string, type?: Toast['type'], options?: ToastActionOptions) => void;
   dismissToast: (id: number) => void;
   refreshBootstrap: () => Promise<void>;
   checkForUpdates: (notifyIfLatest?: boolean) => Promise<AppUpdateStatus | null>;
@@ -110,6 +140,66 @@ const defaultKpiConfig: DashboardKpiConfig = {
   showSubmetrics: true,
 };
 
+const defaultCompanyProfile: CompanyProfile = {
+  legalName: 'ApexTek Solutions Inc.',
+  address: '450 Mission Street, Suite 1400, San Francisco, CA 94105',
+  email: 'billing@apextek-erp.local',
+  phone: '+1 (415) 555-0192',
+  taxId: 'US-EIN 84-3920148',
+  website: 'https://apextek.local',
+  invoiceTerms: 'Net 30 days. Wire transfer or ACH preferred. Please reference document number on remittance.',
+};
+
+const defaultFiscalConfig: FiscalConfig = {
+  currency: 'USD',
+  locale: 'en-US',
+  taxRatePct: 8.5,
+  fiscalYearStart: 'January',
+};
+
+const defaultRolePermissions: RolePermissionsMatrix = {
+  CEO: {
+    viewMargins: true,
+    approveRecords: true,
+    postFinancials: true,
+    reversePosted: true,
+    manageInventory: true,
+    manageUsers: true,
+    exportData: true,
+    manageSettings: true,
+  },
+  Manager: {
+    viewMargins: true,
+    approveRecords: true,
+    postFinancials: true,
+    reversePosted: false,
+    manageInventory: true,
+    manageUsers: false,
+    exportData: true,
+    manageSettings: false,
+  },
+  Finance: {
+    viewMargins: true,
+    approveRecords: true,
+    postFinancials: true,
+    reversePosted: true,
+    manageInventory: false,
+    manageUsers: false,
+    exportData: true,
+    manageSettings: false,
+  },
+  Employee: {
+    viewMargins: false,
+    approveRecords: false,
+    postFinancials: false,
+    reversePosted: false,
+    manageInventory: true,
+    manageUsers: false,
+    exportData: false,
+    manageSettings: false,
+  },
+};
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -133,10 +223,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [hiddenDashboardWidgets, setHiddenDashboardWidgets] = useState<string[]>([]);
   const [dashboardKpiConfig, setDashboardKpiConfig] = useState<DashboardKpiConfig>(defaultKpiConfig);
   const [updaterConfig, setUpdaterConfig] = useState<UpdaterConfig>({
-    repo: 'Mainali1/The-Planning-Bord',
+    repo: 'modulifyr-lab/The-Planning-Bord',
     autoCheck: true,
     channel: 'stable',
   });
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(defaultCompanyProfile);
+  const [fiscalConfig, setFiscalConfig] = useState<FiscalConfig>(defaultFiscalConfig);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsMatrix>(defaultRolePermissions);
+  const [syncState, setSyncState] = useState<SyncState>(() =>
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
+  );
   const [appVersion, setAppVersion] = useState('1.0.0');
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -194,13 +290,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => mq.removeEventListener('change', handler);
   }, [theme, accent, applyTheme, applyAccent]);
 
-  const showToast = useCallback((message: string, type: Toast['type'] = 'info') => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
+  useEffect(() => {
+    const goOffline = () => setSyncState('offline');
+    const checkHealth = () => {
+      if (!navigator.onLine) {
+        setSyncState('offline');
+        return;
+      }
+      fetch('/api/health')
+        .then((res) => setSyncState(res.ok ? 'synced' : 'offline'))
+        .catch(() => setSyncState('offline'));
+    };
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', checkHealth);
+    const timer = setInterval(checkHealth, 30000);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', checkHealth);
+      clearInterval(timer);
+    };
   }, []);
+
+  const showToast = useCallback(
+    (message: string, type: Toast['type'] = 'info', options?: ToastActionOptions) => {
+      const id = Date.now() + Math.floor(Math.random() * 1000);
+      const timeout = options?.durationMs ?? (options?.actionLabel ? 5500 : 3500);
+      setToasts((prev) => [
+        ...prev,
+        { id, message, type, actionLabel: options?.actionLabel, onAction: options?.onAction },
+      ]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, timeout);
+    },
+    []
+  );
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -229,6 +353,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const refreshBootstrap = useCallback(async () => {
+    setSyncState('syncing');
     try {
       const data = await api<BootstrapResponse>('/api/bootstrap');
       setSetupComplete(data.setupComplete);
@@ -246,6 +371,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (data.updaterConfig) {
         setUpdaterConfig(data.updaterConfig);
       }
+      if (data.companyProfile) {
+        setCompanyProfile(data.companyProfile);
+      }
+      if (data.fiscalConfig) {
+        setFiscalConfig(data.fiscalConfig);
+        setRuntimeFiscalFormat(data.fiscalConfig.locale, data.fiscalConfig.currency);
+      }
+      if (data.rolePermissions) {
+        setRolePermissions(data.rolePermissions);
+      }
       if (data.appVersion) {
         setAppVersion(data.appVersion);
       }
@@ -260,8 +395,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .then(setUpdateStatus)
           .catch(() => {});
       }
+      setSyncState('synced');
     } catch (e) {
       console.error(e);
+      setSyncState('offline');
     } finally {
       setLoading(false);
     }
@@ -270,6 +407,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     refreshBootstrap();
   }, [refreshBootstrap]);
+
+  const hasPermission = useCallback(
+    (key: PermissionKey): boolean => {
+      const role = user?.role || 'CEO';
+      const perms = rolePermissions[role];
+      if (!perms) return role === 'CEO';
+      return Boolean(perms[key]);
+    },
+    [user?.role, rolePermissions]
+  );
 
   const logout = useCallback(() => {
     sessionStorage.setItem('tpb_logged_out', '1');
@@ -292,6 +439,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         hiddenDashboardWidgets,
         dashboardKpiConfig,
         updaterConfig,
+        companyProfile,
+        fiscalConfig,
+        rolePermissions,
+        hasPermission,
+        syncState,
         appVersion,
         updateStatus,
         checkingUpdates,

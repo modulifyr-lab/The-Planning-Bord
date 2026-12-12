@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Barcode,
   Download,
   Edit,
   FileText,
+  GitBranch,
   Layers,
   LayoutGrid,
   List,
@@ -17,7 +19,9 @@ import {
 import { api, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
+import { ErpTreeTable, type ErpTreeColumn, type ErpTreeNode } from '../components/erp/ErpTreeTable';
 import { ErpDrawer } from '../components/erp/ErpDrawer';
 import type { Employee, Product, Tool } from '../../server/types';
 
@@ -42,7 +46,7 @@ export const InventoryPage: React.FC = () => {
   const { showToast, companyName } = useApp();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'products' | 'tools' | 'velocity'>('products');
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'grid' | 'bom'>('list');
   const [products, setProducts] = useState<Product[]>([]);
   const [tools, setTools] = useState<Tool[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -50,6 +54,8 @@ export const InventoryPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Partial<Product>>({});
   const [sellModalProduct, setSellModalProduct] = useState<Product | null>(null);
@@ -81,6 +87,9 @@ export const InventoryPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    const onInvUpdated = () => loadData();
+    window.addEventListener('tpb:inventory-updated', onInvUpdated);
+    return () => window.removeEventListener('tpb:inventory-updated', onInvUpdated);
   }, [loadData]);
 
   const inventoryMetrics = useMemo(() => {
@@ -152,14 +161,30 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  const handleDeleteProduct = async (id: number) => {
+  const confirmDeleteProduct = async () => {
+    if (!pendingDeleteProduct) return;
+    const deletedSnapshot = { ...pendingDeleteProduct };
+    setDeletingProduct(true);
     try {
-      await api(`/api/products/${id}`, { method: 'DELETE' });
-      showToast('Product deleted', 'success');
-      if (selectedProduct?.id === id) setSelectedProduct(null);
+      await api(`/api/products/${deletedSnapshot.id}`, { method: 'DELETE' });
+      if (selectedProduct?.id === deletedSnapshot.id) setSelectedProduct(null);
+      setPendingDeleteProduct(null);
       await loadData();
+      showToast(`Deleted "${deletedSnapshot.name}"`, 'info', {
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await api('/api/products/restore', {
+            method: 'POST',
+            body: JSON.stringify(deletedSnapshot),
+          });
+          showToast(`Restored "${deletedSnapshot.name}"`, 'success');
+          await loadData();
+        },
+      });
     } catch (err: any) {
       showToast(err.message, 'error');
+    } finally {
+      setDeletingProduct(false);
     }
   };
 
@@ -469,7 +494,7 @@ export const InventoryPage: React.FC = () => {
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => handleDeleteProduct(p.id)}
+            onClick={() => setPendingDeleteProduct(p)}
             className="text-[#F87171] hover:text-[#FCA5A5]"
             aria-label={`Delete ${p.name}`}
           >
@@ -588,10 +613,133 @@ export const InventoryPage: React.FC = () => {
     },
   ];
 
+  interface BomTreeRow {
+    product: Product;
+    rolledUpCost: number;
+    componentCount: number;
+  }
+
+  const bomTreeNodes = useMemo<ErpTreeNode<BomTreeRow>[]>(() => {
+    const ids = new Set(products.map((p) => p.id));
+    const buildNode = (prod: Product, seen = new Set<number>()): ErpTreeNode<BomTreeRow> => {
+      const nextSeen = new Set(seen);
+      nextSeen.add(prod.id);
+      const childProducts = products.filter(
+        (c) => c.bomParentId === prod.id && !nextSeen.has(c.id)
+      );
+      const children = childProducts.map((c) => buildNode(c, nextSeen));
+      const childCostSum = children.reduce(
+        (sum, c) => sum + c.data.rolledUpCost * (c.data.product.bomQuantity || 1),
+        0
+      );
+      return {
+        id: prod.id,
+        data: {
+          product: prod,
+          rolledUpCost: children.length > 0 ? childCostSum : prod.costPrice,
+          componentCount: children.length,
+        },
+        children: children.length > 0 ? children : undefined,
+      };
+    };
+    const roots = products.filter((p) => !p.bomParentId || !ids.has(p.bomParentId));
+    return roots.map((r) => buildNode(r));
+  }, [products]);
+
+  const bomColumns: ErpTreeColumn<BomTreeRow>[] = [
+    {
+      key: 'item',
+      label: 'Assembly / BOM Component',
+      render: (node, _depth, hasChildren) => (
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-xs text-[#9CA3AF] shrink-0">
+            {node.data.product.sku}
+          </span>
+          <span className={`truncate ${hasChildren ? 'font-semibold text-[#F3F4F6]' : 'text-[#F3F4F6]'}`}>
+            {node.data.product.name}
+          </span>
+          {hasChildren && (
+            <Badge tone="info">{node.data.componentCount} parts</Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'class',
+      label: 'BOM Class',
+      render: (node) => (
+        <Badge tone={node.data.product.itemType === 'ingredients' ? 'info' : 'neutral'}>
+          {ITEM_TYPE_LABEL[node.data.product.itemType] || node.data.product.itemType}
+        </Badge>
+      ),
+    },
+    {
+      key: 'bomQty',
+      label: 'Qty / Assy',
+      align: 'right',
+      render: (node) => (
+        <span className="font-mono text-xs text-[#9CA3AF] tabular-nums">
+          {node.data.product.bomParentId ? `${node.data.product.bomQuantity || 1}x` : 'Root'}
+        </span>
+      ),
+    },
+    {
+      key: 'onHand',
+      label: 'On Hand',
+      align: 'right',
+      render: (node) => (
+        <span className="font-mono text-[#F3F4F6] tabular-nums">
+          {node.data.product.currentQuantity.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'rolledCost',
+      label: 'Rolled-Up Cost',
+      align: 'right',
+      render: (node) => (
+        <PermissionGate
+          permission="viewMargins"
+          fallback={<span className="text-xs text-[#6B7280]">Restricted</span>}
+        >
+          <span className="font-mono font-medium text-[#F3F4F6] tabular-nums">
+            {formatCurrency(node.data.rolledUpCost)}
+          </span>
+        </PermissionGate>
+      ),
+    },
+    {
+      key: 'stockVal',
+      label: 'Stock Value',
+      align: 'right',
+      render: (node) => (
+        <span className="font-mono font-semibold text-[#F3F4F6] tabular-nums">
+          {formatCurrency(node.data.product.currentQuantity * node.data.product.unitPrice)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (node) => {
+        const p = node.data.product;
+        const label = p.currentQuantity <= 0 ? 'Out of Stock' : p.currentQuantity <= p.minimumQuantity ? 'Low Stock' : 'In Stock';
+        return <Badge status={label}>{label}</Badge>;
+      },
+    },
+  ];
+
   const drawerIndex = selectedProduct ? products.findIndex((p) => p.id === selectedProduct.id) : -1;
 
   const sharedActions = (
     <>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => window.dispatchEvent(new CustomEvent('tpb:open-quick-scan'))}
+      >
+        <Barcode className="w-3.5 h-3.5" /> Quick Scan
+      </Button>
       <Button variant="secondary" size="sm" onClick={exportCsv}>
         <Download className="w-3.5 h-3.5" /> CSV
       </Button>
@@ -736,7 +884,8 @@ export const InventoryPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {activeKpis.map((kpi) => {
           const Icon = kpi.icon;
-          return (
+          const isMarginKpi = kpi.label === 'Weighted Gross Margin';
+          const card = (
             <div
               key={kpi.label}
               className="glass-tier-1 rounded-[10px] p-4 flex flex-col justify-between gap-2.5"
@@ -752,10 +901,27 @@ export const InventoryPage: React.FC = () => {
                 <div className="text-[22px] font-semibold text-[#F3F4F6] tracking-tight tabular-nums leading-tight">
                   {kpi.value}
                 </div>
-                <div className="text-[11px] text-[#6B7280] tabular-nums mt-1">{kpi.sub}</div>
+                <div className="text-[11px] text-[#6B7280] tabular-nums mt-1">
+                  {kpi.label === 'Warehouse Valuation' ? (
+                    <PermissionGate permission="viewMargins" fallback={<span>Retail stock valuation</span>}>
+                      {kpi.sub}
+                    </PermissionGate>
+                  ) : (
+                    kpi.sub
+                  )}
+                </div>
               </div>
             </div>
           );
+
+          if (isMarginKpi) {
+            return (
+              <PermissionGate key={kpi.label} permission="viewMargins">
+                {card}
+              </PermissionGate>
+            );
+          }
+          return card;
         })}
       </div>
 
@@ -766,6 +932,7 @@ export const InventoryPage: React.FC = () => {
           rows={products}
           rowKey={(p) => p.id}
           columns={productColumns}
+          loading={loading}
           searchPlaceholder="Filter SKUs, product names, categories..."
           searchPredicate={(p, q) =>
             p.name.toLowerCase().includes(q) ||
@@ -811,6 +978,14 @@ export const InventoryPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setViewMode('bom')}
+                  className={`rounded-[5px] p-1.5 ${viewMode === 'bom' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#6B7280]'}`}
+                  title="BOM Tree View"
+                >
+                  <GitBranch className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setViewMode('grid')}
                   className={`rounded-[5px] p-1.5 ${viewMode === 'grid' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#6B7280]'}`}
                   title="Card Grid View"
@@ -849,12 +1024,16 @@ export const InventoryPage: React.FC = () => {
             </Button>
           )}
           customContent={
-            loading
-              ? (
-                <div className="glass-tier-1 rounded-[10px] p-10 text-center text-xs text-[#6B7280]">
-                  Loading inventory...
-                </div>
-              )
+            viewMode === 'bom'
+              ? () => (
+                  <ErpTreeTable
+                    title="Bill of Materials (BOM) Hierarchy"
+                    subtitle="Expand finished assemblies to inspect nested subcomponents and rolled-up BOM costs"
+                    nodes={bomTreeNodes}
+                    columns={bomColumns}
+                    onRowClick={(node) => setSelectedProduct(node.data.product)}
+                  />
+                )
               : viewMode === 'grid'
                 ? (filteredRows) => (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -1014,7 +1193,7 @@ export const InventoryPage: React.FC = () => {
         footer={
           selectedProduct && (
             <>
-              <Button variant="danger" size="sm" onClick={() => handleDeleteProduct(selectedProduct.id)}>
+              <Button variant="danger" size="sm" onClick={() => setPendingDeleteProduct(selectedProduct)}>
                 <Trash2 className="w-3.5 h-3.5" /> Delete
               </Button>
               <div className="flex items-center gap-2">
@@ -1065,12 +1244,14 @@ export const InventoryPage: React.FC = () => {
                   {formatCurrency(selectedProduct.unitPrice)}
                 </div>
               </div>
-              <div className="glass-tier-1-elevated rounded-[10px] p-3">
-                <div className="text-[11px] uppercase text-[#6B7280]">Unit Cost</div>
-                <div className="text-lg font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
-                  {formatCurrency(selectedProduct.costPrice)}
+              <PermissionGate permission="viewMargins">
+                <div className="glass-tier-1-elevated rounded-[10px] p-3">
+                  <div className="text-[11px] uppercase text-[#6B7280]">Unit Cost</div>
+                  <div className="text-lg font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
+                    {formatCurrency(selectedProduct.costPrice)}
+                  </div>
                 </div>
-              </div>
+              </PermissionGate>
               <div className="glass-tier-1-elevated rounded-[10px] p-3">
                 <div className="text-[11px] uppercase text-[#6B7280]">Current Quantity</div>
                 <div className="text-lg font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
@@ -1102,14 +1283,16 @@ export const InventoryPage: React.FC = () => {
                   {formatCurrency(selectedProduct.currentQuantity * selectedProduct.unitPrice)}
                 </span>
               </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-[#9CA3AF]">Unit Gross Margin</span>
-                <span className="font-mono font-medium text-[#F3F4F6] tabular-nums">
-                  {selectedProduct.unitPrice > 0
-                    ? `${(((selectedProduct.unitPrice - selectedProduct.costPrice) / selectedProduct.unitPrice) * 100).toFixed(1)}%`
-                    : '0.0%'}
-                </span>
-              </div>
+              <PermissionGate permission="viewMargins">
+                <div className="flex justify-between text-xs">
+                  <span className="text-[#9CA3AF]">Unit Gross Margin</span>
+                  <span className="font-mono font-medium text-[#F3F4F6] tabular-nums">
+                    {selectedProduct.unitPrice > 0
+                      ? `${(((selectedProduct.unitPrice - selectedProduct.costPrice) / selectedProduct.unitPrice) * 100).toFixed(1)}%`
+                      : '0.0%'}
+                  </span>
+                </div>
+              </PermissionGate>
             </div>
           </div>
         )}
@@ -1170,6 +1353,37 @@ export const InventoryPage: React.FC = () => {
               <div>
                 <label className="block mb-1">Minimum Quantity</label>
                 <input type="number" value={editingProduct.minimumQuantity ?? 0} onChange={(e) => setEditingProduct({ ...editingProduct, minimumQuantity: Number(e.target.value) })} />
+              </div>
+              <div>
+                <label className="block mb-1">BOM Parent Assembly</label>
+                <select
+                  value={editingProduct.bomParentId ?? ''}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      bomParentId: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                >
+                  <option value="">None (Top-level SKU)</option>
+                  {products
+                    .filter((p) => p.id !== editingProduct.id)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.sku} — {p.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1">Qty per Assembly</label>
+                <input
+                  type="number"
+                  min={1}
+                  disabled={!editingProduct.bomParentId}
+                  value={editingProduct.bomQuantity ?? 1}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, bomQuantity: Number(e.target.value) })}
+                />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.08]">
@@ -1241,6 +1455,16 @@ export const InventoryPage: React.FC = () => {
           </form>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteProduct)}
+        title={`Delete ${pendingDeleteProduct?.name || 'SKU'}?`}
+        description="This removes the item from active inventory. You can restore it immediately via the Undo toast."
+        confirmLabel="Delete SKU"
+        variant="danger"
+        loading={deletingProduct}
+        onConfirm={confirmDeleteProduct}
+        onCancel={() => setPendingDeleteProduct(null)}
+      />
     </div>
   );
 };

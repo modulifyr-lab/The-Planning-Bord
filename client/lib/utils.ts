@@ -2,17 +2,39 @@ export function cn(...classes: Array<string | false | null | undefined>): string
   return classes.filter(Boolean).join(' ');
 }
 
-export function formatCurrency(amount: number): string {
+let runtimeFiscalLocale = 'en-US';
+let runtimeFiscalCurrency = 'USD';
+
+export function setRuntimeFiscalFormat(locale?: string, currency?: string) {
+  if (locale && locale.trim()) runtimeFiscalLocale = locale.trim();
+  if (currency && currency.trim()) runtimeFiscalCurrency = currency.trim().toUpperCase();
+}
+
+export function getRuntimeFiscalFormat(): { locale: string; currency: string } {
+  return { locale: runtimeFiscalLocale, currency: runtimeFiscalCurrency };
+}
+
+export function formatCurrency(amount: number, currencyOverride?: string, localeOverride?: string): string {
   const n = Number(amount) || 0;
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2,
-  }).format(n);
+  const locale = localeOverride || runtimeFiscalLocale;
+  const currency = currencyOverride || runtimeFiscalCurrency;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: Math.abs(n) >= 1000 && Number.isInteger(n) ? 0 : 2,
+    }).format(n);
+  } catch {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2,
+    }).format(n);
+  }
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('en-US').format(Number(value) || 0);
+  return new Intl.NumberFormat(runtimeFiscalLocale || 'en-US').format(Number(value) || 0);
 }
 
 export function formatDateShort(dateStr?: string | null): string {

@@ -37,7 +37,7 @@
   "publish": [
     {
       "provider": "github",
-      "owner": "Mainali1",
+      "owner": "modulifyr-lab",
       "repo": "The-Planning-Bord"
     }
   ]

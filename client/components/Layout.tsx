@@ -28,7 +28,9 @@ import {
   Mail,
   Menu,
   MessageSquare,
+  Monitor,
   MonitorCheck,
+  Moon,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -40,6 +42,7 @@ import {
   ShieldAlert,
   ShoppingCart,
   SlidersHorizontal,
+  Sun,
   Target,
   Timer,
   Users,
@@ -52,7 +55,9 @@ import { api } from '../lib/api';
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
 import { getInitials } from '../lib/utils';
 import { CommandPalette } from './erp/CommandPalette';
+import { QuickScanModal } from './erp/QuickScanModal';
 import { Badge, Button } from './ui/Primitives';
+import { ToastProvider } from './ui/StateComponents';
 import type { NotificationItem } from '../../server/types';
 
 interface NavEntry {
@@ -114,13 +119,14 @@ export const AppShell: React.FC = () => {
     licenseLimits,
     user,
     logout,
-    toasts,
-    dismissToast,
     appVersion,
     updateStatus,
     checkingUpdates,
     checkForUpdates,
     showToast,
+    theme,
+    setTheme,
+    syncState,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -134,6 +140,7 @@ export const AppShell: React.FC = () => {
     }
   });
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [quickScanOpen, setQuickScanOpen] = useState(false);
   const [quickNewOpen, setQuickNewOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -176,8 +183,13 @@ export const AppShell: React.FC = () => {
         setProfileOpen(false);
       }
     };
+    const onOpenScan = () => setQuickScanOpen(true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('tpb:open-quick-scan', onOpenScan);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('tpb:open-quick-scan', onOpenScan);
+    };
   }, []);
 
   useEffect(() => {
@@ -403,8 +415,27 @@ export const AppShell: React.FC = () => {
                   <div className="text-xs font-medium text-[#F3F4F6] capitalize truncate">
                     {licenseTier || 'Enterprise'} Tier
                   </div>
-                  <div className="text-[11px] font-mono tabular-nums text-[#6B7280]">
-                    v{appVersion}
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-[#6B7280] mt-0.5">
+                    <span>v{appVersion}</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1 font-sans">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          syncState === 'synced'
+                            ? 'bg-emerald-400'
+                            : syncState === 'syncing'
+                              ? 'bg-amber-400'
+                              : 'bg-rose-400'
+                        }`}
+                      />
+                      <span>
+                        {syncState === 'synced'
+                          ? 'Synced'
+                          : syncState === 'syncing'
+                            ? 'Syncing'
+                            : 'Offline'}
+                      </span>
+                    </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -654,6 +685,37 @@ export const AppShell: React.FC = () => {
                     </span>
                     <span className="font-mono text-[10px] text-[#6B7280]">v{appVersion}</span>
                   </button>
+                  <div className="border-t border-white/[0.07] pt-1.5 px-2 pb-1">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                      Surface Theme
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 rounded-md border border-white/[0.08] bg-[#141820] p-0.5">
+                      {(
+                        [
+                          { id: 'dark', label: 'Obsidian', Icon: Moon },
+                          { id: 'light', label: 'Daylight', Icon: Sun },
+                          { id: 'system', label: 'Auto', Icon: Monitor },
+                        ] as const
+                      ).map(({ id, label, Icon }) => {
+                        const active = theme === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setTheme(id)}
+                            className={`flex items-center justify-center gap-1 rounded-[5px] py-1 text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'bg-[#222834] text-[#F3F4F6]'
+                                : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+                            }`}
+                          >
+                            <Icon className="w-3 h-3" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="border-t border-white/[0.07] pt-1">
                     <button
                       type="button"
@@ -684,28 +746,14 @@ export const AppShell: React.FC = () => {
         onClose={() => setCmdOpen(false)}
         onToggleSidebar={toggleCollapsed}
         onOpenUpdates={() => setUpdatesOpen(true)}
+        onOpenQuickScan={() => setQuickScanOpen(true)}
       />
 
-      {/* Toast Container */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            onClick={() => dismissToast(t.id)}
-            className={`glass-tier-2 rounded-[10px] px-3.5 py-2.5 text-xs font-medium cursor-pointer border-l-2 ${
-              t.type === 'error'
-                ? 'border-l-[#F87171] text-[#FCA5A5]'
-                : t.type === 'success'
-                  ? 'border-l-[#34D399] text-[#6EE7B7]'
-                  : t.type === 'warning'
-                    ? 'border-l-[#FBBF24] text-[#FDE68A]'
-                    : 'border-l-[#3B82F6] text-[#F3F4F6]'
-            }`}
-          >
-            {t.message}
-          </div>
-        ))}
-      </div>
+      {/* Quick Stock Adjust / Barcode Scan Modal */}
+      <QuickScanModal open={quickScanOpen} onClose={() => setQuickScanOpen(false)} />
+
+      {/* Bottom-right Toast Stack with Undo support */}
+      <ToastProvider />
 
       {/* Quick Help & Shortcuts Modal */}
       {helpOpen && (

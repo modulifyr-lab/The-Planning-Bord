@@ -5,6 +5,7 @@ import { api, formatCurrency } from '../lib/api';
 import { getInitials } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate, RestrictedNotice } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { GanttTimeline } from '../components/GanttTimeline';
 import type { Client, Employee, Project, ProjectMilestone, ProjectPhase, TaskItem } from '../../server/types';
@@ -20,6 +21,8 @@ export const ProjectsPage: React.FC = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [selectedId, setSelectedId] = useState<number | 'all'>(1);
+  const [pendingDeleteProject, setPendingDeleteProject] = useState<Project | null>(null);
+  const [deletingProject, setDeletingProject] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<Partial<Project>>({ status: 'Planning', startDate: '2026-12-15', endDate: '2027-02-28', budget: 50000 });
 
@@ -66,10 +69,25 @@ export const ProjectsPage: React.FC = () => {
     await load();
   };
 
-  const deleteProject = async (id: number) => {
-    await api(`/api/projects/${id}`, { method: 'DELETE' });
-    showToast('Project deleted', 'success');
-    await load();
+  const confirmDeleteProject = async () => {
+    if (!pendingDeleteProject) return;
+    const snapshot = { ...pendingDeleteProject };
+    setDeletingProject(true);
+    try {
+      await api(`/api/projects/${snapshot.id}`, { method: 'DELETE' });
+      setPendingDeleteProject(null);
+      await load();
+      showToast(`Deleted project "${snapshot.name}"`, 'info', {
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await api('/api/projects', { method: 'POST', body: JSON.stringify(snapshot) });
+          showToast(`Restored project "${snapshot.name}"`, 'success');
+          await load();
+        },
+      });
+    } finally {
+      setDeletingProject(false);
+    }
   };
 
   const selectedProject = (selectedId === 'all' ? projects[0] : projects.find((p) => p.id === selectedId)) || projects[0];
@@ -93,9 +111,11 @@ export const ProjectsPage: React.FC = () => {
               { id: 'team', label: 'Team' },
             ]}
           />
-          <Link to="/project-profitability" className="app-button-secondary">
-            <DollarSign className="w-3.5 h-3.5" /> Profitability
-          </Link>
+          <PermissionGate permission="viewMargins">
+            <Link to="/project-profitability" className="app-button-secondary">
+              <DollarSign className="w-3.5 h-3.5" /> Profitability
+            </Link>
+          </PermissionGate>
           <Button
             variant="primary"
             onClick={() => {
@@ -128,7 +148,7 @@ export const ProjectsPage: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        deleteProject(p.id);
+                        setPendingDeleteProject(p);
                       }}
                       className="text-[#6B7280] hover:text-[#F87171] p-1"
                     >
@@ -155,7 +175,9 @@ export const ProjectsPage: React.FC = () => {
                   })}
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-mono font-semibold tabular-nums text-[#F3F4F6]">{formatCurrency(p.budget)}</div>
+                  <PermissionGate permission="viewMargins">
+                    <div className="text-xs font-mono font-semibold tabular-nums text-[#F3F4F6]">{formatCurrency(p.budget)}</div>
+                  </PermissionGate>
                   <div className="text-[10px] font-mono text-[#6B7280]">{p.startDate} → {p.endDate}</div>
                 </div>
               </div>
@@ -221,6 +243,17 @@ export const ProjectsPage: React.FC = () => {
         </div>
       )}
 
+      <ConfirmDialog
+        open={Boolean(pendingDeleteProject)}
+        title={`Delete project "${pendingDeleteProject?.name}"?`}
+        description="Deleting this project removes it from active schedules. You can undo immediately via the notification toast."
+        confirmLabel="Delete Project"
+        variant="danger"
+        loading={deletingProject}
+        onConfirm={confirmDeleteProject}
+        onCancel={() => setPendingDeleteProject(null)}
+      />
+
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={saveProject} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
@@ -274,13 +307,23 @@ export const ProjectProfitabilityPage: React.FC = () => {
   ];
 
   return (
-    <ErpListReport
-      title="Project Profitability"
-      subtitle="Real-time margin analysis comparing budget vs. incurred cost"
-      rows={projects}
-      rowKey={(p) => p.id}
-      columns={columns}
-    />
+    <PermissionGate
+      permission="viewMargins"
+      fallback={
+        <RestrictedNotice
+          title="Financial Margins Restricted"
+          description="Project budgets, cost burn, and gross margin analysis require financial margin access."
+        />
+      }
+    >
+      <ErpListReport
+        title="Project Profitability"
+        subtitle="Real-time margin analysis comparing budget vs. incurred cost"
+        rows={projects}
+        rowKey={(p) => p.id}
+        columns={columns}
+      />
+    </PermissionGate>
   );
 };
 
@@ -288,15 +331,25 @@ export const TasksPage: React.FC = () => {
   const { showToast } = useApp();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<TaskItem | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Partial<TaskItem>>({ priority: 'medium', status: 'pending', dueDate: '2026-12-20' });
 
   const load = useCallback(async () => {
-    const [t, e] = await Promise.all([api<TaskItem[]>('/api/tasks'), api<Employee[]>('/api/employees')]);
-    setTasks(t);
-    setEmployees(e);
+    setLoading(true);
+    try {
+      const [t, e] = await Promise.all([api<TaskItem[]>('/api/tasks'), api<Employee[]>('/api/employees')]);
+      setTasks(t);
+      setEmployees(e);
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const toggleStatus = async (t: TaskItem) => {
     const next = t.status === 'completed' ? 'pending' : 'completed';
@@ -320,10 +373,25 @@ export const TasksPage: React.FC = () => {
     await load();
   };
 
-  const deleteTask = async (id: number) => {
-    await api(`/api/tasks/${id}`, { method: 'DELETE' });
-    showToast('Task deleted', 'success');
-    await load();
+  const confirmDeleteTask = async () => {
+    if (!pendingDeleteTask) return;
+    const snapshot = { ...pendingDeleteTask };
+    setDeletingTask(true);
+    try {
+      await api(`/api/tasks/${snapshot.id}`, { method: 'DELETE' });
+      setPendingDeleteTask(null);
+      await load();
+      showToast(`Deleted task "${snapshot.title}"`, 'info', {
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await api('/api/tasks', { method: 'POST', body: JSON.stringify(snapshot) });
+          showToast(`Restored "${snapshot.title}"`, 'success');
+          await load();
+        },
+      });
+    } finally {
+      setDeletingTask(false);
+    }
   };
 
   const columns: ErpColumn<TaskItem>[] = [
@@ -358,7 +426,7 @@ export const TasksPage: React.FC = () => {
           >
             Edit
           </Button>
-          <Button variant="ghost" size="xs" onClick={() => deleteTask(t.id)} className="text-[#F87171]">
+          <Button variant="ghost" size="xs" onClick={() => setPendingDeleteTask(t)} className="text-[#F87171]">
             <Trash2 className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -372,6 +440,7 @@ export const TasksPage: React.FC = () => {
         title="Task Management"
         subtitle="Stay on top of assignments, deadlines, and team priorities"
         rows={tasks}
+        loading={loading}
         rowKey={(t) => t.id}
         columns={columns}
         searchPlaceholder="Search tasks..."
@@ -387,6 +456,17 @@ export const TasksPage: React.FC = () => {
             setOpen(true);
           },
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteTask)}
+        title={`Delete task "${pendingDeleteTask?.title}"?`}
+        description="This removes the task from project schedules. You can undo immediately via the notification toast."
+        confirmLabel="Delete Task"
+        variant="danger"
+        loading={deletingTask}
+        onConfirm={confirmDeleteTask}
+        onCancel={() => setPendingDeleteTask(null)}
       />
 
       {open && (

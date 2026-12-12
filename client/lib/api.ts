@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { formatCurrency as formatFiscalCurrency } from './utils';
 
 export async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -14,12 +15,7 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export function formatCurrency(val: number | undefined | null): string {
-  const n = Number(val ?? 0);
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: n % 1 === 0 ? 0 : 2,
-  }).format(n);
+  return formatFiscalCurrency(Number(val ?? 0));
 }
 
 export function downloadCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
@@ -64,21 +60,21 @@ export function downloadPdf(options: PdfExportOptions) {
   const margin = 40;
   let cursorY = 42;
 
-  // Header band
-  doc.setFillColor(79, 70, 229);
+  // Header band (Steel Blue)
+  doc.setFillColor(59, 130, 246);
   doc.rect(0, 0, pageWidth, 8, 'F');
 
   if (options.companyName) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
-    doc.setTextColor(79, 70, 229);
+    doc.setTextColor(37, 99, 235);
     doc.text(options.companyName.toUpperCase(), margin, cursorY);
     cursorY += 18;
   }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.setTextColor(23, 37, 84);
+  doc.setTextColor(15, 23, 42);
   doc.text(options.title, margin, cursorY);
   cursorY += 16;
 
@@ -98,18 +94,18 @@ export function downloadPdf(options: PdfExportOptions) {
 
     items.forEach((item, idx) => {
       const x = margin + idx * (boxW + gap);
-      doc.setFillColor(244, 247, 255);
-      doc.setDrawColor(214, 222, 245);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
       doc.roundedRect(x, cursorY, boxW, boxH, 6, 6, 'FD');
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      doc.setTextColor(96, 113, 155);
+      doc.setTextColor(100, 116, 139);
       doc.text(item.label.toUpperCase(), x + 10, cursorY + 15);
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
-      doc.setTextColor(23, 37, 84);
+      doc.setTextColor(15, 23, 42);
       doc.text(String(item.value), x + 10, cursorY + 33);
     });
 
@@ -128,7 +124,7 @@ export function downloadPdf(options: PdfExportOptions) {
       if (index > 0) cursorY += 8;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
-      doc.setTextColor(23, 37, 84);
+      doc.setTextColor(15, 23, 42);
       doc.text(section.heading, margin, cursorY);
       cursorY += 8;
     }
@@ -148,13 +144,13 @@ export function downloadPdf(options: PdfExportOptions) {
         lineWidth: 0.25,
       },
       headStyles: {
-        fillColor: [79, 70, 229],
+        fillColor: [30, 41, 59],
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         fontSize: 8.5,
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 255],
+        fillColor: [248, 250, 252],
       },
     });
 

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Badge, Button } from '../ui/Primitives';
+import { EmptyState, TableSkeleton } from '../ui/StateComponents';
 
 export interface ErpColumn<T> {
   key: string;
@@ -56,6 +57,13 @@ interface ErpListReportProps<T> {
   bulkActions?: (selectedRows: T[], clearSelection: () => void) => React.ReactNode;
   onRowClick?: (row: T) => void;
   emptyMessage?: string;
+  loading?: boolean;
+  emptyState?: {
+    title?: string;
+    description?: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  };
   pageSize?: number;
   customContent?: React.ReactNode | ((filteredRows: T[]) => React.ReactNode);
 }
@@ -76,6 +84,8 @@ export function ErpListReport<T>({
   bulkActions,
   onRowClick,
   emptyMessage = 'No matching records found.',
+  loading = false,
+  emptyState,
   pageSize = 25,
   customContent,
 }: ErpListReportProps<T>) {
@@ -384,7 +394,9 @@ export function ErpListReport<T>({
       )}
 
       {/* Custom View (e.g. Grid or Gantt) OR Standard Engineered Glass Table */}
-      {customContent ? (
+      {loading ? (
+        <TableSkeleton rows={6} cols={Math.min(6, Math.max(3, visibleColumns.length))} />
+      ) : customContent ? (
         typeof customContent === 'function' ? customContent(filteredRows) : customContent
       ) : (
         <div className="glass-tier-1 rounded-[10px] overflow-hidden">
@@ -434,11 +446,25 @@ export function ErpListReport<T>({
               <tbody>
                 {pageRows.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={visibleColumns.length + 1}
-                      className="py-12 text-center text-[13px] text-[#6B7280]"
-                    >
-                      {emptyMessage}
+                    <td colSpan={visibleColumns.length + 1} className="p-0">
+                      <EmptyState
+                        title={emptyState?.title || emptyMessage}
+                        description={
+                          search || activeFilterChips.length > 0
+                            ? 'Try clearing active filters or broadening your search term.'
+                            : emptyState?.description || 'Create a new record to get started.'
+                        }
+                        secondaryActionLabel={
+                          search || activeFilterChips.length > 0 ? 'Clear Filters' : undefined
+                        }
+                        onSecondaryAction={() => {
+                          setSearch('');
+                          setFilterValues({});
+                          setPage(1);
+                        }}
+                        actionLabel={emptyState?.actionLabel || primaryAction?.label}
+                        onAction={emptyState?.onAction || primaryAction?.onClick}
+                      />
                     </td>
                   </tr>
                 ) : (

@@ -1,7 +1,7 @@
 {
   "name": "the-planning-bord",
   "version": "1.0.0",
-  "description": "",
+  "description": "Enterprise Resource Planning & Operations Platform",
   "main": "server.ts",
   "scripts": {
     "dev": "tsx server.ts",
@@ -11,16 +11,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Mainali1/The-Planning-Bord.git"
+    "url": "git+https://github.com/modulifyr-lab/The-Planning-Bord.git"
   },
   "keywords": [],
-  "author": "",
+  "author": "modulifyr-lab",
   "license": "ISC",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/Mainali1/The-Planning-Bord/issues"
+    "url": "https://github.com/modulifyr-lab/The-Planning-Bord/issues"
   },
-  "homepage": "https://github.com/Mainali1/The-Planning-Bord#readme",
+  "homepage": "https://github.com/modulifyr-lab/The-Planning-Bord#readme",
   "devDependencies": {
     "autoprefixer": "^10.4.23",
     "postcss": "^8.5.6",

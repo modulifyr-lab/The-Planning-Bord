@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build-and-release:
-    if: "!contains(github.event.head_commit.message, '[skip release]')"
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip release]') }}
     runs-on: windows-latest
 
     steps:
@@ -35,46 +35,91 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
 
       - name: Type-check and lint
         run: npm run lint
 
-      - name: Resolve release version
+      - name: Resolve release version and repository metadata
         id: meta
         shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version_bump }}
+          GITHUB_REF_FULL: ${{ github.ref }}
+          GITHUB_REF_SHORT: ${{ github.ref_name }}
+          GITHUB_RUN_NUM: ${{ github.run_number }}
+          GITHUB_REPO_FULL: ${{ github.repository }}
+          GITHUB_REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          $manual = "${{ github.event.inputs.version_bump }}".Trim()
-          if ($manual -ne "") {
-            $ver = $manual -replace '^v', ''
-          } elseif ("${{ github.ref }}" -like "refs/tags/v*") {
-            $ver = "${{ github.ref_name }}" -replace '^v', ''
-          } else {
-            $pkg = Get-Content package.json -Raw | ConvertFrom-Json
-            $parts = $pkg.version.Split('.')
-            $major = if ($parts.Length -ge 1) { $parts[0] } else { "1" }
-            $minor = if ($parts.Length -ge 2) { $parts[1] } else { "0" }
-            $ver = "$major.$minor.${{ github.run_number }}"
-          }
+          $ver = node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const manual = (process.env.INPUT_VERSION || "").trim();
+            let ver;
+            if (manual) {
+              ver = manual.replace(/^v/i, "");
+            } else if ((process.env.GITHUB_REF_FULL || "").startsWith("refs/tags/v")) {
+              ver = (process.env.GITHUB_REF_SHORT || "").replace(/^v/i, "");
+            } else {
+              const parts = String(pkg.version || "1.0.0").split(".");
+              const major = parts[0] || "1";
+              const minor = parts[1] || "0";
+              ver = `${major}.${minor}.${process.env.GITHUB_RUN_NUM}`;
+            }
+            const repo = process.env.GITHUB_REPO_FULL;
+            pkg.version = ver;
+            pkg.description = pkg.description || "Enterprise Resource Planning & Operations Platform";
+            pkg.author = pkg.author || process.env.GITHUB_REPO_OWNER || "modulifyr-lab";
+            pkg.repository = { type: "git", url: `git+https://github.com/${repo}.git` };
+            pkg.bugs = { url: `https://github.com/${repo}/issues` };
+            pkg.homepage = `https://github.com/${repo}#readme`;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
+            process.stdout.write(ver);
+          '
           $tag = "v$ver"
           Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
           Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
-          npm version $ver --no-git-tag-version --allow-same-version
 
       - name: Build frontend bundle
         run: npm run build
 
+      - name: Install Windows desktop packager
+        shell: pwsh
+        run: |
+          npm install --save --no-audit --no-fund electron-updater
+          npm install --no-save --no-audit --no-fund electron electron-builder esbuild
+
       - name: Bundle standalone backend server
         run: npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite
 
-      - name: Install Windows desktop packager
-        run: npm install --no-save electron electron-builder electron-updater
+      - name: Prune bundled build-time packages from runtime manifest
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const updaterVer = pkg.dependencies && pkg.dependencies["electron-updater"];
+            pkg.dependencies = updaterVer ? { "electron-updater": updaterVer } : {};
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
+          '
 
       - name: Build Windows .exe installer and portable executable
-        run: npx electron-builder --config electron-builder.json --win nsis portable --publish never
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npx electron-builder --config electron-builder.json --win nsis portable --publish never `
+            "-c.publish.provider=github" `
+            "-c.publish.owner=${{ github.repository_owner }}" `
+            "-c.publish.repo=${{ github.event.repository.name }}"
+          Get-ChildItem -Path release | Format-Table Name, Length
 
       - name: Generate release manifest
         shell: pwsh
@@ -83,6 +128,9 @@ jobs:
           $tag = "${{ steps.meta.outputs.tag }}"
           $installer = Get-ChildItem -Path release -Filter "*Setup*.exe" | Select-Object -First 1
           $portable = Get-ChildItem -Path release -Filter "*portable*.exe" | Select-Object -First 1
+          if (-not $installer -and -not $portable) {
+            throw "No .exe artifacts found in release/ directory."
+          }
           $manifest = @{
             version = $ver
             tagName = $tag
@@ -101,6 +149,7 @@ jobs:
           make_latest: true
           files: |
             release/*.exe
+            release/*.exe.blockmap
             release/latest*.yml
             release/latest.json
         env:

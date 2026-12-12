@@ -1,119 +1,70 @@
 # Contributing to The Planning Bord
 
-Thank you for your interest in contributing to The Planning Bord!
+Thank you for contributing to **The Planning Bord**!
 
-## Code of Conduct
-
-By participating in this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md). Please read it before contributing.
-
-## How Can I Contribute?
+## How to Contribute
 
 ### Reporting Bugs
-
-1. **Check existing issues** - Search to see if the bug has been reported
-2. **Create a new issue** - Use the bug report template
-3. **Include details**:
-   - Clear description
-   - Steps to reproduce
-   - Expected vs actual behavior
-   - Screenshots if applicable
-   - Your environment (OS, app version)
-
-### Suggesting Features
-
-1. **Search existing suggestions** - Avoid duplicates
-2. **Use feature request template** - Provide clear use case
-3. **Explain why** - How will this help users?
+1. Search existing issues before opening a new report.
+2. Include clear reproduction steps, expected vs. actual behavior, and whether you are running in Web mode or packaged Electron desktop mode.
 
 ### Pull Requests
+1. Fork the repository and create a feature branch (`git checkout -b feature/your-change`).
+2. Keep changes modular and aligned with the TypeScript + React + Express architecture.
+3. Verify compilation and type-checking (`npm run lint` and `npm run build`) before submitting.
+4. Commit using clear present-tense messages (e.g., `Add invoice credit note workflow`).
+   - Note: Pushing to `main` triggers the Windows `.exe` release workflow automatically unless `[skip release]` is included in the commit message.
 
-1. **Fork the repository**
-2. **Create a feature branch**:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. **Make your changes**
-4. **Write tests** if applicable
-5. **Commit with clear messages**:
-   ```bash
-   git commit -m "Add amazing feature"
-   ```
-6. **Push to your fork**:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-7. **Submit a Pull Request**
+---
 
 ## Development Setup
 
 ### Prerequisites
-
-- Node.js 18+
-- Rust (latest stable) with `cargo install tauri-cli --version "^2.0"`
-- .NET 8.0 SDK
-- PostgreSQL 14+ (for development)
-
-> **Note:** The first run will initialize the database automatically. Ensure PostgreSQL is running before `npm run tauri dev`.
+- **Node.js** 20+ (v22 recommended)
+- **npm** 10+
 
 ### Local Development
-
 ```bash
 # Clone the repository
-git clone https://github.com/the-planning-bord/the-planning-bord.git
-cd the-planning-bord
+git clone https://github.com/modulifyr-lab/The-Planning-Bord.git
+cd The-Planning-Bord
 
 # Install dependencies
 npm install
 
-# Run in development mode
-npm run tauri dev
+# Run Express + Vite development server on http://localhost:3000
+npm run dev
 ```
 
-### Running Tests
-
-> **Important:** Always run tests before submitting a Pull Request. Both Rust and .NET test suites must pass.
-
+### Verification Commands
+Always ensure both commands pass with zero errors before opening a PR:
 ```bash
-# Rust tests (backend logic, DB operations, GL posting)
-cd src-tauri
-cargo test
+# TypeScript check
+npm run lint
 
-# .NET tests (frontend services, Blazor components)
-cd src
-dotnet test
+# Production Vite build check
+npm run build
 ```
 
-If you add a new module (model + service + page), include at least a smoke test for the service layer in both Rust and C#.
+---
 
-## Style Guides
+## Architecture & Coding Conventions
 
-### Code Style
+- **Frontend (`client/`):**
+  - Functional React components with TypeScript and hooks.
+  - Styling strictly uses Tailwind CSS utilities and CSS design tokens in `client/styles.css` (`DESIGN.md` — **Sleek Obsidian Glass** & **Crisp Daylight**).
+  - Do not use native OS emojis in UI chrome; use `lucide-react` icons (`size={16}`, `strokeWidth={1.75}`).
+  - Reuse shared ERP floorplans (`ErpListReport`, `ErpObjectPage`, `ErpDrawer`) and specialized views (`ErpTreeTable`, `ErpKanbanBoard`, `ErpTimelineGrid`, `ErpLineItemGrid`, `DocumentPrintModal`, `QuickScanModal`).
+  - Gate sensitive actions and margin figures with `<PermissionGate />`, confirm irreversible actions with `<ConfirmDialog />`, and use `showToast(..., { actionLabel: 'Undo', onAction })` where undo makes sense.
+- **Backend (`server.ts`, `server/`):**
+  - Define shared request/response and entity interfaces in `server/types.ts`.
+  - Log business mutations via `logAudit(...)` so audit trails and the `/api/activity/stream` SSE feed stay in sync.
+- **Desktop (`electron/`):**
+  - Keep preload APIs strictly context-isolated (`contextIsolation: true`, `nodeIntegration: false`).
 
-- **Rust**: Follow `rustfmt` formatting
-- **C#**: Follow standard .NET conventions
-- **Blazor**: Use Razor best practices
-- **JavaScript**: Use ES6+ patterns
+---
 
-### Git Commit Messages
-
-- Use present tense ("Add feature" not "Added feature")
-- Use 50 characters or less for subject
-- Reference issues in body: "Closes #123"
-
-### Documentation
-
-- Update docs for any changed functionality
-- Add comments for complex code
-- Keep README.md updated
-
-## Recognition
-
-Contributors will be listed in our README.md and on our website.
-
-## Questions?
-
-- Open a discussion in GitHub Discussions
-- Email: support@theplanningbord.com
-- Check our documentation at https://theplanningbord.com/docs
-
-We appreciate all contributions, whether big or small!
+## Commit Message Style
+- Use present tense (`Add role permissions matrix`, `Fix invoice line item tax`).
+- Keep subject lines concise (≤ 50–72 characters).
+- Include `[skip release]` only for documentation-only or CI housekeeping commits to `main` when a Windows `.exe` build is not needed.

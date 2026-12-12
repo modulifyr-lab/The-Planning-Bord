@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileText, Play, Plus, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Download, FileText, Play, Plus, Send, X } from 'lucide-react';
 import { api, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate, TableSkeleton } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import type {
   ApprovalItem,
@@ -24,6 +25,7 @@ import type {
 export const AssetsPage: React.FC = () => {
   const { showToast } = useApp();
   const [assets, setAssets] = useState<AssetItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Partial<AssetItem>>({
     category: 'IT Infrastructure',
@@ -33,7 +35,14 @@ export const AssetsPage: React.FC = () => {
     status: 'Active',
   });
 
-  const load = useCallback(async () => setAssets(await api<AssetItem[]>('/api/assets')), []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setAssets(await api<AssetItem[]>('/api/assets'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   useEffect(() => {
     load();
   }, [load]);
@@ -108,6 +117,7 @@ export const AssetsPage: React.FC = () => {
         rows={assets}
         rowKey={(a) => a.id}
         columns={columns}
+        loading={loading}
         searchPlaceholder="Search asset, serial, or location..."
         primaryAction={{ label: 'Register Asset', onClick: () => setOpen(true) }}
       />
@@ -151,11 +161,17 @@ export const SlaTrackingPage: React.FC = () => {
   const { showToast } = useApp();
   const [slas, setSlas] = useState<SlaRecord[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [s, c] = await Promise.all([api<SlaRecord[]>('/api/slas'), api<Client[]>('/api/clients')]);
-    setSlas(s);
-    setClients(c);
+    setLoading(true);
+    try {
+      const [s, c] = await Promise.all([api<SlaRecord[]>('/api/slas'), api<Client[]>('/api/clients')]);
+      setSlas(s);
+      setClients(c);
+    } finally {
+      setLoading(false);
+    }
   }, []);
   useEffect(() => {
     load();
@@ -231,6 +247,7 @@ export const SlaTrackingPage: React.FC = () => {
       rows={slas}
       rowKey={(s) => s.id}
       columns={columns}
+      loading={loading}
       searchPlaceholder="Search ticket, subject, or client..."
       savedViews={[
         { id: 'all', label: 'All', predicate: () => true },
@@ -286,7 +303,7 @@ export const CalendarPage: React.FC = () => {
 };
 
 export const ReportsPage: React.FC = () => {
-  const { showToast, companyName } = useApp();
+  const { showToast, companyName, hasPermission } = useApp();
   const [summary, setSummary] = useState<any>(null);
 
   useEffect(() => {
@@ -361,14 +378,16 @@ export const ReportsPage: React.FC = () => {
             Financial, operational, and inventory performance exports.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={exportSummaryCsv} disabled={!summary}>
-            <Download className="w-3.5 h-3.5" /> Export Summary CSV
-          </Button>
-          <Button variant="primary" onClick={exportSummaryPdf} disabled={!summary}>
-            <FileText className="w-3.5 h-3.5" /> Export Summary PDF
-          </Button>
-        </div>
+        {hasPermission('exportData') && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={exportSummaryCsv} disabled={!summary}>
+              <Download className="w-3.5 h-3.5" /> Export Summary CSV
+            </Button>
+            <Button variant="primary" onClick={exportSummaryPdf} disabled={!summary}>
+              <FileText className="w-3.5 h-3.5" /> Export Summary PDF
+            </Button>
+          </div>
+        )}
       </div>
 
       {summary && (
@@ -472,21 +491,72 @@ export const OperationsPage: React.FC<{
   const [msgForm, setMsgForm] = useState({ recipient: 'Anita Sharma', subject: '', body: '' });
   const [complaintText, setComplaintText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [rejectApprovalTarget, setRejectApprovalTarget] = useState<ApprovalItem | null>(null);
+  const [rejectApprovalLoading, setRejectApprovalLoading] = useState(false);
+
+  // Live Activity Feed state
+  const [liveLogs, setLiveLogs] = useState<AuditLogItem[]>([]);
+  const [streamConnected, setStreamConnected] = useState(false);
+  const [activityCategory, setActivityCategory] = useState<string>('All');
+  const [noteText, setNoteText] = useState('');
+  const [noteCategory, setNoteCategory] = useState('Workspace');
 
   const load = useCallback(async () => {
-    setOps(await api<OperationsPayload>('/api/operations'));
+    const data = await api<OperationsPayload>('/api/operations');
+    setOps(data);
+    setLiveLogs(data.auditLogs);
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (section !== 'activity-feed') return;
+    const es = new EventSource('/api/activity/stream');
+    es.onopen = () => setStreamConnected(true);
+    es.onerror = () => setStreamConnected(false);
+    es.addEventListener('init', (ev) => {
+      try {
+        const items = JSON.parse((ev as MessageEvent).data) as AuditLogItem[];
+        setLiveLogs((prev) => {
+          const seen = new Set(items.map((i) => i.id));
+          return [...items, ...prev.filter((p) => !seen.has(p.id))];
+        });
+        setStreamConnected(true);
+      } catch {
+        // ignore parse errors
+      }
+    });
+    es.addEventListener('activity', (ev) => {
+      try {
+        const entry = JSON.parse((ev as MessageEvent).data) as AuditLogItem;
+        setLiveLogs((prev) => (prev.some((p) => p.id === entry.id) ? prev : [entry, ...prev]));
+      } catch {
+        // ignore parse errors
+      }
+    });
+    return () => {
+      es.close();
+      setStreamConnected(false);
+    };
+  }, [section]);
+
+  const activityCategories = useMemo(() => {
+    const set = new Set<string>(['All']);
+    liveLogs.forEach((l) => {
+      if (l.category) set.add(l.category);
+    });
+    return Array.from(set);
+  }, [liveLogs]);
+
+  const filteredActivity = useMemo(() => {
+    if (activityCategory === 'All') return liveLogs;
+    return liveLogs.filter((l) => l.category === activityCategory);
+  }, [liveLogs, activityCategory]);
+
   if (!ops && section !== 'help' && section !== 'feedback') {
-    return (
-      <div className="glass-tier-1 rounded-[10px] p-8 text-center text-xs text-[#9CA3AF]">
-        Loading operational data...
-      </div>
-    );
+    return <TableSkeleton rows={6} cols={5} />;
   }
 
   if (section === 'workflows' && ops) {
@@ -557,44 +627,71 @@ export const OperationsPage: React.FC<{
         align: 'right',
         render: (a) =>
           a.status === 'Pending' ? (
-            <div className="inline-flex items-center gap-1.5">
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={async () => {
-                  await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Approved' }) });
-                  showToast('Approved', 'success');
-                  load();
-                }}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="danger"
-                size="xs"
-                onClick={async () => {
-                  await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Rejected' }) });
-                  showToast('Rejected', 'info');
-                  load();
-                }}
-              >
-                Reject
-              </Button>
-            </div>
+            <PermissionGate permission="approveRecords" fallback={<span className="text-xs text-[#6B7280]">Restricted</span>}>
+              <div className="inline-flex items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={async () => {
+                    await api(`/api/approvals/${a.id}`, { method: 'PUT', body: JSON.stringify({ status: 'Approved' }) });
+                    showToast('Approved', 'success');
+                    load();
+                  }}
+                >
+                  Approve
+                </Button>
+                <Button
+                  variant="danger"
+                  size="xs"
+                  onClick={() => setRejectApprovalTarget(a)}
+                >
+                  Reject
+                </Button>
+              </div>
+            </PermissionGate>
           ) : (
             <span className="text-xs text-[#6B7280]">Reviewed</span>
           ),
       },
     ];
     return (
-      <ErpListReport
-        title="Approvals"
-        subtitle="Review pending procurement and expense requests."
-        rows={ops.approvals}
-        rowKey={(a) => a.id}
-        columns={approvalColumns}
-        searchPlaceholder="Search approvals..."
-      />
+      <>
+        <ErpListReport
+          title="Approvals"
+          subtitle="Review pending procurement and expense requests."
+          rows={ops.approvals}
+          rowKey={(a) => a.id}
+          columns={approvalColumns}
+          searchPlaceholder="Search approvals..."
+        />
+        <ConfirmDialog
+          open={Boolean(rejectApprovalTarget)}
+          title="Reject Approval Request?"
+          description={
+            rejectApprovalTarget
+              ? `Reject "${rejectApprovalTarget.title}" requested by ${rejectApprovalTarget.requester} (${formatCurrency(rejectApprovalTarget.amount)})?`
+              : ''
+          }
+          confirmLabel="Reject Request"
+          loading={rejectApprovalLoading}
+          onCancel={() => setRejectApprovalTarget(null)}
+          onConfirm={async () => {
+            if (!rejectApprovalTarget) return;
+            setRejectApprovalLoading(true);
+            try {
+              await api(`/api/approvals/${rejectApprovalTarget.id}`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: 'Rejected' }),
+              });
+              showToast('Approval rejected', 'info');
+              setRejectApprovalTarget(null);
+              await load();
+            } finally {
+              setRejectApprovalLoading(false);
+            }
+          }}
+        />
+      </>
     );
   }
 
@@ -687,24 +784,97 @@ export const OperationsPage: React.FC<{
 
   if (section === 'activity-feed' && ops) {
     return (
-      <div className="space-y-5">
-        <div>
-          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Activity Feed</h1>
-          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Real-time workspace audit and collaboration stream.</p>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Activity Feed</h1>
+            <p className="text-[13px] text-[#9CA3AF] mt-0.5">Real-time workspace audit and collaboration stream.</p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-white/[0.08] bg-[#141820] text-xs font-medium text-[#9CA3AF]">
+            <span className={`w-2 h-2 rounded-full ${streamConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            {streamConnected ? 'Live Stream Connected' : 'Connecting...'}
+          </div>
         </div>
-        <div className="glass-tier-1 rounded-[10px] divide-y divide-white/[0.06]">
-          {ops.auditLogs.map((l) => (
-            <div key={l.id} className="px-4 py-3 flex justify-between items-center gap-4">
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-[#F3F4F6]">
-                  {l.userName} <span className="text-[#60A5FA] mx-1">{l.action}</span>{' '}
-                  <span className="font-mono text-xs text-[#9CA3AF]">{l.entity}</span>
-                </div>
-                <div className="text-xs text-[#9CA3AF] truncate mt-0.5">{l.details}</div>
-              </div>
-              <span className="font-mono text-xs text-[#6B7280] tabular-nums shrink-0">{l.createdAt}</span>
-            </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!noteText.trim()) return;
+            await api('/api/activity', {
+              method: 'POST',
+              body: JSON.stringify({
+                userName: user?.fullName || 'Team Member',
+                action: 'NOTE',
+                category: noteCategory,
+                entity: 'Team Update',
+                details: noteText.trim(),
+              }),
+            });
+            setNoteText('');
+            showToast('Activity note posted', 'success');
+          }}
+          className="glass-tier-1 rounded-[10px] p-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5"
+        >
+          <select
+            value={noteCategory}
+            onChange={(e) => setNoteCategory(e.target.value)}
+            className="w-full sm:w-40"
+          >
+            <option value="Workspace">Workspace</option>
+            <option value="Inventory">Inventory</option>
+            <option value="Finance">Finance</option>
+            <option value="Sales Orders">Sales Orders</option>
+            <option value="Projects">Projects</option>
+          </select>
+          <input
+            placeholder="Post a real-time team update or shift handoff note..."
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            className="flex-1 min-w-0"
+          />
+          <Button type="submit" variant="primary" className="shrink-0">
+            <Send className="w-3.5 h-3.5" /> Post Update
+          </Button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activityCategories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setActivityCategory(cat)}
+              className={`h-7 px-2.5 rounded-md text-xs font-medium border transition-colors ${
+                activityCategory === cat
+                  ? 'border-[#3B82F6]/60 bg-[#3B82F6]/15 text-[#F3F4F6]'
+                  : 'border-white/[0.08] bg-[#141820] text-[#9CA3AF] hover:text-[#F3F4F6]'
+              }`}
+            >
+              {cat}
+            </button>
           ))}
+        </div>
+
+        <div className="glass-tier-1 rounded-[10px] divide-y divide-white/[0.06]">
+          {filteredActivity.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-[#9CA3AF]">
+              No activity entries in this category.
+            </div>
+          ) : (
+            filteredActivity.map((l) => (
+              <div key={l.id} className="px-4 py-3 flex justify-between items-center gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-[#F3F4F6]">
+                    <span>{l.userName}</span>
+                    <Badge tone="info">{l.action}</Badge>
+                    <span className="font-mono text-xs text-[#9CA3AF]">{l.entity}</span>
+                    <Badge tone="neutral">{l.category}</Badge>
+                  </div>
+                  <div className="text-xs text-[#9CA3AF] truncate mt-0.5">{l.details}</div>
+                </div>
+                <span className="font-mono text-xs text-[#6B7280] tabular-nums shrink-0">{l.createdAt}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );
@@ -828,23 +998,35 @@ export const OperationsPage: React.FC<{
       <div className="max-w-3xl space-y-5">
         <div>
           <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Help &amp; Documentation</h1>
-          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Guides for inventory, projects, finance, and administration.</p>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Guides for inventory, document workflows, finance safeguards, and workspace administration.</p>
         </div>
         <div className="glass-tier-1 rounded-[10px] p-5 space-y-4 text-[13px] text-[#9CA3AF]">
           <p>
-            <strong className="text-[#F3F4F6]">Inventory &amp; Procurement:</strong> Track stock levels, sell items directly from the
-            Inventory grid, review 30-day velocity recommendations, and receive Purchase Orders to replenish stock automatically.
+            <strong className="text-[#F3F4F6]">Inventory, BOM &amp; Quick Scan:</strong> Track stock levels, inspect parent-child Bill of Materials trees with rolled-up costs, or trigger{' '}
+            <strong className="text-[#F3F4F6]">Quick Stock Adjust / Barcode Scan</strong> from Inventory or the Command Palette to update quantities with instant audit logging.
           </p>
           <p>
-            <strong className="text-[#F3F4F6]">Projects &amp; Profitability:</strong> Switch between card overview, Gantt timeline,
-            tasks, and team views, or inspect budget-vs-spent margins.
+            <strong className="text-[#F3F4F6]">Document Flow &amp; Printable A4 PDFs:</strong> Convert Quotes to Sales Orders, generate Invoices in one click, and follow smart chip links across Quote &harr; Order &harr; Client &harr; Invoice. Click <strong className="text-[#F3F4F6]">Print / PDF</strong> on any Quote, Purchase Order, or Invoice to preview a clean A4 layout using your Company Legal Profile.
+          </p>
+          <p>
+            <strong className="text-[#F3F4F6]">Immutable Posted Safeguards &amp; General Ledger:</strong> Posted, Paid, Received, and Invoiced records lock fields against silent edits—use <strong className="text-[#F3F4F6]">Reopen</strong>, <strong className="text-[#F3F4F6]">Issue Credit Note</strong>, or balanced multi-line GL <strong className="text-[#F3F4F6]">Reversals</strong> for full audit traceability.
+          </p>
+          <p>
+            <strong className="text-[#F3F4F6]">Projects, Capacity &amp; CRM:</strong> Manage project Gantt schedules and dependencies, spot &gt;100% staff overbooking on the 14-day Resource Planning timeline, and drag deals across CRM Pipeline stages.
+          </p>
+          <p>
+            <strong className="text-[#F3F4F6]">Fiscal, RBAC &amp; Display Themes:</strong> Configure Company Legal Profile, currency/locale formatting, and the Role Permissions Matrix under <strong className="text-[#F3F4F6]">Settings</strong>. Switch between <strong className="text-[#F3F4F6]">Obsidian Dark</strong> and <strong className="text-[#F3F4F6]">Daylight</strong> modes from the top-right User Profile menu.
           </p>
           <p>
             <strong className="text-[#F3F4F6]">Keyboard Shortcuts:</strong> Press{' '}
             <kbd className="px-1.5 py-0.5 rounded bg-[#141820] border border-white/[0.12] font-mono text-xs text-[#F3F4F6]">
               Ctrl / Cmd + K
             </kbd>{' '}
-            anywhere to open the Command Palette, or{' '}
+            anywhere to open the Command Palette,{' '}
+            <kbd className="px-1.5 py-0.5 rounded bg-[#141820] border border-white/[0.12] font-mono text-xs text-[#F3F4F6]">
+              Tab / Enter
+            </kbd>{' '}
+            to add lines in order/journal grids, or{' '}
             <kbd className="px-1.5 py-0.5 rounded bg-[#141820] border border-white/[0.12] font-mono text-xs text-[#F3F4F6]">
               [
             </kbd>{' '}

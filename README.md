@@ -1,294 +1,150 @@
-# The Planning Bord
+# The Planning Bord (ApexTek ERP)
 
-The Planning Bord is a comprehensive, enterprise-grade ERP (Enterprise Resource Planning) desktop application designed for modern businesses. Built with a **Hybrid Desktop Architecture**, it combines the performance and security of **Rust (Tauri)** with the rich, interactive UI of **Blazor WebAssembly (C#)**.
+**The Planning Bord** is an enterprise-grade ERP (Enterprise Resource Planning) web and desktop application designed for modern product, service, and hybrid organizations. Built with a **TypeScript Full-Stack & Electron Desktop Architecture**, it pairs a high-density **React 19 + Vite + Tailwind CSS** interface (**Sleek Obsidian Glass** & **Crisp Daylight** themes) with an **Express REST + SSE backend** (`server.ts`) and automated Windows `.exe` desktop packaging via **Electron Builder** and **GitHub Releases**.
+
+---
 
 ## Key Features
 
-### Inventory & Supply Chain
-- **Advanced Inventory Control:** Real-time stock tracking with batch management
-- **Bill of Materials (BOM):** Define complex product structures for manufacturing
-- **Velocity Reporting:** Intelligent reorder recommendations
-- **Purchase Orders:** Streamlined procurement process
-- **Tools Management:** Track company equipment and assignments
+### Executive Dashboard & Business Intelligence
+- **Customizable KPI Cards:** Reorderable KPI summary grid tracking Total Revenue, Active Projects, Inventory Valuation/Levels, Net Profit, Low Stock alerts, Utilization, and Sales Pipeline.
+- **Financial Trend Analytics:** Interactive monthly Revenue, Expense, and Net Profit trend charts powered by Recharts.
+- **Needs Attention Queue & Live Activity Stream:** Real-time action queue and live operational event stream (`/api/activity/stream` via SSE).
 
-### Human Resources
-- **Employee Management:** Comprehensive staff records and RBAC
-- **Time Tracking:** Clock-in/out with late/early detection
-- **Attendance Records:** Detailed history of work hours
+### Inventory, Manufacturing & Supply Chain
+- **Inventory & Velocity Control:** Real-time stock tracking, reorder alerts, 30-day velocity calculations, and cost/margin visibility gated by RBAC (`viewMargins`).
+- **Quick Stock Adjust / Barcode Scan (`Ctrl/Cmd + K`):** Instant SKU/barcode lookup and stock-in/out adjustment modal with audit logging and Undo support.
+- **Bill of Materials (BOM) Tree (`<ErpTreeTable />`):** Expandable parent-child assembly hierarchy with rolled-up BOM costs.
+- **Suppliers & Performance Scorecard:** Vendor directory with monthly on-time delivery vs. quality trend charts and composite reliability scoring.
+- **Purchase Orders (`<ErpObjectPage />` + `<ErpLineItemGrid />`):** Multi-line PO editor, A4 Printable PDF preview, receipt workflow with automatic stock replenishment, and locked `Received` state with controlled `Reopen`.
+- **Sales Orders:** Linked Quote → Sales Order → Invoice document flow chips, line-item editing, and one-click invoice generation.
 
-### Project Management & Services
-- **Project Planning:** Timeline visualization and task management
-- **Resource Planning:** Allocate staff and tools to projects
-- **Project Profitability:** Real-time financial analysis
-- **Service Management:** Track service offerings
+### Finance & General Ledger
+- **Invoices & Credit Notes:** Full `<ErpObjectPage />` lifecycle (`Draft → Pending → Paid / Credit Note`), immutable posted lock banner, `Reopen` and `Issue Credit Note` reversal workflows, aging buckets, and A4 PDF print layout.
+- **Chart of Accounts (`<ErpTreeTable />`):** Expandable GL account hierarchy grouped by Asset, Liability, Equity, Revenue, and Expense.
+- **General Ledger & Balanced Journal Entries (`ErpJournalLineGrid`):** Multi-line debit/credit editor enforcing balanced totals before posting, plus one-click audited `Reverse` entries.
+- **Offline CSV & PDF Exports:** Client-side CSV and formatted `jsPDF` tabular reports across Executive Reports, Finance, and Inventory.
 
-### Finance & Sales
-- **General Ledger:** Double-entry bookkeeping
-- **Sales Orders:** Quote to delivery workflow
-- **Invoicing:** Automated invoice generation
-- **Financial Reporting:** Cash flow and profitability analysis
+### Projects, Services & Resource Management
+- **Projects & Interactive Gantt Timeline:** Project cards, interactive Gantt schedule with task dependencies (`dependsOnTaskIds`) and critical-path indicators, plus Project Profitability analysis (margin-gated).
+- **Resource Planning (`<ErpTimelineGrid />`):** 14-day horizontal staff capacity allocation grid highlighting >100% overbooked team members alongside an editable matrix view.
+- **Quotes, Contracts & Services:** Service catalog, SLA tracking, contract renewal tracking, and multi-line Quote builder with one-click conversion to Sales Order.
+- **CRM Pipeline (`<ErpKanbanBoard />`):** Drag-and-drop deal stages (`Lead → Qualified → Proposal → Negotiation → Won / Lost`) with stage counts and pipeline value rollups.
 
-### CRM & Client Relations
-- **Client Management:** Centralized customer database
-- **Quotes & Contracts:** Generate quotes and manage contracts
-- **CRM Pipeline:** Visual Kanban sales funnel tracking leads from prospect to closed
-- **SLA Tracking:** Monitor response and resolution times against service agreements
-- **Supplier Management:** Vendor database and purchase orders
+### HR, Operations & Administration
+- **Employees, Invites & Leave Approvals:** Directory (list & card grid), onboarding invite tokens, leave request approvals with `ConfirmDialog` safeguards, and attendance clock-in/out.
+- **Enterprise Operations:** Workflows, Approvals queue, Scheduled Tasks, Complaints, Internal Messages, Notifications, Integrations, and a live SSE Activity Feed with category filters and inline notes.
+- **Settings & RBAC Matrix:** Company Legal Profile (printed on A4 PDFs), Fiscal & Currency localization (`Intl.NumberFormat`), interactive Role Permissions Matrix (`CEO`, `Manager`, `Finance`, `Employee` × 8 capabilities), Feature Toggles, Audit Logs, and Software Auto-Updater.
 
-### Calendar & Scheduling
-- **Calendar View:** Shared schedule aggregating project milestones, attendance, tasks, and contract renewals
+### Ergonomics, Safety & Desktop Packaging
+- **Display Themes:** Instant switching between **Obsidian Dark** (`#090B0F`), **Crisp Daylight** light mode, and **System** polarity, plus 6 accent palettes.
+- **Command Palette (`Ctrl/Cmd + K`):** Fast module navigation, Quick Stock Scan trigger, and workspace actions.
+- **State Safeguards:** `<ConfirmDialog />` for destructive actions, bottom-right `<ToastProvider />` with one-click Undo restoration, `<PermissionGate />` RBAC boundaries, and a sidebar workspace sync indicator (`Synced` / `Syncing` / `Offline`).
+- **Automated Windows Releases & In-App Updater:** Pushing to `main` or tagging `v*` runs `.github/workflows/release.yml` to build both an NSIS `.exe` installer and a portable `.exe`, with built-in update checking (`electron-updater` + GitHub Releases API) inside **Settings → Software Updates**.
 
-### Asset Management
-- **Asset Tracking:** Monitor company equipment, vehicles, and IT assets with depreciation
-- **Maintenance Schedules:** Link asset upkeep to scheduled tasks
-
-### License System
-Three tiers to match your business needs:
-- **Single:** For solo users (1 user, 75 products, 5 clients)
-- **Professional:** For growing teams (100 users, 250 products, email support)
-- **Enterprise:** For large organizations (unlimited users, dashboard, audit logs)
+---
 
 ## Tech Stack
 
-| Component | Technology |
-|:----------|:-----------|
-| Frontend | Blazor WebAssembly (.NET 8) |
-| Styling | Tailwind CSS |
-| Backend | Rust (Tauri v2) |
-| Database | PostgreSQL |
-| Auth | JWT + Sessions |
-| Desktop | Tauri v2 (Windows, macOS, Linux) |
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend UI** | React 19, TypeScript, React Router DOM v7, Vite 8 |
+| **Styling & Design** | Tailwind CSS v3 + CSS Custom Properties (`DESIGN.md`) |
+| **Charts & Icons** | Recharts, Lucide React |
+| **PDF / Export** | `jsPDF` + `jspdf-autotable`, CSV exporter, A4 `<DocumentPrintModal />` |
+| **Backend Server** | Node.js 22+, Express 5 (`tsx server.ts` in dev, `esbuild` bundle in desktop) |
+| **Realtime Stream** | Server-Sent Events (`/api/activity/stream`) |
+| **Desktop Shell** | Electron + `electron-builder` + `electron-updater` |
 
-## Prerequisites
+---
 
-- **Node.js** (v18+)
-- **Rust** (Latest Stable)
-- **.NET 8.0 SDK**
-- **PostgreSQL** (v14+)
-- **VS Code** or **Visual Studio 2022**
+## Project Layout
+
+```text
+The-Planning-Bord/
+├── client/
+│   ├── components/
+│   │   ├── erp/              # ErpListReport, ErpObjectPage, ErpDrawer, ErpTreeTable,
+│   │   │                     # ErpKanbanBoard, ErpTimelineGrid, ErpLineItemGrid,
+│   │   │                     # CommandPalette, DocumentPrintModal, QuickScanModal
+│   │   ├── ui/               # Primitives, StateComponents (ConfirmDialog, PermissionGate, Toast)
+│   │   └── Layout.tsx        # App shell, navigation rail, sync status, profile menu
+│   ├── context/
+│   │   └── AppContext.tsx    # Auth, RBAC, fiscal format, theme/accent, toasts, updater
+│   ├── lib/                  # api.ts, utils.ts, desktop.ts
+│   ├── pages/                # 11 modular domain page files (Dashboard, Inventory, Finance, etc.)
+│   └── styles.css            # Light/dark CSS variables, 2-tier glass utilities
+├── server/
+│   ├── store.ts              # Seeded in-memory ERP state & default RBAC/fiscal profiles
+│   └── types.ts              # Shared TypeScript interfaces across client & server
+├── electron/
+│   ├── main.cjs              # Desktop window, dynamic local port, embedded server, auto-updater
+│   └── preload.cjs           # Context-isolated IPC bridge for desktopUpdater
+├── .github/workflows/
+│   └── release.yml           # Windows NSIS + portable .exe automated GitHub Release pipeline
+├── seed/                     # CSV seed assets
+├── resources/                # Desktop app icons
+├── server.ts                 # Express API + SSE + Vite dev middleware / prod static host
+├── DESIGN.md                 # Sleek Obsidian Glass & Daylight design system spec
+├── CLOUD_DEPLOY.md           # Cloud & container hosting guide
+├── CONTRIBUTING.md           # Development & contribution guidelines
+└── planning_board_analysis.md # Detailed module & architecture audit
+```
+
+---
 
 ## Quick Start
 
-### 1. Clone and Install
+### Prerequisites
+- **Node.js** v20+ (v22 recommended)
+- **npm** v10+
+
+### 1. Install Dependencies
 ```bash
-git clone <repository-url>
+git clone https://github.com/modulifyr-lab/The-Planning-Bord.git
 cd The-Planning-Bord
 npm install
 ```
 
-### 2. Run Development
+### 2. Run in Development
 ```bash
-npm run tauri dev
+npm run dev
+```
+This starts the Express backend with Vite middleware attached on `http://localhost:3000`.
+
+### 3. Type-Check & Build Production Bundle
+```bash
+npm run lint
+npm run build
+npm run start
 ```
 
-### 3. First Setup
-1. Choose your role (CEO/Employee/Single User)
-2. Configure database (Embedded/Local/Cloud)
-3. Select business type (Products/Services/Both)
-4. Create admin account
-5. (Optional) Enter license key
+### 4. First-Time Workspace Setup
+Visit `/setup` (or click **Open Setup Wizard** under **Settings → Maintenance**) to configure:
+1. Company name & business mode (`Product-Only`, `Service-Only`, or `Both Product & Service`)
+2. License tier (`Single`, `Professional`, or `Enterprise`)
+3. Administrator account credentials
 
-### Test License Keys
-- Use your own license server or the hosted service at `https://simplelicense.app`
-- During setup, enter your license key or skip for single-user mode
+---
 
-### 4. Build Production
-```bash
-npm run tauri build
-```
+## Desktop Build & Auto-Release Workflow
 
-## Testing
+Windows desktop binaries are built automatically by `.github/workflows/release.yml` on every push to `main` (unless the commit message contains `[skip release]`) or any `v*` tag push:
+- Produces `The-Planning-Bord-Setup-<version>.exe` (NSIS installer) and `The-Planning-Bord-<version>-portable.exe`.
+- Generates `latest.yml` and `latest.json` release metadata and publishes a GitHub Release.
+- Inside the app, navigate to **Settings → Software Updates** to check for releases, view release notes, download `.exe` installers, or trigger an in-place desktop update when running the packaged Electron app.
 
-### Rust Tests
-```bash
-cd src-tauri
-cargo test
-```
+---
 
-### Blazor Tests
-```bash
-cd src
-dotnet test
-```
+## Documentation Index
 
-## Documentation
+- **[Design System (`DESIGN.md`)](DESIGN.md):** Color tokens, 2-tier glass architecture, typography, and ERP floorplan rules.
+- **[Architecture & Module Analysis (`planning_board_analysis.md`)](planning_board_analysis.md):** Complete audit of implemented modules, document flows, and RBAC safeguards.
+- **[Cloud Deployment (`CLOUD_DEPLOY.md`)](CLOUD_DEPLOY.md):** Deploying the Node.js + Express full-stack app to Render, Railway, Fly.io, or Docker.
+- **[Contributing Guide (`CONTRIBUTING.md`)](CONTRIBUTING.md):** Coding standards, PR checklist, and release workflow notes.
 
-- **Online Documentation**: [theplanningbord-doc-site.vercel.app](https://theplanningbord-doc-site.vercel.app)
-- **User Guide**: `docs/USER_GUIDE.md`
-- **Technical Stack**: `docs/TECHNICAL_STACK.md`
-- **Installation**: `docs/INSTALL.md`
-
-## Support
-
-For support inquiries: **support@theplanningbord.com**
+---
 
 ## License
 
 This software is proprietary. See the [LICENSE](LICENSE) file for details.
-
----
-© 2025 The Planning Bord. All Rights Reserved.
-
----
-
-## Architecture and Diagrams
-
-### System Architecture
-
-```mermaid
-flowchart LR
-    User[User]
-    Tauri[Tauri Shell\nRust + Tauri]
-    Blazor[Blazor WebAssembly UI\nC#]
-    Api[Embedded REST API\nAxum]
-    DB[(PostgreSQL)]
-
-    User -->|Desktop window| Tauri
-    Tauri -->|WebView| Blazor
-    Blazor -->|Tauri commands / HTTP| Tauri
-    Tauri -->|Commands + HTTP| Api
-    Api --> DB
-```
-
-### Project Layout
-
-```mermaid
-graph TD
-    Root[The-Planning-Bord]
-    Root --> src_tauri[src-tauri\nRust backend + shell]
-    Root --> src[src\nBlazor WASM]
-    Root --> docs[docs]
-    Root --> seed[seed data]
-
-    src_tauri --> tauriMain[main.rs]
-    src_tauri --> tauriLib[lib.rs]
-    src_tauri --> commands[commands/*]
-    src_tauri --> db[db/*]
-    src_tauri --> api_mod[api.rs]
-
-    src --> Pages[Pages/*.razor]
-    src --> Services[Services/*.cs]
-    src --> Models[Models/*.cs]
-    src --> Shared[Shared/*.razor]
-```
-
-- src-tauri: Rust Tauri application, security, DB setup, REST API and commands.
-- src: Blazor WebAssembly frontend, pages and C# services.
-- seed: CSV seed data for products, services, clients, employees.
-- docs: Additional documentation (user guide, technical stack, installation).
-
-### Frontend Architecture (Blazor)
-
-```mermaid
-graph LR
-    UI[Blazor Pages\n*.razor]
-    Services[Domain Services\n*.cs]
-    Auth[CustomAuthenticationStateProvider]
-    Interop[TauriInterop\nITauriInterop]
-
-    UI --> Services
-    UI --> Auth
-    Services --> Interop
-    Interop --> Backend[Tauri + API]
-```
-
-Frontend entry point: src/Program.cs
-
-- Registers Blazor root components.
-- Configures CustomAuthenticationStateProvider.
-- Registers domain services such as InventoryService, FinanceService, TimeTrackingService, ProjectService, TaskService and more.
-- Registers TauriInterop, notification and background job services.
-
-Example feature pages:
-
-- Dashboard.razor: executive overview and KPIs with persisted widget layout.
-- Inventory.razor: products, tools, velocity reports, BOM, and batch tracking.
-- CrmPipeline.razor: visual Kanban sales funnel.
-- Assets.razor: equipment tracking with depreciation schedules.
-- Calendar.razor: shared schedule aggregating milestones, attendance, and tasks.
-- SlaTracking.razor: service level agreement monitoring and breach alerts.
-- Projects.razor and ProjectProfitability.razor: project management, Gantt charts, and profitability analysis.
-- TimeTracking.razor: time and attendance with late/early detection.
-- Finance.razor, GeneralLedger.razor, SalesOrders.razor: finance and sales workflows with GL auto-posting.
-- Quotes.razor: quote builder with one-click convert to sales order.
-- PurchaseOrders.razor: procurement flow with inventory auto-update on receipt.
-
-### Backend Architecture (Tauri + Rust)
-
-```mermaid
-graph TD
-    Main[main.rs] --> Lib[lib.rs]
-    Lib --> Db[db module]
-    Lib --> Models[models module]
-    Lib --> Setup[setup module]
-    Lib --> Security[security module]
-    Lib --> Api[api module\nAxum router]
-    Lib --> Commands[commands module]
-
-    Commands --> AuthCmd[auth.rs]
-    Commands --> HrCmd[hr.rs]
-    Commands --> InvCmd[inventory.rs]
-    Commands --> ProjCmd[projects.rs]
-    Commands --> FinanceCmd[finance.rs]
-    Commands --> TasksCmd[tasks.rs]
-    Commands --> ServicesCmd[services.rs]
-    Commands --> ReportsCmd[reports.rs]
-    Commands --> AssetCmd[asset.rs]
-    Commands --> ClientCmd[clients.rs]
-    Commands --> CollaborationCmd[collaboration.rs]
-    Commands --> AutomationCmd[automation.rs]
-    Commands --> SystemCmd[system.rs]
-```
-
-Highlights:
-
-- run in lib.rs bootstraps Tauri, initializes security and DB, and registers app state.
-- DbConfig and PostgresDatabase decide between embedded Postgres (managed by the app) and external Postgres via DATABASE_URL.
-- api.rs builds an Axum router used for the embedded REST API, which can be enabled via the start_api_server Tauri command.
-- commands/* contains Tauri commands grouped by domain (auth, HR, inventory, projects, services, clients, assets, collaboration, automation, system, tasks, finance, reports and more).
-
-### Data Flow Example: Inventory
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant UI as Blazor Inventory.razor
-    participant Svc as InventoryService (C#)
-    participant Interop as TauriInterop
-    participant Cmd as inventory.rs
-    participant DB as PostgreSQL
-
-    User->>UI: Open Inventory page
-    UI->>Svc: LoadProductsAsync()
-    Svc->>Interop: Invoke inventory_get_products
-    Interop->>Cmd: Tauri command
-    Cmd->>DB: SELECT products
-    DB-->>Cmd: Rows
-    Cmd-->>Interop: Product list
-    Interop-->>Svc: Product DTOs
-    Svc-->>UI: Bind products
-    UI-->>User: Render table and charts
-```
-
-Similar flows exist for:
-
-- Projects and project profitability.
-- Time tracking and attendance.
-- Finance, sales and purchasing.
-
-### Embedded REST API and Mobile
-
-```mermaid
-flowchart LR
-    Desktop[Planning Bord Desktop]
-    ApiServer[Embedded API Server\nAxum]
-    Mobile[Planning Bord Mobile\nMAUI]
-
-    Desktop --> start_api_server
-    start_api_server --> ApiServer
-    Mobile -->|HTTPS JSON| ApiServer
-    ApiServer --> DB[(PostgreSQL)]
-```
-
-- start_api_server in Rust spins up an Axum server on the configured port (default 5000).
-- The API exposes endpoints for auth, inventory, HR and time tracking, tasks, projects, services, clients and more.

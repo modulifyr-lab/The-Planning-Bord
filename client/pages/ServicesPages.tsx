@@ -1,21 +1,63 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ArrowRight, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ArrowRight,
+  CalendarRange,
+  ClipboardList,
+  List,
+  Printer,
+  RotateCcw,
+  Users,
+  X,
+} from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { ErpObjectPage } from '../components/erp/ErpObjectPage';
-import type { Client, Contract, Employee, Project, Quote, ServiceItem, TimeEntry } from '../../server/types';
+import {
+  ErpLineItemGrid,
+  computeLineItemTotals,
+  createBlankLineItem,
+} from '../components/erp/ErpLineItemGrid';
+import { ErpTimelineGrid, type TimelineRow } from '../components/erp/ErpTimelineGrid';
+import { DocumentPrintModal, type PrintableDocumentData } from '../components/erp/DocumentPrintModal';
+import type {
+  Client,
+  Contract,
+  DocumentLineItem,
+  Employee,
+  Product,
+  Project,
+  Quote,
+  ServiceItem,
+  TimeEntry,
+} from '../../server/types';
 
 export const ServicesPage: React.FC = () => {
   const { showToast } = useApp();
   const [services, setServices] = useState<ServiceItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<Partial<ServiceItem>>({ category: 'Consulting', ratePerHour: 120, typicalDurationDays: '5-10', sla: 'Standard SLA' });
+  const [form, setForm] = useState<Partial<ServiceItem>>({
+    category: 'Consulting',
+    ratePerHour: 120,
+    typicalDurationDays: '5-10',
+    sla: 'Standard SLA',
+  });
 
-  const load = useCallback(async () => setServices(await api<ServiceItem[]>('/api/services')), []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setServices(await api<ServiceItem[]>('/api/services'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +83,7 @@ export const ServicesPage: React.FC = () => {
         title="Services Catalog"
         subtitle="Manage billable service offerings, hourly rates, and SLA tiers"
         rows={services}
+        loading={loading}
         rowKey={(s) => s.id}
         columns={columns}
         searchPlaceholder="Search services, code, category..."
@@ -70,89 +113,326 @@ export const ServicesPage: React.FC = () => {
   );
 };
 
+function buildQuoteLines(q: Quote): DocumentLineItem[] {
+  if (q.lineItems && q.lineItems.length > 0) return q.lineItems;
+  return [
+    {
+      id: `qt-${q.id}-1`,
+      sku: q.quoteNumber,
+      description: q.title,
+      quantity: 1,
+      unitPrice: q.amount,
+      discountPct: 0,
+      taxPct: 0,
+    },
+  ];
+}
+
 export const QuotesPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { showToast, fiscalConfig } = useApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [selectedQuote, setSelectedQuote] = useState<Quote | null>(null);
+  const [quoteLines, setQuoteLines] = useState<DocumentLineItem[]>([]);
+  const [quoteNotes, setQuoteNotes] = useState('');
+  const [quoteSaveState, setQuoteSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
+  const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
+  const [confirmReopen, setConfirmReopen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ clientId: 1, title: '', amount: 20000, validUntil: '2027-01-31', notes: '' });
+  const [form, setForm] = useState({ clientId: 1, title: '', validUntil: '2027-01-31', notes: '' });
+  const [newQuoteLines, setNewQuoteLines] = useState<DocumentLineItem[]>([]);
 
   const load = useCallback(async () => {
-    const [q, c] = await Promise.all([api<Quote[]>('/api/quotes'), api<Client[]>('/api/clients')]);
-    setQuotes(q);
-    setClients(c);
+    setLoading(true);
+    try {
+      const [q, c, p, s] = await Promise.all([
+        api<Quote[]>('/api/quotes'),
+        api<Client[]>('/api/clients'),
+        api<Product[]>('/api/products'),
+        api<ServiceItem[]>('/api/services'),
+      ]);
+      setQuotes(q);
+      setClients(c);
+      setProducts(p);
+      setServices(s);
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
+      setNewQuoteLines([createBlankLineItem(fiscalConfig.taxRatePct)]);
       setOpen(true);
       setSearchParams({}, { replace: true });
+      return;
     }
-  }, [searchParams, setSearchParams]);
+
+    const qId = Number(searchParams.get('id'));
+    if (qId && quotes.length > 0) {
+      const match = quotes.find((q) => q.id === qId);
+      if (match) {
+        setSelectedQuote(match);
+        setQuoteLines(buildQuoteLines(match));
+        setQuoteNotes(match.notes || '');
+        setQuoteSaveState('saved');
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, setSearchParams, quotes, fiscalConfig.taxRatePct]);
+
+  const openQuoteObject = (q: Quote) => {
+    setSelectedQuote(q);
+    setQuoteLines(buildQuoteLines(q));
+    setQuoteNotes(q.notes || '');
+    setQuoteSaveState('saved');
+  };
 
   const convert = async (id: number) => {
-    await api(`/api/quotes/${id}/convert`, { method: 'POST' });
-    showToast('Quote converted to Sales Order!', 'success');
+    const res = await api<{ quote: Quote; salesOrder: { id: number; soNumber: string } }>(
+      `/api/quotes/${id}/convert`,
+      { method: 'POST' }
+    );
+    if (selectedQuote?.id === id) setSelectedQuote(res.quote);
     await load();
-    setSelectedQuote((prev) => (prev && prev.id === id ? { ...prev, status: 'Converted' } : prev));
+    showToast(`Converted to Sales Order ${res.salesOrder.soNumber}`, 'success', {
+      actionLabel: 'Open Order',
+      onAction: () => navigate(`/sales-orders?id=${res.salesOrder.id}`),
+    });
+  };
+
+  const saveQuoteEdits = async () => {
+    if (!selectedQuote) return;
+    setQuoteSaveState('saving');
+    try {
+      const totals = computeLineItemTotals(quoteLines);
+      const updated = await api<Quote>(`/api/quotes/${selectedQuote.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          lineItems: quoteLines,
+          notes: quoteNotes,
+          amount: totals.grandTotal,
+        }),
+      });
+      setSelectedQuote(updated);
+      setQuoteSaveState('saved');
+      showToast(`Saved ${updated.quoteNumber}`, 'success');
+      await load();
+    } catch (err: any) {
+      setQuoteSaveState('unsaved');
+      showToast(err.message || 'Save failed', 'error');
+    }
+  };
+
+  const handleReopenQuote = async () => {
+    if (!selectedQuote) return;
+    setActionBusy(true);
+    try {
+      const updated = await api<Quote>(`/api/quotes/${selectedQuote.id}/reopen`, {
+        method: 'POST',
+      });
+      setSelectedQuote(updated);
+      setConfirmReopen(false);
+      showToast(`${updated.quoteNumber} reopened to Draft`, 'info');
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Reopen failed', 'error');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api('/api/quotes', { method: 'POST', body: JSON.stringify({ ...form, status: 'Sent' }) });
+    const totals = computeLineItemTotals(newQuoteLines);
+    await api('/api/quotes', {
+      method: 'POST',
+      body: JSON.stringify({
+        clientId: form.clientId,
+        title: form.title,
+        validUntil: form.validUntil,
+        notes: form.notes,
+        lineItems: newQuoteLines,
+        amount: totals.grandTotal,
+        status: 'Sent',
+      }),
+    });
     showToast('Quote created', 'success');
     setOpen(false);
     await load();
   };
 
+  const openPrintQuote = (q: Quote) => {
+    const client = clients.find((c) => c.id === q.clientId);
+    setPrintDoc({
+      documentType: 'Quote',
+      documentNumber: q.quoteNumber,
+      status: q.status,
+      issueDate: new Date().toISOString().slice(0, 10),
+      dueDate: q.validUntil,
+      counterpartyLabel: 'Prepared For',
+      counterpartyName: client?.companyName || 'Client',
+      counterpartyEmail: client?.contactEmail,
+      notes: q.notes,
+      lineItems: selectedQuote?.id === q.id ? quoteLines : buildQuoteLines(q),
+      totalAmountOverride: q.amount,
+    });
+  };
+
   if (selectedQuote) {
     const client = clients.find((c) => c.id === selectedQuote.clientId);
+    const isLocked = selectedQuote.status === 'Converted' || selectedQuote.status === 'Accepted';
+    const totals = computeLineItemTotals(quoteLines);
+
     return (
-      <ErpObjectPage
-        documentId={selectedQuote.quoteNumber}
-        title={selectedQuote.title}
-        status={selectedQuote.status}
-        onBack={() => setSelectedQuote(null)}
-        lifecycleStages={['Draft', 'Sent', 'Accepted', 'Converted']}
-        currentStage={selectedQuote.status}
-        facts={[
-          { label: 'Client Account', value: client?.companyName || 'Client' },
-          { label: 'Quote Total', value: formatCurrency(selectedQuote.amount) },
-          { label: 'Valid Until', value: selectedQuote.validUntil },
-          { label: 'Contact', value: client?.contactEmail || '—' },
-        ]}
-        actions={
-          selectedQuote.status !== 'Converted' && (
-            <Button variant="primary" size="sm" onClick={() => convert(selectedQuote.id)}>
-              Convert to Sales Order <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          )
-        }
-        tabs={[
-          {
-            id: 'summary',
-            label: 'Proposal Details',
-            content: (
-              <div className="space-y-3 text-xs text-[#9CA3AF]">
-                <div className="font-medium text-[#F3F4F6]">Commercial Terms &amp; Notes</div>
-                <p>{selectedQuote.notes || 'Standard ApexTek commercial terms and net-30 payment schedule.'}</p>
-              </div>
-            ),
-          },
-        ]}
-        chatterEntries={[
-          {
-            id: 'q-audit',
-            type: 'audit',
-            author: 'Sales Desk',
-            timestamp: selectedQuote.validUntil,
-            message: `Quote ${selectedQuote.quoteNumber} is currently in ${selectedQuote.status} stage.`,
-          },
-        ]}
-      />
+      <>
+        <ErpObjectPage
+          documentId={selectedQuote.quoteNumber}
+          title={selectedQuote.title}
+          status={selectedQuote.status}
+          onBack={() => setSelectedQuote(null)}
+          lifecycleStages={['Draft', 'Sent', 'Accepted', 'Converted']}
+          currentStage={selectedQuote.status}
+          saveState={quoteSaveState}
+          smartButtons={[
+            ...(selectedQuote.convertedSalesOrderId
+              ? [
+                  {
+                    id: 'so',
+                    label: 'Sales Order',
+                    count: `#${selectedQuote.convertedSalesOrderId}`,
+                    icon: <ClipboardList className="w-3.5 h-3.5" />,
+                    onClick: () =>
+                      navigate(`/sales-orders?id=${selectedQuote.convertedSalesOrderId}`),
+                  },
+                ]
+              : []),
+            {
+              id: 'client',
+              label: client?.companyName || 'Client Account',
+              icon: <Users className="w-3.5 h-3.5" />,
+              onClick: () => navigate('/clients'),
+            },
+          ]}
+          lockedBanner={
+            isLocked
+              ? {
+                  title: `${selectedQuote.quoteNumber} is ${selectedQuote.status} (Read-Only)`,
+                  subtitle: 'Accepted or converted quotes are locked for commercial consistency. Reopen to revise.',
+                  actions: (
+                    <PermissionGate permission="reversePosted">
+                      <Button variant="secondary" size="xs" onClick={() => setConfirmReopen(true)}>
+                        <RotateCcw className="w-3.5 h-3.5" /> Reopen Quote
+                      </Button>
+                    </PermissionGate>
+                  ),
+                }
+              : undefined
+          }
+          facts={[
+            { label: 'Client Account', value: client?.companyName || 'Client' },
+            {
+              label: 'Quote Total',
+              value: formatCurrency(quoteLines.length > 0 ? totals.grandTotal : selectedQuote.amount),
+            },
+            { label: 'Valid Until', value: selectedQuote.validUntil },
+            { label: 'Contact', value: client?.contactEmail || '—' },
+          ]}
+          actions={
+            <>
+              <Button variant="secondary" size="sm" onClick={() => openPrintQuote(selectedQuote)}>
+                <Printer className="w-3.5 h-3.5" /> Print / PDF
+              </Button>
+              {!isLocked && quoteSaveState === 'unsaved' && (
+                <Button variant="secondary" size="sm" onClick={saveQuoteEdits}>
+                  Save Lines
+                </Button>
+              )}
+              {selectedQuote.status !== 'Converted' && (
+                <Button variant="primary" size="sm" onClick={() => convert(selectedQuote.id)}>
+                  Convert to Sales Order <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              )}
+            </>
+          }
+          tabs={[
+            {
+              id: 'lines',
+              label: 'Line Items',
+              content: (
+                <ErpLineItemGrid
+                  items={quoteLines}
+                  onChange={(next) => {
+                    setQuoteLines(next);
+                    setQuoteSaveState('unsaved');
+                  }}
+                  products={products}
+                  services={services}
+                  defaultTaxPct={fiscalConfig.taxRatePct}
+                  readOnly={isLocked}
+                />
+              ),
+            },
+            {
+              id: 'summary',
+              label: 'Commercial Terms',
+              content: (
+                <div className="space-y-2">
+                  <label className="block text-xs text-[#9CA3AF]">Commercial Terms &amp; Notes</label>
+                  <textarea
+                    rows={3}
+                    disabled={isLocked}
+                    value={quoteNotes}
+                    onChange={(e) => {
+                      setQuoteNotes(e.target.value);
+                      setQuoteSaveState('unsaved');
+                    }}
+                    placeholder="Standard ApexTek commercial terms and net-30 payment schedule."
+                  />
+                </div>
+              ),
+            },
+          ]}
+          chatterEntries={[
+            {
+              id: 'q-audit',
+              type: 'audit',
+              author: 'Sales Desk',
+              timestamp: selectedQuote.validUntil,
+              message: `Quote ${selectedQuote.quoteNumber} is currently in ${selectedQuote.status} stage.`,
+            },
+          ]}
+        />
+
+        <DocumentPrintModal
+          open={Boolean(printDoc)}
+          onClose={() => setPrintDoc(null)}
+          documentData={printDoc}
+        />
+
+        <ConfirmDialog
+          open={confirmReopen}
+          title={`Reopen Quote ${selectedQuote.quoteNumber}?`}
+          description="Reopening sets the quote back to Draft so proposal line items and pricing can be edited."
+          confirmLabel="Reopen Quote"
+          variant="primary"
+          loading={actionBusy}
+          onConfirm={handleReopenQuote}
+          onCancel={() => setConfirmReopen(false)}
+        />
+      </>
     );
   }
 
@@ -167,16 +447,20 @@ export const QuotesPage: React.FC = () => {
       key: 'action',
       label: 'Action',
       align: 'right',
-      render: (q) =>
-        q.status !== 'Converted' ? (
-          <div onClick={(e) => e.stopPropagation()}>
+      render: (q) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button variant="ghost" size="xs" onClick={() => openPrintQuote(q)} title="Print / PDF">
+            <Printer className="w-3.5 h-3.5" />
+          </Button>
+          {q.status !== 'Converted' ? (
             <Button variant="secondary" size="xs" onClick={() => convert(q.id)}>
               Convert to SO <ArrowRight className="w-3 h-3" />
             </Button>
-          </div>
-        ) : (
-          <span className="text-xs text-[#6B7280]">Converted</span>
-        ),
+          ) : (
+            <span className="text-xs text-[#6B7280] pl-1">Converted</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -184,8 +468,9 @@ export const QuotesPage: React.FC = () => {
     <div>
       <ErpListReport
         title="Quotes"
-        subtitle="Create client proposals and convert accepted quotes into sales orders"
+        subtitle="Create client proposals, edit itemized lines, and convert to sales orders"
         rows={quotes}
+        loading={loading}
         rowKey={(q) => q.id}
         columns={columns}
         searchPlaceholder="Search quote #, title, client..."
@@ -194,21 +479,55 @@ export const QuotesPage: React.FC = () => {
           { id: 'open', label: 'Open', predicate: (q) => q.status !== 'Converted' && q.status !== 'Declined' },
           { id: 'converted', label: 'Converted', predicate: (q) => q.status === 'Converted' },
         ]}
-        primaryAction={{ label: 'New Quote', onClick: () => setOpen(true) }}
-        onRowClick={(q) => setSelectedQuote(q)}
+        primaryAction={{
+          label: 'New Quote',
+          onClick: () => {
+            setNewQuoteLines([createBlankLineItem(fiscalConfig.taxRatePct)]);
+            setOpen(true);
+          },
+        }}
+        onRowClick={openQuoteObject}
+      />
+
+      <DocumentPrintModal
+        open={Boolean(printDoc)}
+        onClose={() => setPrintDoc(null)}
+        documentData={printDoc}
       />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form onSubmit={save} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">New Quote</h3>
-            <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}
-            </select>
-            <input required placeholder="Quote Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-            <input type="number" placeholder="Amount" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
-            <input type="date" value={form.validUntil} onChange={(e) => setForm({ ...form, validUntil: e.target.value })} />
-            <div className="flex justify-end gap-2 pt-2">
+          <form onSubmit={save} className="glass-tier-2 max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">New Commercial Quote</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block mb-1">Client</label>
+                <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1">Quote Title</label>
+                <input required placeholder="Proposal Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+              </div>
+              <div>
+                <label className="block mb-1">Valid Until</label>
+                <input type="date" value={form.validUntil} onChange={(e) => setForm({ ...form, validUntil: e.target.value })} />
+              </div>
+            </div>
+            <ErpLineItemGrid
+              items={newQuoteLines}
+              onChange={setNewQuoteLines}
+              products={products}
+              services={services}
+              defaultTaxPct={fiscalConfig.taxRatePct}
+            />
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" variant="primary">Create Quote</Button>
             </div>
@@ -223,15 +542,23 @@ export const ContractsPage: React.FC = () => {
   const { showToast } = useApp();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ clientId: 1, title: '', value: 50000, startDate: '2026-12-01', endDate: '2027-12-01' });
 
   const load = useCallback(async () => {
-    const [ct, cl] = await Promise.all([api<Contract[]>('/api/contracts'), api<Client[]>('/api/clients')]);
-    setContracts(ct);
-    setClients(cl);
+    setLoading(true);
+    try {
+      const [ct, cl] = await Promise.all([api<Contract[]>('/api/contracts'), api<Client[]>('/api/clients')]);
+      setContracts(ct);
+      setClients(cl);
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -256,6 +583,7 @@ export const ContractsPage: React.FC = () => {
         title="Contracts"
         subtitle="Monitor active service agreements and renewal schedules"
         rows={contracts}
+        loading={loading}
         rowKey={(c) => c.id}
         columns={columns}
         searchPlaceholder="Filter contracts..."
@@ -307,7 +635,9 @@ export const TimeTrackingPage: React.FC = () => {
     setEmployees(emp);
     setProjects(pr.projects);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -382,6 +712,8 @@ export const TimeTrackingPage: React.FC = () => {
 };
 
 export const ResourcePlanningPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [viewMode, setViewMode] = useState<'timeline' | 'table'>('timeline');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
 
@@ -392,50 +724,109 @@ export const ResourcePlanningPage: React.FC = () => {
     });
   }, []);
 
+  const timelineRows = useMemo<TimelineRow[]>(
+    () =>
+      employees.map((emp) => {
+        const assigned = projects.filter((p) => p.assignedEmployeeIds.includes(emp.id));
+        const util = assigned.length * 45 + (assigned.length > 0 ? 25 : 0);
+        return {
+          id: emp.id,
+          title: emp.fullName,
+          subtitle: `${emp.position} · ${emp.department}`,
+          utilizationPct: util,
+          bars: assigned.map((proj) => ({
+            id: `${emp.id}-${proj.id}`,
+            label: proj.name,
+            startDate: proj.startDate,
+            endDate: proj.endDate,
+            utilizationPct: Math.round(util / Math.max(1, assigned.length)),
+            tone: util > 100 ? 'danger' : util > 85 ? 'warning' : 'info',
+          })),
+        };
+      }),
+    [employees, projects]
+  );
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Resource Planning</h1>
-        <p className="text-[13px] text-[#9CA3AF] mt-0.5">Allocate engineering and consulting capacity across active projects.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">Resource Planning</h1>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            Allocate engineering and consulting capacity across active project timelines.
+          </p>
+        </div>
+        <div className="inline-flex rounded-md border border-white/[0.08] bg-[#141820] p-0.5 self-start">
+          <button
+            type="button"
+            onClick={() => setViewMode('timeline')}
+            className={`inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium ${
+              viewMode === 'timeline' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#9CA3AF]'
+            }`}
+          >
+            <CalendarRange className="w-3.5 h-3.5" /> Capacity Timeline
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium ${
+              viewMode === 'table' ? 'bg-[#222834] text-[#F3F4F6]' : 'text-[#9CA3AF]'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" /> Matrix
+          </button>
+        </div>
       </div>
 
-      <div className="glass-tier-1 rounded-[10px] overflow-x-auto">
-        <table>
-          <thead>
-            <tr>
-              <th>Employee</th>
-              <th>Department</th>
-              <th>Assigned Projects</th>
-              <th className="w-52">Utilization</th>
-            </tr>
-          </thead>
-          <tbody>
-            {employees.map((emp) => {
-              const assigned = projects.filter((p) => p.assignedEmployeeIds.includes(emp.id));
-              const util = Math.min(100, assigned.length * 45 + 30);
-              return (
-                <tr key={emp.id} className="hover:bg-white/[0.03]">
-                  <td className="font-medium text-[#F3F4F6]">{emp.fullName}</td>
-                  <td className="text-[#9CA3AF]">{emp.department}</td>
-                  <td>
-                    <div className="flex flex-wrap gap-1.5">
-                      {assigned.length > 0 ? assigned.map((p) => <Badge key={p.id} tone="info">{p.name}</Badge>) : <span className="text-xs text-[#6B7280]">Available</span>}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex-1 bg-[#141820] rounded h-1.5 overflow-hidden">
-                        <div className={`h-full ${util > 85 ? 'bg-[#FBBF24]' : 'bg-[#34D399]'}`} style={{ width: `${util}%` }} />
+      {viewMode === 'timeline' ? (
+        <ErpTimelineGrid
+          title="Staff Allocation & Capacity Schedule"
+          subtitle="14-day rolling resource schedule · Overbooked (>100%) staff are highlighted"
+          rows={timelineRows}
+          onBarClick={() => navigate('/projects')}
+        />
+      ) : (
+        <div className="glass-tier-1 rounded-[10px] overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Department</th>
+                <th>Assigned Projects</th>
+                <th className="w-52">Utilization</th>
+              </tr>
+            </thead>
+            <tbody>
+              {employees.map((emp) => {
+                const assigned = projects.filter((p) => p.assignedEmployeeIds.includes(emp.id));
+                const util = Math.min(125, assigned.length * 45 + (assigned.length > 0 ? 25 : 0));
+                return (
+                  <tr key={emp.id} className="hover:bg-white/[0.03]">
+                    <td className="font-medium text-[#F3F4F6]">{emp.fullName}</td>
+                    <td className="text-[#9CA3AF]">{emp.department}</td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        {assigned.length > 0 ? assigned.map((p) => <Badge key={p.id} tone="info">{p.name}</Badge>) : <span className="text-xs text-[#6B7280]">Available</span>}
                       </div>
-                      <span className="text-xs font-mono tabular-nums text-[#F3F4F6]">{util}%</span>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 bg-[#141820] rounded h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full ${util > 100 ? 'bg-[#EF4444]' : util > 85 ? 'bg-[#FBBF24]' : 'bg-[#34D399]'}`}
+                            style={{ width: `${Math.min(100, util)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-mono tabular-nums text-[#F3F4F6]">{util}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };

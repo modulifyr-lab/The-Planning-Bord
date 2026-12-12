@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, Monitor, Moon, RefreshCw, Sun } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, ExternalLink, Monitor, Moon, RefreshCw, ShieldCheck, Sun } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp, type AccentTheme, type ThemeMode } from '../context/AppContext';
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
 import { Badge, Button } from '../components/ui/Primitives';
-import type { AuditLogItem, BusinessType, LicenseTier, UpdaterConfig } from '../../server/types';
+import { ConfirmDialog, PermissionGate, RestrictedNotice } from '../components/ui/StateComponents';
+import type {
+  AuditLogItem,
+  BusinessType,
+  CompanyProfile,
+  FiscalConfig,
+  LicenseTier,
+  PermissionKey,
+  RolePermissionsMatrix,
+  UpdaterConfig,
+} from '../../server/types';
 
 const PALETTES: { id: AccentTheme; label: string; desc: string; dots: [string, string, string] }[] = [
   { id: 'default', label: 'Steel Obsidian', desc: 'Crisp steel blue & cool slate', dots: ['#3B82F6', '#60A5FA', '#9CA3AF'] },
@@ -15,6 +25,38 @@ const PALETTES: { id: AccentTheme; label: string; desc: string; dots: [string, s
   { id: 'midnight', label: 'Cobalt Indigo', desc: 'Deep cobalt & graphite blue', dots: ['#6366F1', '#3B82F6', '#94A3B8'] },
   { id: 'rose', label: 'Crimson Steel', desc: 'Muted coral & cool iron', dots: ['#EF4444', '#F87171', '#9CA3AF'] },
 ];
+
+const PERMISSION_META: { key: PermissionKey; label: string; desc: string }[] = [
+  { key: 'viewMargins', label: 'View Cost & Margins', desc: 'Cost prices, gross margin %, project budgets' },
+  { key: 'approveRecords', label: 'Approve Requests', desc: 'Leave requests and procurement approvals' },
+  { key: 'postFinancials', label: 'Post Financials', desc: 'Create/post invoices and journal entries' },
+  { key: 'reversePosted', label: 'Reopen & Credit Notes', desc: 'Reopen locked docs or issue credit notes' },
+  { key: 'manageInventory', label: 'Manage Inventory', desc: 'Stock adjustments, barcode scan, PO receipts' },
+  { key: 'manageUsers', label: 'Manage Team & Invites', desc: 'Edit employees and generate invite tokens' },
+  { key: 'exportData', label: 'Export & Print PDF', desc: 'CSV exports and A4 document printing' },
+  { key: 'manageSettings', label: 'Admin & Fiscal Config', desc: 'Role matrix, fiscal format, system reset' },
+];
+
+const CURRENCY_OPTIONS = [
+  { code: 'USD', label: 'USD — US Dollar ($)' },
+  { code: 'EUR', label: 'EUR — Euro (€)' },
+  { code: 'GBP', label: 'GBP — British Pound (£)' },
+  { code: 'CAD', label: 'CAD — Canadian Dollar (C$)' },
+  { code: 'AUD', label: 'AUD — Australian Dollar (A$)' },
+  { code: 'JPY', label: 'JPY — Japanese Yen (¥)' },
+  { code: 'INR', label: 'INR — Indian Rupee (₹)' },
+  { code: 'NPR', label: 'NPR — Nepalese Rupee (NPR)' },
+];
+
+const LOCALE_OPTIONS = [
+  { code: 'en-US', label: 'en-US (1,234.56)' },
+  { code: 'en-GB', label: 'en-GB (1,234.56)' },
+  { code: 'de-DE', label: 'de-DE (1.234,56)' },
+  { code: 'fr-FR', label: 'fr-FR (1 234,56)' },
+  { code: 'ja-JP', label: 'ja-JP (1,235)' },
+];
+
+const FISCAL_MONTHS = ['January', 'April', 'July', 'October'];
 
 type SettingsTab = 'general' | 'access' | 'features' | 'audit' | 'updates' | 'maintenance';
 
@@ -27,6 +69,10 @@ export const SettingsPage: React.FC = () => {
     smtpConfig,
     featureToggles,
     updaterConfig,
+    companyProfile,
+    fiscalConfig,
+    rolePermissions,
+    hasPermission,
     appVersion,
     updateStatus,
     checkingUpdates,
@@ -56,7 +102,12 @@ export const SettingsPage: React.FC = () => {
   const [lTier, setLTier] = useState<LicenseTier>(licenseTier);
   const [cName, setCName] = useState(companyName);
   const [uCfg, setUCfg] = useState<UpdaterConfig>(updaterConfig);
+  const [profile, setProfile] = useState<CompanyProfile>(companyProfile);
+  const [fiscal, setFiscal] = useState<FiscalConfig>(fiscalConfig);
+  const [permsMatrix, setPermsMatrix] = useState<RolePermissionsMatrix>(rolePermissions);
   const [installingDesktop, setInstallingDesktop] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
 
   useEffect(() => {
     setOrderEmail(globalOrderEmail);
@@ -66,7 +117,21 @@ export const SettingsPage: React.FC = () => {
     setLTier(licenseTier);
     setCName(companyName);
     setUCfg(updaterConfig);
-  }, [globalOrderEmail, smtpConfig, featureToggles, businessType, licenseTier, companyName, updaterConfig]);
+    setProfile(companyProfile);
+    setFiscal(fiscalConfig);
+    setPermsMatrix(rolePermissions);
+  }, [
+    globalOrderEmail,
+    smtpConfig,
+    featureToggles,
+    businessType,
+    licenseTier,
+    companyName,
+    updaterConfig,
+    companyProfile,
+    fiscalConfig,
+    rolePermissions,
+  ]);
 
   useEffect(() => {
     const qTab = searchParams.get('tab');
@@ -88,9 +153,29 @@ export const SettingsPage: React.FC = () => {
   };
 
   const resetSeedData = async () => {
-    await api('/api/system/reset', { method: 'POST' });
-    await refreshBootstrap();
-    showToast('Workspace reset to default seed data', 'success');
+    setResetLoading(true);
+    try {
+      await api('/api/system/reset', { method: 'POST' });
+      await refreshBootstrap();
+      setResetConfirmOpen(false);
+      showToast('Workspace reset to default seed data', 'success');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const toggleRolePermission = (role: string, key: PermissionKey) => {
+    if (role === 'CEO' && key === 'manageSettings') {
+      showToast('CEO settings access remains enabled to prevent lockout.', 'warning');
+      return;
+    }
+    setPermsMatrix((prev) => ({
+      ...prev,
+      [role]: {
+        ...(prev[role] || ({} as Record<PermissionKey, boolean>)),
+        [key]: !prev[role]?.[key],
+      },
+    }));
   };
 
   const displayModes: { id: ThemeMode; Icon: React.ComponentType<{ className?: string }>; title: string; desc: string }[] = [
@@ -98,6 +183,9 @@ export const SettingsPage: React.FC = () => {
     { id: 'light', Icon: Sun, title: 'Daylight', desc: 'Clean high-contrast light surface theme.' },
     { id: 'system', Icon: Monitor, title: 'System', desc: 'Synchronizes with your operating system.' },
   ];
+
+  const canManageSettings = hasPermission('manageSettings');
+  const roles = Object.keys(permsMatrix);
 
   return (
     <div className="flex flex-col md:flex-row gap-5">
@@ -108,8 +196,8 @@ export const SettingsPage: React.FC = () => {
         </div>
         <nav className="space-y-0.5">
           {([
-            { id: 'general', label: 'General & Appearance' },
-            { id: 'access', label: 'Access Control' },
+            { id: 'general', label: 'General & Fiscal' },
+            { id: 'access', label: 'Roles & Permissions' },
             { id: 'features', label: 'Features' },
             { id: 'audit', label: 'Audit Logs' },
             { id: 'updates', label: 'Software Updates' },
@@ -142,6 +230,109 @@ export const SettingsPage: React.FC = () => {
           <>
             <section className="glass-tier-1 rounded-[10px] overflow-hidden">
               <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Company Legal Profile (Printable PDFs)</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Appears on Quotes, Purchase Orders, Invoices, and Financial PDFs.</p>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block mb-1">Legal Entity Name</label>
+                    <input value={profile.legalName} onChange={(e) => setProfile({ ...profile, legalName: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Tax ID / EIN / VAT</label>
+                    <input value={profile.taxId} onChange={(e) => setProfile({ ...profile, taxId: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Billing Email</label>
+                    <input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Phone</label>
+                    <input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Website</label>
+                    <input value={profile.website} onChange={(e) => setProfile({ ...profile, website: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Registered Address</label>
+                    <input value={profile.address} onChange={(e) => setProfile({ ...profile, address: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block mb-1">Default Invoice &amp; PO Terms</label>
+                  <textarea
+                    rows={2}
+                    value={profile.invoiceTerms}
+                    onChange={(e) => setProfile({ ...profile, invoiceTerms: e.target.value })}
+                  />
+                </div>
+                <PermissionGate permission="manageSettings">
+                  <div className="flex justify-end">
+                    <Button variant="primary" onClick={() => saveSettings({ companyProfile: profile }, 'Company legal profile saved')}>
+                      Save Company Profile
+                    </Button>
+                  </div>
+                </PermissionGate>
+              </div>
+            </section>
+
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Fiscal &amp; Currency Format</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Controls Intl.NumberFormat currency display, default tax rate, and fiscal year cycle.</p>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block mb-1">Currency</label>
+                    <select value={fiscal.currency} onChange={(e) => setFiscal({ ...fiscal, currency: e.target.value })}>
+                      {CURRENCY_OPTIONS.map((c) => (
+                        <option key={c.code} value={c.code}>{c.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block mb-1">Number Locale</label>
+                    <select value={fiscal.locale} onChange={(e) => setFiscal({ ...fiscal, locale: e.target.value })}>
+                      {LOCALE_OPTIONS.map((l) => (
+                        <option key={l.code} value={l.code}>{l.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block mb-1">Default Tax Rate (%)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={fiscal.taxRatePct}
+                      onChange={(e) => setFiscal({ ...fiscal, taxRatePct: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block mb-1">Fiscal Year Start</label>
+                    <select value={fiscal.fiscalYearStart} onChange={(e) => setFiscal({ ...fiscal, fiscalYearStart: e.target.value })}>
+                      {FISCAL_MONTHS.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <PermissionGate permission="manageSettings">
+                  <div className="flex justify-end">
+                    <Button variant="primary" onClick={() => saveSettings({ fiscalConfig: fiscal }, 'Fiscal & currency format saved')}>
+                      Save Fiscal Settings
+                    </Button>
+                  </div>
+                </PermissionGate>
+              </div>
+            </section>
+
+            <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07]">
                 <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Inventory Configuration</h3>
                 <p className="text-xs text-[#9CA3AF] mt-0.5">Manage global inventory and purchasing notifications.</p>
               </div>
@@ -149,12 +340,14 @@ export const SettingsPage: React.FC = () => {
                 <label className="block mb-1.5">Global Order Email</label>
                 <div className="flex gap-2.5 max-w-lg">
                   <input type="email" value={orderEmail} onChange={(e) => setOrderEmail(e.target.value)} />
-                  <Button
-                    variant="primary"
-                    onClick={() => saveSettings({ globalOrderEmail: orderEmail }, 'Global Order Email saved')}
-                  >
-                    Save
-                  </Button>
+                  <PermissionGate permission="manageSettings">
+                    <Button
+                      variant="primary"
+                      onClick={() => saveSettings({ globalOrderEmail: orderEmail }, 'Global Order Email saved')}
+                    >
+                      Save
+                    </Button>
+                  </PermissionGate>
                 </div>
               </div>
             </section>
@@ -248,34 +441,87 @@ export const SettingsPage: React.FC = () => {
                     <input value={smtp.fromEmail} onChange={(e) => setSmtp({ ...smtp, fromEmail: e.target.value })} />
                   </div>
                 </div>
-                <div className="flex justify-end">
-                  <Button variant="primary" onClick={() => saveSettings({ smtpConfig: smtp }, 'SMTP settings saved')}>
-                    Save SMTP Settings
-                  </Button>
-                </div>
+                <PermissionGate permission="manageSettings">
+                  <div className="flex justify-end">
+                    <Button variant="primary" onClick={() => saveSettings({ smtpConfig: smtp }, 'SMTP settings saved')}>
+                      Save SMTP Settings
+                    </Button>
+                  </div>
+                </PermissionGate>
               </div>
             </section>
           </>
         )}
 
         {tab === 'access' && (
-          <section className="glass-tier-1 rounded-[10px] p-5 space-y-4">
-            <div>
-              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Roles &amp; Permissions</h3>
-              <p className="text-xs text-[#9CA3AF] mt-0.5">Role-based access boundaries across ERP modules.</p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {[
-                { role: 'CEO', perms: 'Full access across Finance, HR, Inventory, Audit Logs, and Settings' },
-                { role: 'Manager', perms: 'Manage Clients, Projects, Employees, Tasks, Reports, and CRM' },
-                { role: 'Finance', perms: 'Manage General Ledger, Invoices, Payments, and Sales Orders' },
-                { role: 'Employee', perms: 'View assigned Tasks, Time Tracking, Attendance, and Calendar' },
-              ].map((r) => (
-                <div key={r.role} className="p-4 rounded-lg border border-white/[0.08] bg-[#141820]">
-                  <div className="font-semibold text-[13px] text-[#F3F4F6]">{r.role}</div>
-                  <div className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">{r.perms}</div>
+          <section className="glass-tier-1 rounded-[10px] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#60A5FA]" />
+                <div>
+                  <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Role Permissions Matrix</h3>
+                  <p className="text-xs text-[#9CA3AF] mt-0.5">
+                    Configure RBAC capabilities per role across Finance, Inventory, HR, and Admin modules.
+                  </p>
                 </div>
-              ))}
+              </div>
+              <PermissionGate permission="manageSettings">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => saveSettings({ rolePermissions: permsMatrix }, 'Role permissions matrix saved')}
+                >
+                  Save Permissions Matrix
+                </Button>
+              </PermissionGate>
+            </div>
+            {!canManageSettings && (
+              <div className="px-5 pt-4">
+                <RestrictedNotice
+                  title="Read-Only Permissions View"
+                  description="Only roles with Admin & Fiscal Config permission can modify RBAC toggles."
+                />
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Capability</th>
+                    {roles.map((role) => (
+                      <th key={role} className="text-center">{role}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERMISSION_META.map((perm) => (
+                    <tr key={perm.key}>
+                      <td>
+                        <div className="text-[13px] font-medium text-[#F3F4F6]">{perm.label}</div>
+                        <div className="text-[11px] text-[#6B7280]">{perm.desc}</div>
+                      </td>
+                      {roles.map((role) => {
+                        const enabled = Boolean(permsMatrix[role]?.[perm.key]);
+                        const locked = !canManageSettings || (role === 'CEO' && perm.key === 'manageSettings');
+                        return (
+                          <td key={`${role}-${perm.key}`} className="text-center">
+                            <button
+                              type="button"
+                              disabled={locked}
+                              data-state={enabled ? 'on' : 'off'}
+                              onClick={() => toggleRolePermission(role, perm.key)}
+                              className={`app-toggle mx-auto ${locked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                              aria-label={`${role} ${perm.label}`}
+                            >
+                              <span className={`app-toggle-thumb ${enabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
         )}
@@ -292,13 +538,14 @@ export const SettingsPage: React.FC = () => {
                   <span className="text-[13px] font-medium text-[#F3F4F6] capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
                   <button
                     type="button"
+                    disabled={!canManageSettings}
                     data-state={enabled ? 'on' : 'off'}
                     onClick={() => {
                       const next = { ...toggles, [key]: !enabled };
                       setToggles(next);
                       saveSettings({ featureToggles: next }, 'Feature toggle updated');
                     }}
-                    className="app-toggle"
+                    className={`app-toggle ${!canManageSettings ? 'opacity-60 cursor-not-allowed' : ''}`}
                   >
                     <span className={`app-toggle-thumb ${enabled ? 'translate-x-5' : 'translate-x-0'}`} />
                   </button>
@@ -477,7 +724,7 @@ export const SettingsPage: React.FC = () => {
                     <input
                       value={uCfg.repo}
                       onChange={(e) => setUCfg({ ...uCfg, repo: e.target.value })}
-                      placeholder="Mainali1/The-Planning-Bord"
+                      placeholder="modulifyr-lab/The-Planning-Bord"
                     />
                   </div>
                   <div>
@@ -582,50 +829,70 @@ export const SettingsPage: React.FC = () => {
         )}
 
         {tab === 'maintenance' && (
-          <section className="glass-tier-1 rounded-[10px] p-5 space-y-5">
-            <div>
-              <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Workspace Configuration &amp; Reset</h3>
-              <p className="text-xs text-[#9CA3AF] mt-0.5">Adjust organization metadata, license tier, or restore seed records.</p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <PermissionGate
+            permission="manageSettings"
+            fallback={
+              <RestrictedNotice
+                title="Maintenance Access Restricted"
+                description="Administrative settings permissions are required to change workspace tier or reset seed data."
+              />
+            }
+          >
+            <section className="glass-tier-1 rounded-[10px] p-5 space-y-5">
               <div>
-                <label className="block mb-1">Company Name</label>
-                <input value={cName} onChange={(e) => setCName(e.target.value)} />
+                <h3 className="text-[15px] font-semibold text-[#F3F4F6]">Workspace Configuration &amp; Reset</h3>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">Adjust organization metadata, license tier, or restore seed records.</p>
               </div>
-              <div>
-                <label className="block mb-1">Business Type</label>
-                <select value={bType} onChange={(e) => setBType(e.target.value as BusinessType)}>
-                  <option value="both">Both Product &amp; Service</option>
-                  <option value="product-only">Product-Based Only</option>
-                  <option value="service-only">Service-Based Only</option>
-                </select>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block mb-1">Company Name</label>
+                  <input value={cName} onChange={(e) => setCName(e.target.value)} />
+                </div>
+                <div>
+                  <label className="block mb-1">Business Type</label>
+                  <select value={bType} onChange={(e) => setBType(e.target.value as BusinessType)}>
+                    <option value="both">Both Product &amp; Service</option>
+                    <option value="product-only">Product-Based Only</option>
+                    <option value="service-only">Service-Based Only</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block mb-1">License Tier</label>
+                  <select value={lTier} onChange={(e) => setLTier(e.target.value as LicenseTier)}>
+                    <option value="single">Single User</option>
+                    <option value="professional">Professional</option>
+                    <option value="enterprise">Enterprise</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="block mb-1">License Tier</label>
-                <select value={lTier} onChange={(e) => setLTier(e.target.value as LicenseTier)}>
-                  <option value="single">Single User</option>
-                  <option value="professional">Professional</option>
-                  <option value="enterprise">Enterprise</option>
-                </select>
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => saveSettings({ companyName: cName, businessType: bType, licenseTier: lTier }, 'Workspace profile updated')}
+                >
+                  Save Workspace Profile
+                </Button>
+                <Button variant="secondary" onClick={() => navigate('/setup')}>
+                  Open Setup Wizard
+                </Button>
+                <Button variant="danger" onClick={() => setResetConfirmOpen(true)}>
+                  Reset Demo Data
+                </Button>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2.5 pt-2">
-              <Button
-                variant="primary"
-                onClick={() => saveSettings({ companyName: cName, businessType: bType, licenseTier: lTier }, 'Workspace profile updated')}
-              >
-                Save Workspace Profile
-              </Button>
-              <Button variant="secondary" onClick={() => navigate('/setup')}>
-                Open Setup Wizard
-              </Button>
-              <Button variant="danger" onClick={resetSeedData}>
-                Reset Demo Data
-              </Button>
-            </div>
-          </section>
+            </section>
+          </PermissionGate>
         )}
       </div>
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        title="Reset Workspace Demo Data?"
+        description="All in-memory invoices, orders, stock adjustments, and settings changes will be restored to default seed records."
+        confirmLabel="Reset Workspace"
+        loading={resetLoading}
+        onCancel={() => setResetConfirmOpen(false)}
+        onConfirm={resetSeedData}
+      />
     </div>
   );
 };

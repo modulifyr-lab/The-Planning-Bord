@@ -7,12 +7,14 @@ import type {
   AuditLogItem,
   BusinessType,
   Client,
+  CompanyProfile,
   ComplaintItem,
   Contract,
   CrmDeal,
   DashboardKpiConfig,
   Employee,
   Expense,
+  FiscalConfig,
   GlAccount,
   IntegrationItem,
   Invite,
@@ -30,6 +32,7 @@ import type {
   ProjectPhase,
   PurchaseOrder,
   Quote,
+  RolePermissionsMatrix,
   Sale,
   SalesOrder,
   ScheduledTaskItem,
@@ -148,6 +151,9 @@ export interface AppStoreState {
   hiddenDashboardWidgets: string[];
   dashboardKpiConfig: DashboardKpiConfig;
   updaterConfig: UpdaterConfig;
+  companyProfile: CompanyProfile;
+  fiscalConfig: FiscalConfig;
+  rolePermissions: RolePermissionsMatrix;
   users: (User & { password: string })[];
   products: Product[];
   sales: Sale[];
@@ -222,7 +228,7 @@ export function createSeededStore(): AppStoreState {
     };
   });
 
-  // Ensure a couple items clearly show low-stock alerts on dashboard
+  // Ensure a couple items clearly show low-stock alerts on dashboard and wire realistic multi-level BOM links
   if (products.length > 2) {
     const pos = products.find((p) => p.sku === 'PROD-0026');
     if (pos) {
@@ -234,6 +240,29 @@ export function createSeededStore(): AppStoreState {
       plc.currentQuantity = 2;
       plc.minimumQuantity = 5;
     }
+    const workstation = products[0];
+    const ssd = products[3];
+    const ram = products[2];
+    const router = products[16];
+    if (workstation && ssd && ram) {
+      ssd.bomParentId = workstation.id;
+      ssd.bomQuantity = 2;
+      ram.bomParentId = workstation.id;
+      ram.bomQuantity = 4;
+    }
+    if (pos && router) {
+      router.bomParentId = pos.id;
+      router.bomQuantity = 1;
+    }
+    const ingredients = products.filter((p) => p.itemType === 'ingredients' && !p.bomParentId);
+    const parentGoods = products.filter((p) => p.itemType === 'goods');
+    ingredients.forEach((ing, i) => {
+      const targetParent = parentGoods[i % Math.max(1, parentGoods.length)];
+      if (targetParent && targetParent.id !== ing.id) {
+        ing.bomParentId = targetParent.id;
+        ing.bomQuantity = (i % 3) + 1;
+      }
+    });
   }
 
   const clientRows = parseCsvLines(path.join(seedDir, 'clients.csv'));
@@ -536,23 +565,129 @@ export function createSeededStore(): AppStoreState {
   ];
 
   const purchaseOrders: PurchaseOrder[] = [
-    { id: 1, poNumber: 'PO-2026-101', supplierId: 1, productId: 26, quantity: 20, totalAmount: 7200, orderDate: '2026-12-08', status: 'Ordered', notes: 'Urgent POS Terminal replenishment' },
-    { id: 2, poNumber: 'PO-2026-102', supplierId: 3, productId: 23, quantity: 10, totalAmount: 17200, orderDate: '2026-12-09', status: 'Draft', notes: 'PLC Controller restock for Alpha Mfg' },
-    { id: 3, poNumber: 'PO-2026-099', supplierId: 2, productId: 4, quantity: 100, totalAmount: 5800, orderDate: '2026-11-29', status: 'Received', notes: 'Received into main warehouse' },
-    { id: 4, poNumber: 'PO-2026-096', supplierId: 1, productId: 17, quantity: 12, totalAmount: 11760, orderDate: '2026-11-18', status: 'Received', notes: 'Enterprise routers batch' },
-    { id: 5, poNumber: 'PO-2026-095', supplierId: 4, productId: 6, quantity: 60, totalAmount: 3600, orderDate: '2026-11-14', status: 'Received', notes: 'Cat6 patch cabling & rack trays' },
-    { id: 6, poNumber: 'PO-2026-094', supplierId: 5, productId: 11, quantity: 6, totalAmount: 14400, orderDate: '2026-11-09', status: 'Received', notes: 'Firewall security appliances' },
+    {
+      id: 1,
+      poNumber: 'PO-2026-101',
+      supplierId: 1,
+      productId: 26,
+      quantity: 20,
+      totalAmount: 7200,
+      orderDate: '2026-12-08',
+      status: 'Ordered',
+      notes: 'Urgent POS Terminal replenishment',
+      lineItems: [
+        { id: 'po1-1', productId: 26, sku: 'PROD-0026', description: 'POS Terminal Hardware Unit', quantity: 20, unitPrice: 360, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 2,
+      poNumber: 'PO-2026-102',
+      supplierId: 3,
+      productId: 23,
+      quantity: 10,
+      totalAmount: 17200,
+      orderDate: '2026-12-09',
+      status: 'Draft',
+      notes: 'PLC Controller restock for Alpha Mfg',
+      lineItems: [
+        { id: 'po2-1', productId: 23, sku: 'PROD-0023', description: 'Industrial PLC Controller Unit', quantity: 10, unitPrice: 1720, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 3,
+      poNumber: 'PO-2026-099',
+      supplierId: 2,
+      productId: 4,
+      quantity: 100,
+      totalAmount: 5800,
+      orderDate: '2026-11-29',
+      status: 'Received',
+      postedAt: '2026-12-01',
+      notes: 'Received into main warehouse',
+      lineItems: [
+        { id: 'po3-1', productId: 4, sku: 'PROD-0004', description: 'APX-SSD 1TB NVMe Module', quantity: 100, unitPrice: 58, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    { id: 4, poNumber: 'PO-2026-096', supplierId: 1, productId: 17, quantity: 12, totalAmount: 11760, orderDate: '2026-11-18', status: 'Received', postedAt: '2026-11-21', notes: 'Enterprise routers batch' },
+    { id: 5, poNumber: 'PO-2026-095', supplierId: 4, productId: 6, quantity: 60, totalAmount: 3600, orderDate: '2026-11-14', status: 'Received', postedAt: '2026-11-16', notes: 'Cat6 patch cabling & rack trays' },
+    { id: 6, poNumber: 'PO-2026-094', supplierId: 5, productId: 11, quantity: 6, totalAmount: 14400, orderDate: '2026-11-09', status: 'Received', postedAt: '2026-11-12', notes: 'Firewall security appliances' },
   ];
 
   const salesOrders: SalesOrder[] = [
-    { id: 1, soNumber: 'SO-2026-201', clientId: 2, projectId: 1, status: 'Shipped', orderDate: '2026-12-01', totalAmount: 42500, notes: 'POS & scanner shipment wave 1' },
-    { id: 2, soNumber: 'SO-2026-202', clientId: 4, projectId: 2, status: 'Confirmed', orderDate: '2026-12-06', totalAmount: 68400, notes: 'Server racks & enterprise SSDs' },
-    { id: 3, soNumber: 'SO-2026-203', clientId: 6, projectId: 3, status: 'Invoiced', orderDate: '2026-12-08', totalAmount: 54000, notes: 'Security audit & hardware appliances' },
+    {
+      id: 1,
+      soNumber: 'SO-2026-201',
+      clientId: 2,
+      projectId: 1,
+      status: 'Shipped',
+      orderDate: '2026-12-01',
+      totalAmount: 42500,
+      notes: 'POS & scanner shipment wave 1',
+      linkedInvoiceId: 2,
+      lineItems: [
+        { id: 'so1-1', productId: 26, sku: 'PROD-0026', description: 'POS Terminal Bundle', quantity: 25, unitPrice: 1200, discountPct: 0, taxPct: 0 },
+        { id: 'so1-2', productId: 6, sku: 'PROD-0006', description: 'Branch Store Workstation Kit', quantity: 10, unitPrice: 1250, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 2,
+      soNumber: 'SO-2026-202',
+      clientId: 4,
+      projectId: 2,
+      status: 'Confirmed',
+      orderDate: '2026-12-06',
+      totalAmount: 68400,
+      notes: 'Server racks & enterprise SSDs',
+      lineItems: [
+        { id: 'so2-1', productId: 4, sku: 'PROD-0004', description: 'APX-SSD 1TB Array Pack', quantity: 120, unitPrice: 120, discountPct: 0, taxPct: 0 },
+        { id: 'so2-2', productId: 1, sku: 'PROD-0001', description: 'ATX-1000 Rack Node', quantity: 36, unitPrice: 1500, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 3,
+      soNumber: 'SO-2026-203',
+      clientId: 6,
+      projectId: 3,
+      status: 'Invoiced',
+      orderDate: '2026-12-08',
+      totalAmount: 54000,
+      notes: 'Security audit & hardware appliances',
+      linkedInvoiceId: 1,
+      postedAt: '2026-12-08',
+      lineItems: [
+        { id: 'so3-1', productId: 17, sku: 'PROD-0017', description: 'Enterprise Security Router', quantity: 30, unitPrice: 1800, discountPct: 0, taxPct: 0 },
+      ],
+    },
   ];
 
   const quotes: Quote[] = [
-    { id: 1, quoteNumber: 'QT-2026-041', clientId: 23, title: 'Orbit Telecom Core Router Bundle', amount: 84500, validUntil: '2026-12-31', status: 'Sent', notes: 'Includes 24x7 HA installation' },
-    { id: 2, quoteNumber: 'QT-2026-042', clientId: 13, title: 'Precision MedTech Security Assessment', amount: 42000, validUntil: '2027-01-15', status: 'Accepted', notes: 'Ready to convert to sales order' },
+    {
+      id: 1,
+      quoteNumber: 'QT-2026-041',
+      clientId: 23,
+      title: 'Orbit Telecom Core Router Bundle',
+      amount: 84500,
+      validUntil: '2026-12-31',
+      status: 'Sent',
+      notes: 'Includes 24x7 HA installation',
+      lineItems: [
+        { id: 'qt1-1', productId: 17, sku: 'PROD-0017', description: 'Network Router Enterprise HA', quantity: 40, unitPrice: 1800, discountPct: 0, taxPct: 0 },
+        { id: 'qt1-2', description: '24x7 HA Rack Commissioning & Cutover', quantity: 1, unitPrice: 12500, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 2,
+      quoteNumber: 'QT-2026-042',
+      clientId: 13,
+      title: 'Precision MedTech Security Assessment',
+      amount: 42000,
+      validUntil: '2027-01-15',
+      status: 'Accepted',
+      notes: 'Ready to convert to sales order',
+      lineItems: [
+        { id: 'qt2-1', description: 'SOC Hardening & Penetration Audit', quantity: 240, unitPrice: 175, discountPct: 0, taxPct: 0 },
+      ],
+    },
   ];
 
   const contracts: Contract[] = [
@@ -562,10 +697,63 @@ export function createSeededStore(): AppStoreState {
   ];
 
   const invoices: Invoice[] = [
-    { id: 1, invoiceNumber: 'INV-2026-501', clientId: 6, amount: 54000, issueDate: '2026-12-01', dueDate: '2026-12-31', status: 'Paid' },
-    { id: 2, invoiceNumber: 'INV-2026-502', clientId: 2, amount: 42500, issueDate: '2026-12-03', dueDate: '2027-01-02', status: 'Pending' },
-    { id: 3, invoiceNumber: 'INV-2026-498', clientId: 11, amount: 18500, issueDate: '2026-10-20', dueDate: '2026-11-20', status: 'Overdue' },
-    { id: 4, invoiceNumber: 'INV-2026-503', clientId: 5, amount: 60000, issueDate: '2026-12-06', dueDate: '2027-01-06', status: 'Paid' },
+    {
+      id: 1,
+      invoiceNumber: 'INV-2026-501',
+      clientId: 6,
+      amount: 54000,
+      issueDate: '2026-12-01',
+      dueDate: '2026-12-31',
+      status: 'Paid',
+      sourceSalesOrderId: 3,
+      postedAt: '2026-12-05',
+      notes: 'Net-30 security appliance & audit billing',
+      lineItems: [
+        { id: 'inv1-1', productId: 17, sku: 'PROD-0017', description: 'Enterprise Security Router', quantity: 30, unitPrice: 1800, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 2,
+      invoiceNumber: 'INV-2026-502',
+      clientId: 2,
+      amount: 42500,
+      issueDate: '2026-12-03',
+      dueDate: '2027-01-02',
+      status: 'Pending',
+      sourceSalesOrderId: 1,
+      notes: 'Metro Retailers Wave 1 hardware shipment',
+      lineItems: [
+        { id: 'inv2-1', productId: 26, sku: 'PROD-0026', description: 'POS Terminal Bundle', quantity: 25, unitPrice: 1200, discountPct: 0, taxPct: 0 },
+        { id: 'inv2-2', productId: 6, sku: 'PROD-0006', description: 'Branch Store Workstation Kit', quantity: 10, unitPrice: 1250, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 3,
+      invoiceNumber: 'INV-2026-498',
+      clientId: 11,
+      amount: 18500,
+      issueDate: '2026-10-20',
+      dueDate: '2026-11-20',
+      status: 'Overdue',
+      notes: 'Overdue maintenance retainer',
+      lineItems: [
+        { id: 'inv3-1', description: 'Quarterly Infrastructure Retainer', quantity: 1, unitPrice: 18500, discountPct: 0, taxPct: 0 },
+      ],
+    },
+    {
+      id: 4,
+      invoiceNumber: 'INV-2026-503',
+      clientId: 5,
+      amount: 60000,
+      issueDate: '2026-12-06',
+      dueDate: '2027-01-06',
+      status: 'Paid',
+      postedAt: '2026-12-08',
+      notes: 'SolarTech ERP milestone settlement',
+      lineItems: [
+        { id: 'inv4-1', description: 'Enterprise ERP Deployment Milestone', quantity: 1, unitPrice: 60000, discountPct: 0, taxPct: 0 },
+      ],
+    },
   ];
 
   const payments: Payment[] = [
@@ -593,9 +781,48 @@ export function createSeededStore(): AppStoreState {
   ];
 
   const journalEntries: JournalEntry[] = [
-    { id: 1, date: '2026-12-05', reference: 'JE-2026-081', description: 'CityBank invoice settlement', debitAccount: '1000 Cash & Operating Checking', creditAccount: '1200 Accounts Receivable', amount: 54000 },
-    { id: 2, date: '2026-12-08', reference: 'JE-2026-082', description: 'SolarTech ERP milestone payment', debitAccount: '1000 Cash & Operating Checking', creditAccount: '4100 Consulting & Managed Services Revenue', amount: 60000 },
-    { id: 3, date: '2026-12-09', reference: 'JE-2026-083', description: 'Warehouse SSD replenishment', debitAccount: '1400 Inventory Asset', creditAccount: '2000 Accounts Payable', amount: 5800 },
+    {
+      id: 1,
+      date: '2026-12-05',
+      reference: 'JE-2026-081',
+      description: 'CityBank invoice settlement',
+      debitAccount: '1000 Cash & Operating Checking',
+      creditAccount: '1200 Accounts Receivable',
+      amount: 54000,
+      status: 'Posted',
+      lines: [
+        { id: 'je1-1', accountCode: '1000', accountName: 'Cash & Operating Checking', debit: 54000, credit: 0, memo: 'Wire receipt' },
+        { id: 'je1-2', accountCode: '1200', accountName: 'Accounts Receivable', debit: 0, credit: 54000, memo: 'Clear INV-2026-501' },
+      ],
+    },
+    {
+      id: 2,
+      date: '2026-12-08',
+      reference: 'JE-2026-082',
+      description: 'SolarTech ERP milestone payment',
+      debitAccount: '1000 Cash & Operating Checking',
+      creditAccount: '4100 Consulting & Managed Services Revenue',
+      amount: 60000,
+      status: 'Posted',
+      lines: [
+        { id: 'je2-1', accountCode: '1000', accountName: 'Cash & Operating Checking', debit: 60000, credit: 0, memo: 'ACH settlement' },
+        { id: 'je2-2', accountCode: '4100', accountName: 'Consulting & Managed Services Revenue', debit: 0, credit: 60000, memo: 'Recognize milestone' },
+      ],
+    },
+    {
+      id: 3,
+      date: '2026-12-09',
+      reference: 'JE-2026-083',
+      description: 'Warehouse SSD replenishment',
+      debitAccount: '1400 Inventory Asset',
+      creditAccount: '2000 Accounts Payable',
+      amount: 5800,
+      status: 'Posted',
+      lines: [
+        { id: 'je3-1', accountCode: '1400', accountName: 'Inventory Asset', debit: 5800, credit: 0, memo: 'PO-2026-099 stock in' },
+        { id: 'je3-2', accountCode: '2000', accountName: 'Accounts Payable', debit: 0, credit: 5800, memo: 'Global Components payable' },
+      ],
+    },
   ];
 
   const assets: AssetItem[] = [
@@ -667,9 +894,66 @@ export function createSeededStore(): AppStoreState {
       showSubmetrics: true,
     },
     updaterConfig: {
-      repo: 'Mainali1/The-Planning-Bord',
+      repo: 'modulifyr-lab/The-Planning-Bord',
       autoCheck: true,
       channel: 'stable',
+    },
+    companyProfile: {
+      legalName: 'ApexTek Solutions Pvt. Ltd.',
+      address: '420 Innovation Corridor, Kathmandu 44600',
+      email: 'billing@apextek.com',
+      phone: '+977-1-4429000',
+      taxId: 'VAT-NP-302948120',
+      website: 'https://apextek.com',
+      invoiceTerms: 'Net 30 days. Wire or ACH settlement referencing document ID. Late balances subject to 1.5% monthly service fee.',
+    },
+    fiscalConfig: {
+      currency: 'USD',
+      locale: 'en-US',
+      taxRatePct: 0,
+      fiscalYearStart: 'January',
+    },
+    rolePermissions: {
+      CEO: {
+        viewMargins: true,
+        approveRecords: true,
+        postFinancials: true,
+        reversePosted: true,
+        manageInventory: true,
+        manageUsers: true,
+        exportData: true,
+        manageSettings: true,
+      },
+      Manager: {
+        viewMargins: true,
+        approveRecords: true,
+        postFinancials: false,
+        reversePosted: false,
+        manageInventory: true,
+        manageUsers: true,
+        exportData: true,
+        manageSettings: false,
+      },
+      Finance: {
+        viewMargins: true,
+        approveRecords: true,
+        postFinancials: true,
+        reversePosted: true,
+        manageInventory: false,
+        manageUsers: false,
+        exportData: true,
+        manageSettings: false,
+      },
+      Employee: {
+        viewMargins: false,
+        approveRecords: false,
+        postFinancials: false,
+        reversePosted: false,
+        manageInventory: false,
+        manageUsers: false,
+        exportData: false,
+        manageSettings: false,
+      },
     },
     users: [
       {

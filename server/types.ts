@@ -48,6 +48,57 @@ export interface Product {
   itemType: 'goods' | 'ingredients' | 'assets';
   supplierName: string;
   isActive: boolean;
+  bomParentId?: number | null;
+  bomQuantity?: number;
+}
+
+export interface DocumentLineItem {
+  id: string;
+  productId?: number | null;
+  sku?: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  discountPct: number;
+  taxPct: number;
+}
+
+export interface JournalLineItem {
+  id: string;
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+  memo?: string;
+}
+
+export type PermissionKey =
+  | 'viewMargins'
+  | 'approveRecords'
+  | 'postFinancials'
+  | 'reversePosted'
+  | 'manageInventory'
+  | 'manageUsers'
+  | 'exportData'
+  | 'manageSettings';
+
+export type RolePermissionsMatrix = Record<string, Record<PermissionKey, boolean>>;
+
+export interface CompanyProfile {
+  legalName: string;
+  address: string;
+  email: string;
+  phone: string;
+  taxId: string;
+  website: string;
+  invoiceTerms: string;
+}
+
+export interface FiscalConfig {
+  currency: string;
+  locale: string;
+  taxRatePct: number;
+  fiscalYearStart: string;
 }
 
 export interface Sale {
@@ -247,6 +298,8 @@ export interface PurchaseOrder {
   orderDate: string;
   status: 'Draft' | 'Ordered' | 'Received' | 'Cancelled';
   notes: string;
+  lineItems?: DocumentLineItem[];
+  postedAt?: string;
 }
 
 export interface SalesOrder {
@@ -258,6 +311,10 @@ export interface SalesOrder {
   orderDate: string;
   totalAmount: number;
   notes: string;
+  lineItems?: DocumentLineItem[];
+  sourceQuoteId?: number | null;
+  linkedInvoiceId?: number | null;
+  postedAt?: string;
 }
 
 export interface Quote {
@@ -269,6 +326,8 @@ export interface Quote {
   validUntil: string;
   status: 'Draft' | 'Sent' | 'Accepted' | 'Converted' | 'Declined';
   notes: string;
+  lineItems?: DocumentLineItem[];
+  convertedSalesOrderId?: number | null;
 }
 
 export interface Contract {
@@ -289,7 +348,12 @@ export interface Invoice {
   amount: number;
   issueDate: string;
   dueDate: string;
-  status: 'Paid' | 'Pending' | 'Overdue';
+  status: 'Draft' | 'Paid' | 'Pending' | 'Overdue' | 'Credit Note';
+  notes?: string;
+  lineItems?: DocumentLineItem[];
+  sourceSalesOrderId?: number | null;
+  creditNoteForId?: number | null;
+  postedAt?: string;
 }
 
 export interface Payment {
@@ -317,6 +381,7 @@ export interface GlAccount {
   name: string;
   type: 'Asset' | 'Liability' | 'Equity' | 'Revenue' | 'Expense';
   balance: number;
+  parentCode?: string | null;
 }
 
 export interface JournalEntry {
@@ -327,6 +392,9 @@ export interface JournalEntry {
   debitAccount: string;
   creditAccount: string;
   amount: number;
+  status?: 'Posted' | 'Reversed';
+  lines?: JournalLineItem[];
+  reversedById?: number | null;
 }
 
 export interface AssetItem {

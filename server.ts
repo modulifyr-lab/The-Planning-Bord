@@ -17,9 +17,9 @@ function readPackageMeta(): { version: string; repo: string } {
     const version = String(raw.version || '1.0.0');
     const url = String(raw.repository?.url || '');
     const match = url.match(/github\.com[/:]([^/]+\/[^/.]+)(?:\.git)?/i);
-    return { version, repo: match ? match[1] : 'Mainali1/The-Planning-Bord' };
+    return { version, repo: match ? match[1] : 'modulifyr-lab/The-Planning-Bord' };
   } catch {
-    return { version: '1.0.0', repo: 'Mainali1/The-Planning-Bord' };
+    return { version: '1.0.0', repo: 'modulifyr-lab/The-Planning-Bord' };
   }
 }
 
@@ -223,6 +223,9 @@ async function startServer() {
       hiddenDashboardWidgets: store.hiddenDashboardWidgets,
       dashboardKpiConfig: store.dashboardKpiConfig,
       updaterConfig: store.updaterConfig,
+      companyProfile: store.companyProfile,
+      fiscalConfig: store.fiscalConfig,
+      rolePermissions: store.rolePermissions,
       appVersion: PKG_META.version,
       defaultUser: store.users[0]
         ? {
@@ -312,7 +315,20 @@ async function startServer() {
   });
 
   app.put('/api/system/settings', (req, res) => {
-    const { companyName, businessType, licenseTier, globalOrderEmail, smtpConfig, featureToggles, hiddenDashboardWidgets, dashboardKpiConfig, updaterConfig } = req.body || {};
+    const {
+      companyName,
+      businessType,
+      licenseTier,
+      globalOrderEmail,
+      smtpConfig,
+      featureToggles,
+      hiddenDashboardWidgets,
+      dashboardKpiConfig,
+      updaterConfig,
+      companyProfile,
+      fiscalConfig,
+      rolePermissions,
+    } = req.body || {};
     if (companyName !== undefined) store.companyName = companyName;
     if (businessType !== undefined) store.businessType = businessType;
     if (licenseTier !== undefined) store.licenseTier = licenseTier;
@@ -322,8 +338,17 @@ async function startServer() {
     if (hiddenDashboardWidgets !== undefined) store.hiddenDashboardWidgets = hiddenDashboardWidgets;
     if (dashboardKpiConfig !== undefined) store.dashboardKpiConfig = dashboardKpiConfig;
     if (updaterConfig !== undefined) store.updaterConfig = { ...store.updaterConfig, ...updaterConfig };
+    if (companyProfile !== undefined) store.companyProfile = { ...store.companyProfile, ...companyProfile };
+    if (fiscalConfig !== undefined) store.fiscalConfig = { ...store.fiscalConfig, ...fiscalConfig };
+    if (rolePermissions !== undefined) store.rolePermissions = rolePermissions;
     logAudit('System', 'UPDATE', 'Settings', 'Configuration', 'Updated workspace settings');
-    res.json({ ok: true, licenseLimits: getLicenseLimits(store.licenseTier) });
+    res.json({
+      ok: true,
+      licenseLimits: getLicenseLimits(store.licenseTier),
+      companyProfile: store.companyProfile,
+      fiscalConfig: store.fiscalConfig,
+      rolePermissions: store.rolePermissions,
+    });
   });
 
   // Auto-Updater (GitHub Releases)
@@ -493,8 +518,42 @@ async function startServer() {
   });
   app.delete('/api/products/:id', (req, res) => {
     const id = Number(req.params.id);
+    const removed = store.products.find((p) => p.id === id);
     store.products = store.products.filter((p) => p.id !== id);
-    res.json({ ok: true });
+    if (removed) {
+      logAudit('CEO', 'DELETE', 'Inventory', removed.sku, `Removed SKU ${removed.name}`);
+    }
+    res.json({ ok: true, removed });
+  });
+
+  app.post('/api/products/restore', (req, res) => {
+    const item = req.body;
+    if (!item || !item.name) return res.status(400).json({ error: 'Invalid product payload' });
+    const existing = store.products.find((p) => p.id === item.id);
+    if (existing) return res.json(existing);
+    const restored = { ...item, id: Number(item.id) || nextId(store.products), isActive: true };
+    store.products.unshift(restored);
+    logAudit('CEO', 'RESTORE', 'Inventory', restored.sku, `Restored SKU ${restored.name}`);
+    res.json(restored);
+  });
+
+  app.post('/api/products/:id/adjust', (req, res) => {
+    const id = Number(req.params.id);
+    const prod = store.products.find((p) => p.id === id);
+    if (!prod) return res.status(404).json({ error: 'Product not found' });
+    const previousQuantity = prod.currentQuantity;
+    const hasExact = req.body?.exactQuantity !== undefined && req.body?.exactQuantity !== null;
+    const nextQty = hasExact
+      ? Number(req.body.exactQuantity)
+      : previousQuantity + Number(req.body?.delta || 0);
+    if (!Number.isFinite(nextQty) || nextQty < 0) {
+      return res.status(400).json({ error: 'Adjusted stock quantity cannot be negative.' });
+    }
+    prod.currentQuantity = Math.round(nextQty);
+    const delta = prod.currentQuantity - previousQuantity;
+    const reason = String(req.body?.reason || 'Quick scan stock adjustment');
+    logAudit('Warehouse', 'ADJUST', 'Inventory', prod.sku, `${reason} (${delta >= 0 ? `+${delta}` : delta} → ${prod.currentQuantity})`);
+    res.json({ product: prod, previousQuantity, delta });
   });
 
   app.post('/api/products/:id/sell', (req, res) => {
@@ -674,6 +733,26 @@ async function startServer() {
     store.quotes.unshift(q);
     res.json(q);
   });
+  app.put('/api/quotes/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const idx = store.quotes.findIndex((item) => item.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Quote not found' });
+    const existing = store.quotes[idx];
+    if (existing.status === 'Converted' || existing.status === 'Accepted') {
+      return res.status(400).json({ error: `Quote ${existing.quoteNumber} is locked (${existing.status}). Reopen to edit.` });
+    }
+    store.quotes[idx] = { ...existing, ...req.body, id };
+    logAudit('Sales', 'UPDATE', 'Quotes', existing.quoteNumber, `Updated quote ${existing.quoteNumber}`);
+    res.json(store.quotes[idx]);
+  });
+  app.post('/api/quotes/:id/reopen', (req, res) => {
+    const id = Number(req.params.id);
+    const q = store.quotes.find((item) => item.id === id);
+    if (!q) return res.status(404).json({ error: 'Quote not found' });
+    q.status = 'Draft';
+    logAudit('Sales', 'REOPEN', 'Quotes', q.quoteNumber, `Reopened quote ${q.quoteNumber} to Draft`);
+    res.json(q);
+  });
   app.post('/api/quotes/:id/convert', (req, res) => {
     const id = Number(req.params.id);
     const q = store.quotes.find((item) => item.id === id);
@@ -688,8 +767,12 @@ async function startServer() {
       orderDate: new Date().toISOString().slice(0, 10),
       totalAmount: q.amount,
       notes: `Converted from ${q.quoteNumber}: ${q.title}`,
+      lineItems: q.lineItems ? q.lineItems.map((li) => ({ ...li })) : undefined,
+      sourceQuoteId: q.id,
     };
+    q.convertedSalesOrderId = so.id;
     store.salesOrders.unshift(so);
+    logAudit('Sales', 'CONVERT', 'Quotes', q.quoteNumber, `Converted ${q.quoteNumber} to ${so.soNumber}`);
     res.json({ quote: q, salesOrder: so });
   });
 
@@ -851,14 +934,45 @@ async function startServer() {
     store.purchaseOrders.unshift(po);
     res.json(po);
   });
+  app.put('/api/purchase-orders/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const idx = store.purchaseOrders.findIndex((p) => p.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'PO not found' });
+    const existing = store.purchaseOrders[idx];
+    if (existing.status === 'Received') {
+      return res.status(400).json({ error: `Purchase Order ${existing.poNumber} is Received and locked. Reopen to adjust.` });
+    }
+    store.purchaseOrders[idx] = { ...existing, ...req.body, id };
+    logAudit('Procurement', 'UPDATE', 'Procurement', existing.poNumber, `Updated ${existing.poNumber}`);
+    res.json(store.purchaseOrders[idx]);
+  });
+  app.post('/api/purchase-orders/:id/reopen', (req, res) => {
+    const id = Number(req.params.id);
+    const po = store.purchaseOrders.find((p) => p.id === id);
+    if (!po) return res.status(404).json({ error: 'PO not found' });
+    po.status = 'Draft';
+    po.postedAt = undefined;
+    logAudit('Procurement', 'REOPEN', 'Procurement', po.poNumber, `Reopened ${po.poNumber} to Draft`);
+    res.json(po);
+  });
   app.post('/api/purchase-orders/:id/receive', (req, res) => {
     const id = Number(req.params.id);
     const po = store.purchaseOrders.find((p) => p.id === id);
     if (!po) return res.status(404).json({ error: 'PO not found' });
     if (po.status !== 'Received') {
       po.status = 'Received';
-      const prod = store.products.find((pr) => pr.id === po.productId);
-      if (prod) prod.currentQuantity += po.quantity;
+      po.postedAt = new Date().toISOString().slice(0, 10);
+      if (po.lineItems && po.lineItems.length > 0) {
+        po.lineItems.forEach((li) => {
+          if (li.productId) {
+            const p = store.products.find((pr) => pr.id === li.productId);
+            if (p) p.currentQuantity += li.quantity;
+          }
+        });
+      } else {
+        const prod = store.products.find((pr) => pr.id === po.productId);
+        if (prod) prod.currentQuantity += po.quantity;
+      }
       logAudit('CEO', 'RECEIVE', 'Procurement', po.poNumber, `Received ${po.quantity} units into inventory`);
     }
     res.json(po);
@@ -879,8 +993,53 @@ async function startServer() {
     const id = Number(req.params.id);
     const idx = store.salesOrders.findIndex((s) => s.id === id);
     if (idx === -1) return res.status(404).json({ error: 'Not found' });
-    store.salesOrders[idx] = { ...store.salesOrders[idx], ...req.body, id };
+    const existing = store.salesOrders[idx];
+    if (existing.status === 'Invoiced') {
+      return res.status(400).json({ error: `Sales Order ${existing.soNumber} is Invoiced and locked. Reopen to modify.` });
+    }
+    const nextStatus = req.body.status ?? existing.status;
+    store.salesOrders[idx] = {
+      ...existing,
+      ...req.body,
+      id,
+      postedAt: nextStatus === 'Invoiced' ? new Date().toISOString().slice(0, 10) : existing.postedAt,
+    };
+    logAudit('Sales', 'UPDATE', 'Sales Orders', existing.soNumber, `Updated ${existing.soNumber}`);
     res.json(store.salesOrders[idx]);
+  });
+  app.post('/api/sales-orders/:id/reopen', (req, res) => {
+    const id = Number(req.params.id);
+    const so = store.salesOrders.find((s) => s.id === id);
+    if (!so) return res.status(404).json({ error: 'Sales order not found' });
+    so.status = 'Confirmed';
+    so.postedAt = undefined;
+    logAudit('Sales', 'REOPEN', 'Sales Orders', so.soNumber, `Reopened ${so.soNumber} to Confirmed`);
+    res.json(so);
+  });
+  app.post('/api/sales-orders/:id/create-invoice', (req, res) => {
+    const id = Number(req.params.id);
+    const so = store.salesOrders.find((s) => s.id === id);
+    if (!so) return res.status(404).json({ error: 'Sales order not found' });
+    const today = new Date().toISOString().slice(0, 10);
+    const due = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const inv = {
+      id: nextId(store.invoices),
+      invoiceNumber: `INV-2026-${504 + store.invoices.length}`,
+      clientId: so.clientId,
+      amount: so.totalAmount,
+      issueDate: today,
+      dueDate: due,
+      status: 'Pending' as const,
+      notes: `Generated from Sales Order ${so.soNumber}`,
+      lineItems: so.lineItems ? so.lineItems.map((li) => ({ ...li })) : undefined,
+      sourceSalesOrderId: so.id,
+    };
+    store.invoices.unshift(inv);
+    so.status = 'Invoiced';
+    so.linkedInvoiceId = inv.id;
+    so.postedAt = today;
+    logAudit('Finance', 'INVOICE', 'Sales Orders', so.soNumber, `Created invoice ${inv.invoiceNumber} from ${so.soNumber}`);
+    res.json({ salesOrder: so, invoice: inv });
   });
 
   // Finance & GL
@@ -924,23 +1083,77 @@ async function startServer() {
   app.post('/api/finance/invoices', (req, res) => {
     const inv = { ...req.body, id: nextId(store.invoices), invoiceNumber: `INV-2026-${504 + store.invoices.length}` };
     store.invoices.unshift(inv);
+    logAudit('Finance', 'CREATE', 'Invoices', inv.invoiceNumber, `Issued invoice ${inv.invoiceNumber}`);
     res.json(inv);
+  });
+  app.put('/api/finance/invoices/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const idx = store.invoices.findIndex((i) => i.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Invoice not found' });
+    const existing = store.invoices[idx];
+    if (existing.status === 'Paid' || existing.status === 'Credit Note') {
+      return res.status(400).json({ error: `Invoice ${existing.invoiceNumber} is ${existing.status} and immutable. Issue a Credit Note or Reopen.` });
+    }
+    store.invoices[idx] = { ...existing, ...req.body, id };
+    logAudit('Finance', 'UPDATE', 'Invoices', existing.invoiceNumber, `Updated invoice ${existing.invoiceNumber}`);
+    res.json(store.invoices[idx]);
   });
   app.post('/api/finance/invoices/:id/pay', (req, res) => {
     const id = Number(req.params.id);
     const inv = store.invoices.find((i) => i.id === id);
     if (!inv) return res.status(404).json({ error: 'Invoice not found' });
     inv.status = 'Paid';
+    inv.postedAt = new Date().toISOString().slice(0, 10);
     store.payments.unshift({
       id: nextId(store.payments),
       reference: `PAY-${8844 + store.payments.length}`,
       clientId: inv.clientId,
       amount: inv.amount,
-      date: new Date().toISOString().slice(0, 10),
+      date: inv.postedAt,
       method: 'Bank Transfer',
       status: 'Completed',
     });
+    logAudit('Finance', 'POST', 'Invoices', inv.invoiceNumber, `Recorded payment for ${inv.invoiceNumber}`);
     res.json(inv);
+  });
+  app.post('/api/finance/invoices/:id/reopen', (req, res) => {
+    const id = Number(req.params.id);
+    const inv = store.invoices.find((i) => i.id === id);
+    if (!inv) return res.status(404).json({ error: 'Invoice not found' });
+    if (inv.status === 'Credit Note') {
+      return res.status(400).json({ error: 'Credit Notes cannot be reopened.' });
+    }
+    inv.status = 'Pending';
+    inv.postedAt = undefined;
+    logAudit('Finance', 'REOPEN', 'Invoices', inv.invoiceNumber, `Reopened ${inv.invoiceNumber} to Pending`);
+    res.json(inv);
+  });
+  app.post('/api/finance/invoices/:id/credit-note', (req, res) => {
+    const id = Number(req.params.id);
+    const inv = store.invoices.find((i) => i.id === id);
+    if (!inv) return res.status(404).json({ error: 'Invoice not found' });
+    if (inv.status === 'Credit Note') {
+      return res.status(400).json({ error: 'Cannot issue a Credit Note for a Credit Note.' });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const cn = {
+      id: nextId(store.invoices),
+      invoiceNumber: `CN-2026-${504 + store.invoices.length}`,
+      clientId: inv.clientId,
+      amount: -Math.abs(inv.amount),
+      issueDate: today,
+      dueDate: today,
+      status: 'Credit Note' as const,
+      notes: `Credit Note reversing ${inv.invoiceNumber}`,
+      lineItems: inv.lineItems
+        ? inv.lineItems.map((li) => ({ ...li, unitPrice: -Math.abs(li.unitPrice) }))
+        : undefined,
+      creditNoteForId: inv.id,
+      postedAt: today,
+    };
+    store.invoices.unshift(cn);
+    logAudit('Finance', 'CREDIT_NOTE', 'Invoices', cn.invoiceNumber, `Issued ${cn.invoiceNumber} against ${inv.invoiceNumber}`);
+    res.json({ original: inv, creditNote: cn });
   });
   app.post('/api/finance/expenses', (req, res) => {
     const exp = { ...req.body, id: nextId(store.expenses) };
@@ -948,9 +1161,66 @@ async function startServer() {
     res.json(exp);
   });
   app.post('/api/finance/journal-entries', (req, res) => {
-    const je = { ...req.body, id: nextId(store.journalEntries), reference: `JE-2026-${84 + store.journalEntries.length}` };
+    const { lines, date, description, debitAccount, creditAccount, amount } = req.body || {};
+    if (Array.isArray(lines) && lines.length > 0) {
+      const sumDebit = lines.reduce((s: number, l: any) => s + (Number(l.debit) || 0), 0);
+      const sumCredit = lines.reduce((s: number, l: any) => s + (Number(l.credit) || 0), 0);
+      if (sumDebit <= 0 || Math.abs(sumDebit - sumCredit) > 0.01) {
+        return res.status(400).json({ error: 'Journal entry must have positive, balanced Debits and Credits.' });
+      }
+      const firstDebit = lines.find((l: any) => Number(l.debit) > 0);
+      const firstCredit = lines.find((l: any) => Number(l.credit) > 0);
+      const je = {
+        id: nextId(store.journalEntries),
+        date: date || new Date().toISOString().slice(0, 10),
+        reference: `JE-2026-${84 + store.journalEntries.length}`,
+        description: description || 'Multi-line Journal Entry',
+        debitAccount: firstDebit ? `${firstDebit.accountCode} ${firstDebit.accountName}` : 'Multiple Debit Accounts',
+        creditAccount: firstCredit ? `${firstCredit.accountCode} ${firstCredit.accountName}` : 'Multiple Credit Accounts',
+        amount: Math.round(sumDebit * 100) / 100,
+        status: 'Posted' as const,
+        lines,
+      };
+      store.journalEntries.unshift(je);
+      logAudit('Finance', 'POST', 'General Ledger', je.reference, `Posted balanced entry ${je.reference}`);
+      return res.json(je);
+    }
+    const je = {
+      ...req.body,
+      id: nextId(store.journalEntries),
+      reference: `JE-2026-${84 + store.journalEntries.length}`,
+      status: 'Posted' as const,
+    };
     store.journalEntries.unshift(je);
+    logAudit('Finance', 'POST', 'General Ledger', je.reference, `Posted journal entry ${je.reference}`);
     res.json(je);
+  });
+  app.post('/api/finance/journal-entries/:id/reverse', (req, res) => {
+    const id = Number(req.params.id);
+    const je = store.journalEntries.find((j) => j.id === id);
+    if (!je) return res.status(404).json({ error: 'Journal entry not found' });
+    if (je.status === 'Reversed') {
+      return res.status(400).json({ error: `Journal entry ${je.reference} has already been reversed.` });
+    }
+    const revId = nextId(store.journalEntries);
+    const reversal = {
+      id: revId,
+      date: new Date().toISOString().slice(0, 10),
+      reference: `REV-2026-${84 + store.journalEntries.length}`,
+      description: `Reversal of ${je.reference}: ${je.description}`,
+      debitAccount: je.creditAccount,
+      creditAccount: je.debitAccount,
+      amount: je.amount,
+      status: 'Posted' as const,
+      lines: je.lines
+        ? je.lines.map((l) => ({ ...l, id: `rev-${l.id}`, debit: l.credit, credit: l.debit }))
+        : undefined,
+    };
+    je.status = 'Reversed';
+    je.reversedById = revId;
+    store.journalEntries.unshift(reversal);
+    logAudit('Finance', 'REVERSE', 'General Ledger', je.reference, `Reversed ${je.reference} via ${reversal.reference}`);
+    res.json({ original: je, reversal });
   });
 
   // Assets & SLA

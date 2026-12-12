@@ -4,23 +4,31 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button } from '../components/ui/Primitives';
+import { ConfirmDialog } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { ErpDrawer } from '../components/erp/ErpDrawer';
+import { ErpKanbanBoard, type KanbanStage } from '../components/erp/ErpKanbanBoard';
 import type { Client, CrmDeal } from '../../server/types';
 
 export const ClientsPage: React.FC = () => {
   const { showToast } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [clients, setClients] = useState<Client[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Partial<Client>>({});
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setClients(await api<Client[]>('/api/clients'));
     } catch (e: any) {
       showToast(e.message, 'error');
+    } finally {
+      setLoading(false);
     }
   }, [showToast]);
 
@@ -53,11 +61,28 @@ export const ClientsPage: React.FC = () => {
     }
   };
 
-  const deleteClient = async (id: number) => {
-    await api(`/api/clients/${id}`, { method: 'DELETE' });
-    showToast('Client removed', 'success');
-    if (selectedClient?.id === id) setSelectedClient(null);
-    await load();
+  const confirmDeleteClient = async () => {
+    if (!pendingDelete) return;
+    const snapshot = { ...pendingDelete };
+    setDeleting(true);
+    try {
+      await api(`/api/clients/${snapshot.id}`, { method: 'DELETE' });
+      if (selectedClient?.id === snapshot.id) setSelectedClient(null);
+      setPendingDelete(null);
+      await load();
+      showToast(`Removed "${snapshot.companyName}"`, 'info', {
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await api('/api/clients', { method: 'POST', body: JSON.stringify(snapshot) });
+          showToast(`Restored "${snapshot.companyName}"`, 'success');
+          await load();
+        },
+      });
+    } catch (err: any) {
+      showToast(err.message || 'Delete failed', 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const columns: ErpColumn<Client>[] = [
@@ -98,7 +123,7 @@ export const ClientsPage: React.FC = () => {
           >
             Edit
           </Button>
-          <Button variant="ghost" size="xs" onClick={() => deleteClient(c.id)} className="text-[#F87171]">
+          <Button variant="ghost" size="xs" onClick={() => setPendingDelete(c)} className="text-[#F87171]">
             <Trash2 className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -114,6 +139,7 @@ export const ClientsPage: React.FC = () => {
         title="Clients"
         subtitle="Manage customer accounts, primary contacts, and annual contract value"
         rows={clients}
+        loading={loading}
         rowKey={(c) => c.id}
         columns={columns}
         searchPlaceholder="Search company, industry, contact..."
@@ -145,7 +171,7 @@ export const ClientsPage: React.FC = () => {
         footer={
           selectedClient && (
             <>
-              <Button variant="danger" size="sm" onClick={() => deleteClient(selectedClient.id)}>
+              <Button variant="danger" size="sm" onClick={() => setPendingDelete(selectedClient)}>
                 <Trash2 className="w-3.5 h-3.5" /> Remove
               </Button>
               <Button
@@ -183,6 +209,17 @@ export const ClientsPage: React.FC = () => {
           </div>
         )}
       </ErpDrawer>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={`Remove client "${pendingDelete?.companyName}"?`}
+        description="Removing this client hides them from active lists. You can restore the record right away using the Undo action."
+        confirmLabel="Remove Client"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDeleteClient}
+        onCancel={() => setPendingDelete(null)}
+      />
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -226,13 +263,13 @@ export const ClientsPage: React.FC = () => {
   );
 };
 
-const STAGES: { key: string; value: CrmDeal['stage'] }[] = [
-  { key: 'Lead', value: 'lead' },
-  { key: 'Qualified', value: 'qualified' },
-  { key: 'Proposal', value: 'proposal' },
-  { key: 'Negotiation', value: 'negotiation' },
-  { key: 'Won', value: 'won' },
-  { key: 'Lost', value: 'lost' },
+const KANBAN_STAGES: KanbanStage[] = [
+  { id: 'lead', label: 'Lead', accentClass: 'bg-slate-400' },
+  { id: 'qualified', label: 'Qualified', accentClass: 'bg-sky-400' },
+  { id: 'proposal', label: 'Proposal', accentClass: 'bg-blue-500' },
+  { id: 'negotiation', label: 'Negotiation', accentClass: 'bg-amber-400' },
+  { id: 'won', label: 'Won', accentClass: 'bg-emerald-400' },
+  { id: 'lost', label: 'Lost', accentClass: 'bg-rose-400' },
 ];
 
 export const CrmPipelinePage: React.FC = () => {
@@ -259,6 +296,7 @@ export const CrmPipelinePage: React.FC = () => {
   const getClientName = (id: number | null) => clients.find((c) => c.id === id)?.companyName || 'Unassigned';
 
   const changeStage = async (deal: CrmDeal, stage: CrmDeal['stage']) => {
+    setDeals((prev) => prev.map((d) => (d.id === deal.id ? { ...d, stage } : d)));
     await api(`/api/crm/deals/${deal.id}`, { method: 'PUT', body: JSON.stringify({ stage }) });
     showToast(`Moved "${deal.title}" to ${stage}`, 'success');
     await load();
@@ -282,7 +320,9 @@ export const CrmPipelinePage: React.FC = () => {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-[#F3F4F6] tracking-tight">CRM Pipeline</h1>
-          <p className="text-[13px] text-[#9CA3AF] mt-0.5">Track opportunities from lead qualification to close.</p>
+          <p className="text-[13px] text-[#9CA3AF] mt-0.5">
+            Drag and drop deal cards across pipeline stages to update forecasted revenue.
+          </p>
         </div>
         <Button
           variant="primary"
@@ -295,72 +335,57 @@ export const CrmPipelinePage: React.FC = () => {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        {STAGES.map((stage) => {
-          const stageDeals = deals.filter((d) => d.stage === stage.value);
-          const total = stageDeals.reduce((s, d) => s + d.amount, 0);
-          return (
-            <div key={stage.value} className="glass-tier-1 rounded-[10px] flex flex-col max-h-[72vh] overflow-hidden">
-              <div className="px-3 py-2.5 border-b border-white/[0.07] flex justify-between items-center bg-[#141820]">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">{stage.key}</div>
-                  <div className="text-[11px] font-mono text-[#6B7280]">{stageDeals.length} deal(s)</div>
-                </div>
-                {total > 0 && <div className="text-xs font-mono font-semibold tabular-nums text-[#F3F4F6]">{formatCurrency(total)}</div>}
-              </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                {stageDeals.length === 0 ? (
-                  <div className="text-xs text-[#6B7280] py-6 text-center">No deals</div>
-                ) : (
-                  stageDeals.map((deal) => (
-                    <div key={deal.id} className="p-2.5 rounded-md border border-white/[0.07] bg-[#141820] space-y-1.5 hover:border-white/[0.15]">
-                      <div className="flex justify-between items-start gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#F3F4F6] truncate">{deal.title}</div>
-                          <div className="text-[11px] text-[#9CA3AF] truncate">{getClientName(deal.clientId)}</div>
-                        </div>
-                        <div className="text-xs font-mono font-semibold tabular-nums text-[#F3F4F6] shrink-0">
-                          {formatCurrency(deal.amount)}
-                        </div>
-                      </div>
-                      <div className="flex justify-between text-[11px] font-mono text-[#6B7280]">
-                        <span>{Math.round(deal.probability * 100)}%</span>
-                        <span>{deal.expectedCloseDate}</span>
-                      </div>
-                      <div className="flex justify-between items-center pt-1 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingDeal(deal);
-                            setModalOpen(true);
-                          }}
-                          className="text-[11px] text-[#3B82F6] hover:underline"
-                        >
-                          Edit
-                        </button>
-                        <select
-                          value={deal.stage}
-                          onChange={(e) => changeStage(deal, e.target.value as CrmDeal['stage'])}
-                          className="h-6 text-[11px] py-0 px-1.5 w-auto"
-                        >
-                          {STAGES.map((s) => (
-                            <option key={s.value} value={s.value}>{s.key}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          );
+      <ErpKanbanBoard
+        stages={KANBAN_STAGES}
+        items={deals}
+        getItemId={(d) => d.id}
+        getItemStage={(d) => d.stage}
+        getItemValue={(d) => d.amount}
+        onMoveItem={(deal, nextStageId) => changeStage(deal, nextStageId as CrmDeal['stage'])}
+        onCardClick={(deal) => {
+          setEditingDeal(deal);
+          setModalOpen(true);
+        }}
+        renderCardFields={(deal) => ({
+          primary: deal.title,
+          secondary: getClientName(deal.clientId),
+          metric: formatCurrency(deal.amount),
+          meta: `${Math.round(deal.probability * 100)}% · ${deal.expectedCloseDate}`,
         })}
-      </div>
+        cardFooter={(deal) => (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingDeal(deal);
+                setModalOpen(true);
+              }}
+              className="text-[11px] text-[#3B82F6] hover:underline"
+            >
+              Edit
+            </button>
+            <select
+              value={deal.stage}
+              onChange={(e) => changeStage(deal, e.target.value as CrmDeal['stage'])}
+              className="h-6 text-[11px] py-0 px-1.5 w-auto"
+            >
+              {KANBAN_STAGES.map((s) => (
+                <option key={s.id} value={s.id}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      />
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={saveDeal} className="glass-tier-2 max-w-lg w-full rounded-xl p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">{editingDeal.id ? 'Edit Deal' : 'New Deal'}</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">{editingDeal.id ? 'Edit Deal' : 'New Deal'}</h3>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <div>
               <label className="block mb-1">Title</label>
               <input required value={editingDeal.title || ''} onChange={(e) => setEditingDeal({ ...editingDeal, title: e.target.value })} />
@@ -378,8 +403,8 @@ export const CrmPipelinePage: React.FC = () => {
               <div>
                 <label className="block mb-1">Stage</label>
                 <select value={editingDeal.stage || 'lead'} onChange={(e) => setEditingDeal({ ...editingDeal, stage: e.target.value as CrmDeal['stage'] })}>
-                  {STAGES.map((s) => (
-                    <option key={s.value} value={s.value}>{s.key}</option>
+                  {KANBAN_STAGES.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
                   ))}
                 </select>
               </div>

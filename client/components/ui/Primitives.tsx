@@ -13,13 +13,13 @@ const buttonVariants: Record<ButtonVariant, string> = {
   primary:
     'bg-app-primary text-white border border-white/15 hover:bg-[#2563EB] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   secondary:
-    'bg-[#141820] text-[#F3F4F6] border border-white/[0.1] hover:bg-[#1A1F29] hover:border-white/[0.16] dark:bg-[#141820] dark:text-[#F3F4F6]',
+    'bg-white text-slate-900 border border-slate-300 hover:bg-slate-50 dark:bg-[#141820] dark:text-[#F3F4F6] dark:border-white/[0.1] dark:hover:bg-[#1A1F29] dark:hover:border-white/[0.16]',
   outline:
-    'bg-transparent text-[#F3F4F6] border border-white/[0.12] hover:bg-[#1A1F29]',
+    'bg-transparent text-slate-900 border border-slate-300 hover:bg-slate-100 dark:text-[#F3F4F6] dark:border-white/[0.12] dark:hover:bg-[#1A1F29]',
   ghost:
-    'bg-transparent text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6] hover:bg-[#1A1F29]',
+    'bg-transparent text-slate-600 border border-transparent hover:text-slate-900 hover:bg-slate-100 dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6] dark:hover:bg-[#1A1F29]',
   danger:
-    'bg-[rgba(239,68,68,0.12)] text-[#F87171] border border-[rgba(239,68,68,0.25)] hover:bg-[rgba(239,68,68,0.2)]',
+    'bg-rose-500/10 text-rose-600 border border-rose-500/25 hover:bg-rose-500/20 dark:bg-[rgba(239,68,68,0.12)] dark:text-[#F87171] dark:border-[rgba(239,68,68,0.25)] dark:hover:bg-[rgba(239,68,68,0.2)]',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
@@ -48,11 +48,11 @@ Button.displayName = 'Button';
 export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: 'text-[#9CA3AF] bg-white/[0.05] border-white/[0.1]',
-  success: 'text-[#34D399] bg-[rgba(16,185,129,0.12)] border-[rgba(16,185,129,0.25)]',
-  warning: 'text-[#FBBF24] bg-[rgba(245,158,11,0.12)] border-[rgba(245,158,11,0.25)]',
-  danger: 'text-[#F87171] bg-[rgba(239,68,68,0.12)] border-[rgba(239,68,68,0.25)]',
-  info: 'text-[#60A5FA] bg-[rgba(59,130,246,0.12)] border-[rgba(59,130,246,0.25)]',
+  neutral: 'text-slate-600 bg-slate-100 border-slate-200 dark:text-[#9CA3AF] dark:bg-white/[0.05] dark:border-white/[0.1]',
+  success: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-[#34D399] dark:bg-[rgba(16,185,129,0.12)] dark:border-[rgba(16,185,129,0.25)]',
+  warning: 'text-amber-700 bg-amber-50 border-amber-200 dark:text-[#FBBF24] dark:bg-[rgba(245,158,11,0.12)] dark:border-[rgba(245,158,11,0.25)]',
+  danger: 'text-rose-700 bg-rose-50 border-rose-200 dark:text-[#F87171] dark:bg-[rgba(239,68,68,0.12)] dark:border-[rgba(239,68,68,0.25)]',
+  info: 'text-blue-700 bg-blue-50 border-blue-200 dark:text-[#60A5FA] dark:bg-[rgba(59,130,246,0.12)] dark:border-[rgba(59,130,246,0.25)]',
 };
 
 export function inferBadgeTone(status: string): BadgeTone {
@@ -72,7 +72,8 @@ export function inferBadgeTone(status: string): BadgeTone {
     s.includes('invoiced') ||
     s.includes('renewed') ||
     s.includes('healthy') ||
-    s.includes('in stock')
+    s.includes('in stock') ||
+    s.includes('posted')
   ) {
     return 'success';
   }
@@ -87,6 +88,8 @@ export function inferBadgeTone(status: string): BadgeTone {
     s.includes('expired') ||
     s.includes('lost') ||
     s.includes('absent') ||
+    s.includes('reversed') ||
+    s.includes('credit note') ||
     s.includes('high')
   ) {
     return 'danger';
@@ -154,7 +157,7 @@ export const GlassCard: React.FC<{
     className={cn(
       elevated ? 'glass-tier-1-elevated' : 'glass-tier-1',
       'rounded-[10px]',
-      onClick && 'cursor-pointer transition-colors hover:border-white/[0.14]',
+      onClick && 'cursor-pointer transition-colors hover:border-slate-300 dark:hover:border-white/[0.14]',
       className
     )}
   >
@@ -167,7 +170,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        'w-full rounded-md border border-white/[0.12] bg-[#141820] px-3 py-1.5 text-[13px] text-[#F3F4F6] placeholder:text-[#6B7280] focus:border-app-primary focus:outline-none focus:ring-2 focus:ring-app-primary/20',
+        'w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-app-primary focus:outline-none focus:ring-2 focus:ring-app-primary/20 dark:border-white/[0.12] dark:bg-[#141820] dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280]',
         className
       )}
       {...props}
@@ -181,7 +184,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
     <select
       ref={ref}
       className={cn(
-        'w-full rounded-md border border-white/[0.12] bg-[#141820] px-3 py-1.5 text-[13px] text-[#F3F4F6] focus:border-app-primary focus:outline-none focus:ring-2 focus:ring-app-primary/20',
+        'w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[13px] text-slate-900 focus:border-app-primary focus:outline-none focus:ring-2 focus:ring-app-primary/20 dark:border-white/[0.12] dark:bg-[#141820] dark:text-[#F3F4F6]',
         className
       )}
       {...props}
@@ -198,7 +201,7 @@ export const Tabs: React.FC<{
 }> = ({ items, value, onChange, className }) => (
   <div
     className={cn(
-      'inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#141820] p-0.5',
+      'inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-white/[0.08] dark:bg-[#141820]',
       className
     )}
   >
@@ -212,13 +215,13 @@ export const Tabs: React.FC<{
           className={cn(
             'inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors',
             active
-              ? 'bg-[#222834] text-[#F3F4F6] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-              : 'text-[#9CA3AF] hover:text-[#F3F4F6]'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-[#222834] dark:text-[#F3F4F6] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+              : 'text-slate-600 hover:text-slate-900 dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]'
           )}
         >
           <span>{item.label}</span>
           {typeof item.count === 'number' && (
-            <span className="text-[11px] font-mono tabular-nums text-[#6B7280]">
+            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#6B7280]">
               {item.count}
             </span>
           )}
@@ -234,7 +237,7 @@ export const Tooltip: React.FC<{
 }> = ({ label, children }) => (
   <span className="relative group inline-flex items-center">
     {children}
-    <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block whitespace-nowrap rounded-md border border-white/[0.12] bg-[#222834] px-2 py-1 text-[11px] text-[#F3F4F6] shadow-lg z-50">
+    <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-900 shadow-lg z-50 dark:border-white/[0.12] dark:bg-[#222834] dark:text-[#F3F4F6]">
       {label}
     </span>
   </span>

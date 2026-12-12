@@ -4,33 +4,44 @@ import { api } from '../lib/api';
 import { getInitials } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { ErpDrawer } from '../components/erp/ErpDrawer';
 import type { AttendanceRecord, Employee, Invite, LeaveRequest, Tool } from '../../server/types';
 
 export const EmployeesPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { showToast, hasPermission } = useApp();
   const [activeTab, setActiveTab] = useState<'employees' | 'invitations' | 'leave'>('employees');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<LeaveRequest | null>(null);
+  const [rejectLoading, setRejectLoading] = useState(false);
 
   const [empModal, setEmpModal] = useState(false);
   const [empForm, setEmpForm] = useState<Partial<Employee>>({ role: 'Employee', department: 'Engineering', position: 'Software Engineer', salary: 75000 });
   const [inviteModal, setInviteModal] = useState(false);
   const [inviteForm, setInviteForm] = useState({ name: '', email: '', role: 'Employee' });
 
+  const canManageUsers = hasPermission('manageUsers');
+
   const load = useCallback(async () => {
-    const [e, inv, lv] = await Promise.all([
-      api<Employee[]>('/api/employees'),
-      api<Invite[]>('/api/invites'),
-      api<LeaveRequest[]>('/api/leave-requests'),
-    ]);
-    setEmployees(e);
-    setInvites(inv);
-    setLeaves(lv);
+    setLoading(true);
+    try {
+      const [e, inv, lv] = await Promise.all([
+        api<Employee[]>('/api/employees'),
+        api<Invite[]>('/api/invites'),
+        api<LeaveRequest[]>('/api/leave-requests'),
+      ]);
+      setEmployees(e);
+      setInvites(inv);
+      setLeaves(lv);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -61,7 +72,7 @@ export const EmployeesPage: React.FC = () => {
 
   const handleLeave = async (id: number, status: 'approved' | 'rejected') => {
     await api(`/api/leave-requests/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
-    showToast(`Leave request ${status}`, 'success');
+    showToast(`Leave request ${status}`, status === 'approved' ? 'success' : 'info');
     await load();
   };
 
@@ -79,16 +90,18 @@ export const EmployeesPage: React.FC = () => {
       align: 'right',
       render: (e) => (
         <div onClick={(ev) => ev.stopPropagation()}>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setEmpForm(e);
-              setEmpModal(true);
-            }}
-          >
-            Edit
-          </Button>
+          <PermissionGate permission="manageUsers">
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setEmpForm(e);
+                setEmpModal(true);
+              }}
+            >
+              Edit
+            </Button>
+          </PermissionGate>
         </div>
       ),
     },
@@ -115,10 +128,12 @@ export const EmployeesPage: React.FC = () => {
       align: 'right',
       render: (l) =>
         l.status === 'pending' ? (
-          <div className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
-            <Button variant="secondary" size="xs" onClick={() => handleLeave(l.id, 'approved')}>Approve</Button>
-            <Button variant="danger" size="xs" onClick={() => handleLeave(l.id, 'rejected')}>Reject</Button>
-          </div>
+          <PermissionGate permission="approveRecords">
+            <div className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
+              <Button variant="secondary" size="xs" onClick={() => handleLeave(l.id, 'approved')}>Approve</Button>
+              <Button variant="danger" size="xs" onClick={() => setRejectTarget(l)}>Reject</Button>
+            </div>
+          </PermissionGate>
         ) : null,
     },
   ];
@@ -164,20 +179,27 @@ export const EmployeesPage: React.FC = () => {
           rows={employees}
           rowKey={(e) => e.id}
           columns={empColumns}
+          loading={loading}
           searchPlaceholder="Search name, department, role..."
           viewSwitcher={tabSwitcher}
           headerExtra={
-            <Button variant="secondary" size="sm" onClick={() => setInviteModal(true)}>
-              <Ticket className="w-3.5 h-3.5" /> Invite Token
-            </Button>
+            <PermissionGate permission="manageUsers">
+              <Button variant="secondary" size="sm" onClick={() => setInviteModal(true)}>
+                <Ticket className="w-3.5 h-3.5" /> Invite Token
+              </Button>
+            </PermissionGate>
           }
-          primaryAction={{
-            label: 'New Employee',
-            onClick: () => {
-              setEmpForm({ firstName: '', lastName: '', email: '', role: 'Employee', department: 'Engineering', position: 'Engineer', salary: 75000 });
-              setEmpModal(true);
-            },
-          }}
+          primaryAction={
+            canManageUsers
+              ? {
+                  label: 'New Employee',
+                  onClick: () => {
+                    setEmpForm({ firstName: '', lastName: '', email: '', role: 'Employee', department: 'Engineering', position: 'Engineer', salary: 75000 });
+                    setEmpModal(true);
+                  },
+                }
+              : undefined
+          }
           onRowClick={(e) => setSelectedEmp(e)}
           customContent={
             viewMode === 'grid' ? (
@@ -219,8 +241,9 @@ export const EmployeesPage: React.FC = () => {
           rows={invites}
           rowKey={(i) => i.id}
           columns={inviteColumns}
+          loading={loading}
           viewSwitcher={tabSwitcher}
-          primaryAction={{ label: 'Generate Invite', onClick: () => setInviteModal(true) }}
+          primaryAction={canManageUsers ? { label: 'Generate Invite', onClick: () => setInviteModal(true) } : undefined}
         />
       )}
 
@@ -231,6 +254,7 @@ export const EmployeesPage: React.FC = () => {
           rows={leaves}
           rowKey={(l) => l.id}
           columns={leaveColumns}
+          loading={loading}
           viewSwitcher={tabSwitcher}
         />
       )}
@@ -243,16 +267,18 @@ export const EmployeesPage: React.FC = () => {
         status={selectedEmp?.status}
         footer={
           selectedEmp && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setEmpForm(selectedEmp);
-                setEmpModal(true);
-              }}
-            >
-              Edit Profile
-            </Button>
+            <PermissionGate permission="manageUsers">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setEmpForm(selectedEmp);
+                  setEmpModal(true);
+                }}
+              >
+                Edit Profile
+              </Button>
+            </PermissionGate>
           )
         }
       >
@@ -289,6 +315,7 @@ export const EmployeesPage: React.FC = () => {
               <select value={empForm.role || 'Employee'} onChange={(e) => setEmpForm({ ...empForm, role: e.target.value })}>
                 <option value="Employee">Employee</option>
                 <option value="Manager">Manager</option>
+                <option value="Finance">Finance</option>
                 <option value="CEO">CEO</option>
               </select>
             </div>
@@ -309,6 +336,7 @@ export const EmployeesPage: React.FC = () => {
             <select value={inviteForm.role} onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}>
               <option value="Employee">Employee</option>
               <option value="Manager">Manager</option>
+              <option value="Finance">Finance</option>
             </select>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
@@ -317,6 +345,29 @@ export const EmployeesPage: React.FC = () => {
           </form>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(rejectTarget)}
+        title="Reject Leave Request?"
+        description={
+          rejectTarget
+            ? `Decline ${rejectTarget.employeeName}'s ${rejectTarget.type} leave (${rejectTarget.startDate} → ${rejectTarget.endDate})?`
+            : ''
+        }
+        confirmLabel="Reject Request"
+        loading={rejectLoading}
+        onCancel={() => setRejectTarget(null)}
+        onConfirm={async () => {
+          if (!rejectTarget) return;
+          setRejectLoading(true);
+          try {
+            await handleLeave(rejectTarget.id, 'rejected');
+            setRejectTarget(null);
+          } finally {
+            setRejectLoading(false);
+          }
+        }}
+      />
     </div>
   );
 };
@@ -324,8 +375,16 @@ export const EmployeesPage: React.FC = () => {
 export const AttendancePage: React.FC = () => {
   const { user, showToast } = useApp();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => setRecords(await api<AttendanceRecord[]>('/api/attendance')), []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setRecords(await api<AttendanceRecord[]>('/api/attendance'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   const clockIn = async () => {
@@ -353,6 +412,7 @@ export const AttendancePage: React.FC = () => {
       rows={records}
       rowKey={(r) => r.id}
       columns={columns}
+      loading={loading}
       headerExtra={
         <Button variant="primary" onClick={clockIn}>
           <Clock className="w-3.5 h-3.5" /> Clock In Now
@@ -365,12 +425,16 @@ export const AttendancePage: React.FC = () => {
 export const ToolsPage: React.FC = () => {
   const [tools, setTools] = useState<Tool[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api<Tool[]>('/api/tools'), api<Employee[]>('/api/employees')]).then(([t, e]) => {
-      setTools(t);
-      setEmployees(e);
-    });
+    setLoading(true);
+    Promise.all([api<Tool[]>('/api/tools'), api<Employee[]>('/api/employees')])
+      .then(([t, e]) => {
+        setTools(t);
+        setEmployees(e);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const columns: ErpColumn<Tool>[] = [
@@ -396,6 +460,7 @@ export const ToolsPage: React.FC = () => {
       rows={tools}
       rowKey={(t) => t.id}
       columns={columns}
+      loading={loading}
     />
   );
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Barcode,
   Building2,
   Calendar,
   CheckSquare,
@@ -49,6 +50,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   onToggleSidebar: () => void;
   onOpenUpdates: () => void;
+  onOpenQuickScan?: () => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -56,6 +58,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onClose,
   onToggleSidebar,
   onOpenUpdates,
+  onOpenQuickScan,
 }) => {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -92,6 +95,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const staticCommands: CommandItem[] = useMemo(
     () => [
+      { id: 'act-scan', group: 'Quick Action', label: 'Quick Stock Adjust / Barcode Scan', hint: 'Inventory', icon: <Barcode className="w-4 h-4 text-app-primary" />, onSelect: () => { if (onOpenQuickScan) onOpenQuickScan(); else window.dispatchEvent(new CustomEvent('tpb:open-quick-scan')); } },
       { id: 'act-po', group: 'Quick Action', label: 'Create Purchase Order', hint: 'Supply Chain', icon: <Plus className="w-4 h-4 text-app-primary" />, onSelect: () => navigate('/purchase-orders?new=1') },
       { id: 'act-so', group: 'Quick Action', label: 'Create Sales Order', hint: 'CRM & Sales', icon: <Plus className="w-4 h-4 text-app-primary" />, onSelect: () => navigate('/sales-orders?new=1') },
       { id: 'act-quote', group: 'Quick Action', label: 'Create Client Quote', hint: 'CRM & Sales', icon: <Plus className="w-4 h-4 text-app-primary" />, onSelect: () => navigate('/quotes?new=1') },
@@ -118,7 +122,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'nav-rep', group: 'Navigation', label: 'Reports', hint: 'Finance & System', icon: <FileText className="w-4 h-4" />, onSelect: () => navigate('/reports') },
       { id: 'nav-set', group: 'Navigation', label: 'Settings & Updates', hint: 'System', icon: <Settings className="w-4 h-4" />, onSelect: () => navigate('/settings') },
     ],
-    [navigate, onToggleSidebar, onOpenUpdates]
+    [navigate, onToggleSidebar, onOpenUpdates, onOpenQuickScan]
   );
 
   const items = useMemo(() => {

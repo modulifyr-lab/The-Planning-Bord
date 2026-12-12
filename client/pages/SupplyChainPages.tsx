@@ -1,13 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Award, CheckCircle2, Edit3, Plus, Search, ShieldAlert, TrendingUp, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Award,
+  CheckCircle2,
+  Edit3,
+  FileText,
+  Package,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react';
 import { api, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
+import { ConfirmDialog, PermissionGate } from '../components/ui/StateComponents';
 import { ErpListReport, type ErpColumn } from '../components/erp/ErpListReport';
 import { ErpObjectPage } from '../components/erp/ErpObjectPage';
-import { ErpDrawer } from '../components/erp/ErpDrawer';
-import type { Client, Product, PurchaseOrder, SalesOrder, Supplier } from '../../server/types';
+import {
+  ErpLineItemGrid,
+  computeLineItemTotals,
+  createBlankLineItem,
+} from '../components/erp/ErpLineItemGrid';
+import { DocumentPrintModal, type PrintableDocumentData } from '../components/erp/DocumentPrintModal';
+import type {
+  Client,
+  DocumentLineItem,
+  Product,
+  PurchaseOrder,
+  SalesOrder,
+  ServiceItem,
+  Supplier,
+} from '../../server/types';
 
 function computeReliability(s: Partial<Supplier>): number {
   if (typeof s.reliabilityScore === 'number') return s.reliabilityScore;
@@ -533,25 +561,62 @@ export const SuppliersPage: React.FC = () => {
   );
 };
 
+function buildPoLines(po: PurchaseOrder, products: Product[]): DocumentLineItem[] {
+  if (po.lineItems && po.lineItems.length > 0) return po.lineItems;
+  const prod = products.find((p) => p.id === po.productId);
+  const unitPrice = po.quantity > 0 ? po.totalAmount / po.quantity : prod?.costPrice || 100;
+  return [
+    {
+      id: `po-${po.id}-1`,
+      productId: po.productId,
+      sku: prod?.sku || `PROD-${po.productId}`,
+      description: prod?.name || `Product #${po.productId}`,
+      quantity: po.quantity,
+      unitPrice: Math.round(unitPrice * 100) / 100,
+      discountPct: 0,
+      taxPct: 0,
+    },
+  ];
+}
+
 export const PurchaseOrdersPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { showToast, fiscalConfig } = useApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [selectedPo, setSelectedPo] = useState<PurchaseOrder | null>(null);
+  const [poLines, setPoLines] = useState<DocumentLineItem[]>([]);
+  const [poNotes, setPoNotes] = useState('');
+  const [poSaveState, setPoSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
+  const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    type: 'receive' | 'reopen';
+    po: PurchaseOrder;
+  } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ supplierId: 1, productId: 1, quantity: 10, notes: '' });
+  const [form, setForm] = useState({ supplierId: 1, notes: '' });
+  const [newPoLines, setNewPoLines] = useState<DocumentLineItem[]>([]);
 
   const load = useCallback(async () => {
-    const [po, sup, prod] = await Promise.all([
-      api<PurchaseOrder[]>('/api/purchase-orders'),
-      api<Supplier[]>('/api/suppliers'),
-      api<Product[]>('/api/products'),
-    ]);
-    setOrders(po);
-    setSuppliers(sup);
-    setProducts(prod);
+    setLoading(true);
+    try {
+      const [po, sup, prod] = await Promise.all([
+        api<PurchaseOrder[]>('/api/purchase-orders'),
+        api<Supplier[]>('/api/suppliers'),
+        api<Product[]>('/api/products'),
+      ]);
+      setOrders(po);
+      setSuppliers(sup);
+      setProducts(prod);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -561,99 +626,290 @@ export const PurchaseOrdersPage: React.FC = () => {
   useEffect(() => {
     if (searchParams.get('new') === '1') {
       const pid = Number(searchParams.get('productId'));
-      if (pid) setForm((prev) => ({ ...prev, productId: pid }));
+      const prod = products.find((p) => p.id === pid) || products[0];
+      if (prod) {
+        setNewPoLines([
+          {
+            id: `po-new-${Date.now()}`,
+            productId: prod.id,
+            sku: prod.sku,
+            description: prod.name,
+            quantity: Math.max(10, prod.reorderQuantity || 10),
+            unitPrice: prod.costPrice,
+            discountPct: 0,
+            taxPct: 0,
+          },
+        ]);
+      } else {
+        setNewPoLines([createBlankLineItem(0)]);
+      }
       setOpen(true);
       setSearchParams({}, { replace: true });
+      return;
     }
-  }, [searchParams, setSearchParams]);
 
-  const receivePo = async (id: number) => {
-    await api(`/api/purchase-orders/${id}/receive`, { method: 'POST' });
-    showToast('Purchase order received & inventory updated!', 'success');
-    await load();
-    setSelectedPo((prev) => (prev && prev.id === id ? { ...prev, status: 'Received' } : prev));
+    const qId = Number(searchParams.get('id'));
+    if (qId && orders.length > 0) {
+      const match = orders.find((p) => p.id === qId);
+      if (match) {
+        setSelectedPo(match);
+        setPoLines(buildPoLines(match, products));
+        setPoNotes(match.notes || '');
+        setPoSaveState('saved');
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, setSearchParams, orders, products]);
+
+  const openPoObject = (po: PurchaseOrder) => {
+    setSelectedPo(po);
+    setPoLines(buildPoLines(po, products));
+    setPoNotes(po.notes || '');
+    setPoSaveState('saved');
+  };
+
+  const executePendingPoAction = async () => {
+    if (!pendingAction) return;
+    setActionBusy(true);
+    try {
+      if (pendingAction.type === 'receive') {
+        const updated = await api<PurchaseOrder>(`/api/purchase-orders/${pendingAction.po.id}/receive`, {
+          method: 'POST',
+        });
+        showToast('Purchase order received & inventory updated!', 'success');
+        if (selectedPo?.id === updated.id) setSelectedPo(updated);
+      } else {
+        const updated = await api<PurchaseOrder>(`/api/purchase-orders/${pendingAction.po.id}/reopen`, {
+          method: 'POST',
+        });
+        showToast(`${updated.poNumber} reopened to Draft`, 'info');
+        if (selectedPo?.id === updated.id) setSelectedPo(updated);
+      }
+      setPendingAction(null);
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Action failed', 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const savePoEdits = async () => {
+    if (!selectedPo) return;
+    setPoSaveState('saving');
+    try {
+      const totals = computeLineItemTotals(poLines);
+      const primary = poLines[0];
+      const totalQty = poLines.reduce((s, li) => s + (Number(li.quantity) || 0), 0);
+      const updated = await api<PurchaseOrder>(`/api/purchase-orders/${selectedPo.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          lineItems: poLines,
+          notes: poNotes,
+          quantity: totalQty || selectedPo.quantity,
+          productId: primary?.productId || selectedPo.productId,
+          totalAmount: totals.grandTotal,
+        }),
+      });
+      setSelectedPo(updated);
+      setPoSaveState('saved');
+      showToast(`Saved ${updated.poNumber}`, 'success');
+      await load();
+    } catch (err: any) {
+      setPoSaveState('unsaved');
+      showToast(err.message || 'Failed to update PO', 'error');
+    }
   };
 
   const createPo = async (e: React.FormEvent) => {
     e.preventDefault();
-    const prod = products.find((p) => p.id === form.productId);
-    const totalAmount = (prod?.costPrice || 100) * form.quantity;
+    const totals = computeLineItemTotals(newPoLines);
+    const totalQty = newPoLines.reduce((s, li) => s + (Number(li.quantity) || 0), 0);
+    const firstProdId = newPoLines.find((li) => li.productId)?.productId || products[0]?.id || 1;
     await api('/api/purchase-orders', {
       method: 'POST',
-      body: JSON.stringify({ ...form, totalAmount, status: 'Ordered' }),
+      body: JSON.stringify({
+        supplierId: form.supplierId,
+        productId: firstProdId,
+        quantity: totalQty || 1,
+        totalAmount: totals.grandTotal,
+        notes: form.notes,
+        lineItems: newPoLines,
+        status: 'Ordered',
+      }),
     });
     showToast('Purchase Order created', 'success');
     setOpen(false);
     await load();
   };
 
+  const openPrintPo = (po: PurchaseOrder) => {
+    const sup = suppliers.find((s) => s.id === po.supplierId);
+    setPrintDoc({
+      documentType: 'Purchase Order',
+      documentNumber: po.poNumber,
+      status: po.status,
+      issueDate: po.orderDate,
+      counterpartyLabel: 'Vendor / Supplier',
+      counterpartyName: sup?.name || 'Supplier',
+      counterpartyEmail: sup?.orderEmail || sup?.email,
+      counterpartyAddress: sup?.address,
+      notes: po.notes,
+      lineItems: selectedPo?.id === po.id ? poLines : buildPoLines(po, products),
+      totalAmountOverride: po.totalAmount,
+    });
+  };
+
   if (selectedPo) {
     const sup = suppliers.find((s) => s.id === selectedPo.supplierId);
     const prod = products.find((p) => p.id === selectedPo.productId);
+    const isLocked = selectedPo.status === 'Received';
+    const totals = computeLineItemTotals(poLines);
+
     return (
-      <ErpObjectPage
-        documentId={selectedPo.poNumber}
-        title={`${sup?.name || 'Supplier'} — ${prod?.name || `Product #${selectedPo.productId}`}`}
-        status={selectedPo.status}
-        onBack={() => setSelectedPo(null)}
-        lifecycleStages={['Draft', 'Ordered', 'Received']}
-        currentStage={selectedPo.status}
-        facts={[
-          { label: 'Vendor', value: sup?.name || 'Supplier' },
-          { label: 'Order Date', value: selectedPo.orderDate },
-          { label: 'Quantity', value: `${selectedPo.quantity} units` },
-          { label: 'Total Amount', value: formatCurrency(selectedPo.totalAmount) },
-        ]}
-        actions={
-          selectedPo.status !== 'Received' && (
-            <Button variant="primary" size="sm" onClick={() => receivePo(selectedPo.id)}>
-              Receive Stock into Inventory
-            </Button>
-          )
-        }
-        tabs={[
-          {
-            id: 'lines',
-            label: 'Line Items',
-            content: (
-              <div className="overflow-x-auto">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>SKU</th>
-                      <th>Item</th>
-                      <th className="text-right">Qty</th>
-                      <th className="text-right">Line Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="font-mono text-xs text-[#9CA3AF]">{prod?.sku || '—'}</td>
-                      <td className="font-medium text-[#F3F4F6]">{prod?.name || `Product #${selectedPo.productId}`}</td>
-                      <td className="text-right font-mono tabular-nums">{selectedPo.quantity}</td>
-                      <td className="text-right font-mono tabular-nums">{formatCurrency(selectedPo.totalAmount)}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            ),
-          },
-          {
-            id: 'notes',
-            label: 'Receiving Notes',
-            content: <div className="text-xs text-[#9CA3AF]">{selectedPo.notes || 'No receiving instructions logged.'}</div>,
-          },
-        ]}
-        chatterEntries={[
-          {
-            id: 'po-init',
-            type: 'audit',
-            author: 'Procurement System',
-            timestamp: selectedPo.orderDate,
-            message: `Purchase Order ${selectedPo.poNumber} created with status ${selectedPo.status}.`,
-          },
-        ]}
-      />
+      <>
+        <ErpObjectPage
+          documentId={selectedPo.poNumber}
+          title={`${sup?.name || 'Supplier'} — ${prod?.name || `Product #${selectedPo.productId}`}`}
+          status={selectedPo.status}
+          onBack={() => setSelectedPo(null)}
+          lifecycleStages={['Draft', 'Ordered', 'Received']}
+          currentStage={selectedPo.status}
+          saveState={poSaveState}
+          smartButtons={[
+            {
+              id: 'vendor',
+              label: sup?.name || 'Supplier Profile',
+              icon: <Users className="w-3.5 h-3.5" />,
+              onClick: () => navigate('/suppliers'),
+            },
+            {
+              id: 'inv',
+              label: 'Catalog SKUs',
+              count: poLines.length,
+              icon: <Package className="w-3.5 h-3.5" />,
+              onClick: () => navigate('/inventory'),
+            },
+          ]}
+          lockedBanner={
+            isLocked
+              ? {
+                  title: `${selectedPo.poNumber} Received & Posted to Inventory`,
+                  subtitle: 'Goods receipt has already updated stock on hand. Reopen the PO if corrective line edits are required.',
+                  actions: (
+                    <PermissionGate permission="reversePosted">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => setPendingAction({ type: 'reopen', po: selectedPo })}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Reopen PO
+                      </Button>
+                    </PermissionGate>
+                  ),
+                }
+              : undefined
+          }
+          facts={[
+            { label: 'Vendor', value: sup?.name || 'Supplier' },
+            { label: 'Order Date', value: selectedPo.orderDate },
+            { label: 'Units', value: `${poLines.reduce((s, l) => s + (Number(l.quantity) || 0), 0)} units` },
+            { label: 'Total Amount', value: formatCurrency(poLines.length > 0 ? totals.grandTotal : selectedPo.totalAmount) },
+          ]}
+          actions={
+            <>
+              <Button variant="secondary" size="sm" onClick={() => openPrintPo(selectedPo)}>
+                <Printer className="w-3.5 h-3.5" /> Print / PDF
+              </Button>
+              {!isLocked && poSaveState === 'unsaved' && (
+                <Button variant="secondary" size="sm" onClick={savePoEdits}>
+                  Save Lines
+                </Button>
+              )}
+              {!isLocked && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setPendingAction({ type: 'receive', po: selectedPo })}
+                >
+                  Receive Stock into Inventory
+                </Button>
+              )}
+            </>
+          }
+          tabs={[
+            {
+              id: 'lines',
+              label: 'Line Items',
+              content: (
+                <ErpLineItemGrid
+                  items={poLines}
+                  onChange={(next) => {
+                    setPoLines(next);
+                    setPoSaveState('unsaved');
+                  }}
+                  products={products}
+                  defaultTaxPct={fiscalConfig.taxRatePct}
+                  readOnly={isLocked}
+                />
+              ),
+            },
+            {
+              id: 'notes',
+              label: 'Receiving Notes',
+              content: (
+                <div className="space-y-2">
+                  <label className="block text-xs text-[#9CA3AF]">Dock / Receiving Instructions</label>
+                  <textarea
+                    rows={3}
+                    disabled={isLocked}
+                    value={poNotes}
+                    onChange={(e) => {
+                      setPoNotes(e.target.value);
+                      setPoSaveState('unsaved');
+                    }}
+                    placeholder="No receiving instructions logged."
+                  />
+                </div>
+              ),
+            },
+          ]}
+          chatterEntries={[
+            {
+              id: 'po-init',
+              type: 'audit',
+              author: 'Procurement System',
+              timestamp: selectedPo.postedAt || selectedPo.orderDate,
+              message: `Purchase Order ${selectedPo.poNumber} status is ${selectedPo.status}.`,
+            },
+          ]}
+        />
+
+        <DocumentPrintModal
+          open={Boolean(printDoc)}
+          onClose={() => setPrintDoc(null)}
+          documentData={printDoc}
+        />
+
+        <ConfirmDialog
+          open={Boolean(pendingAction)}
+          title={
+            pendingAction?.type === 'receive'
+              ? `Receive stock for ${pendingAction.po.poNumber}?`
+              : `Reopen Purchase Order ${pendingAction?.po.poNumber}?`
+          }
+          description={
+            pendingAction?.type === 'receive'
+              ? 'Receiving this PO increments inventory on-hand counts for all linked SKU lines and locks the purchase order.'
+              : 'Reopening returns this Purchase Order to Draft status for revision.'
+          }
+          confirmLabel={pendingAction?.type === 'receive' ? 'Confirm Receipt' : 'Reopen PO'}
+          variant="primary"
+          loading={actionBusy}
+          onConfirm={executePendingPoAction}
+          onCancel={() => setPendingAction(null)}
+        />
+      </>
     );
   }
 
@@ -669,16 +925,24 @@ export const PurchaseOrdersPage: React.FC = () => {
       key: 'action',
       label: 'Action',
       align: 'right',
-      render: (po) =>
-        po.status !== 'Received' ? (
-          <div onClick={(e) => e.stopPropagation()}>
-            <Button variant="secondary" size="xs" onClick={() => receivePo(po.id)}>
+      render: (po) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button variant="ghost" size="xs" onClick={() => openPrintPo(po)} title="Print / PDF">
+            <Printer className="w-3.5 h-3.5" />
+          </Button>
+          {po.status !== 'Received' ? (
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => setPendingAction({ type: 'receive', po })}
+            >
               Receive Stock
             </Button>
-          </div>
-        ) : (
-          <span className="text-xs text-[#6B7280]">Completed</span>
-        ),
+          ) : (
+            <span className="text-xs text-[#6B7280] pl-1">Completed</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -688,6 +952,7 @@ export const PurchaseOrdersPage: React.FC = () => {
         title="Purchase Orders"
         subtitle="Procurement orders with automatic inventory stock updates on receipt"
         rows={orders}
+        loading={loading}
         rowKey={(po) => po.id}
         columns={columns}
         searchPlaceholder="Filter PO #, supplier, or product..."
@@ -696,39 +961,83 @@ export const PurchaseOrdersPage: React.FC = () => {
           { id: 'open', label: 'Open / Ordered', predicate: (po) => po.status !== 'Received' },
           { id: 'received', label: 'Received', predicate: (po) => po.status === 'Received' },
         ]}
-        primaryAction={{ label: 'New Purchase Order', onClick: () => setOpen(true) }}
-        onRowClick={(po) => setSelectedPo(po)}
+        primaryAction={{
+          label: 'New Purchase Order',
+          onClick: () => {
+            const p = products[0];
+            setNewPoLines(
+              p
+                ? [
+                    {
+                      id: `po-new-${Date.now()}`,
+                      productId: p.id,
+                      sku: p.sku,
+                      description: p.name,
+                      quantity: 10,
+                      unitPrice: p.costPrice,
+                      discountPct: 0,
+                      taxPct: 0,
+                    },
+                  ]
+                : [createBlankLineItem(0)]
+            );
+            setOpen(true);
+          },
+        }}
+        onRowClick={openPoObject}
+      />
+
+      <DocumentPrintModal
+        open={Boolean(printDoc)}
+        onClose={() => setPrintDoc(null)}
+        documentData={printDoc}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.type === 'receive'
+            ? `Receive stock for ${pendingAction.po.poNumber}?`
+            : `Reopen Purchase Order ${pendingAction?.po.poNumber}?`
+        }
+        description="Receiving this Purchase Order increments inventory stock quantities and locks the order."
+        confirmLabel="Confirm Receipt"
+        variant="primary"
+        loading={actionBusy}
+        onConfirm={executePendingPoAction}
+        onCancel={() => setPendingAction(null)}
       />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form onSubmit={createPo} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">New Purchase Order</h3>
-            <div>
-              <label className="block mb-1">Supplier</label>
-              <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: Number(e.target.value) })}>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
+          <form onSubmit={createPo} className="glass-tier-2 max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">New Purchase Order</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div>
-              <label className="block mb-1">Product</label>
-              <select value={form.productId} onChange={(e) => setForm({ ...form, productId: Number(e.target.value) })}>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} (Stock: {p.currentQuantity})</option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block mb-1">Supplier</label>
+                <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: Number(e.target.value) })}>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1">Receiving Notes</label>
+                <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Dock or batch reference..." />
+              </div>
             </div>
-            <div>
-              <label className="block mb-1">Quantity</label>
-              <input type="number" min={1} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} />
-            </div>
-            <div>
-              <label className="block mb-1">Notes</label>
-              <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </div>
-            <div className="flex justify-end gap-2">
+            <ErpLineItemGrid
+              items={newPoLines}
+              onChange={setNewPoLines}
+              products={products}
+              defaultTaxPct={0}
+            />
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" variant="primary">Create PO</Button>
             </div>
@@ -739,19 +1048,59 @@ export const PurchaseOrdersPage: React.FC = () => {
   );
 };
 
+function buildSoLines(so: SalesOrder): DocumentLineItem[] {
+  if (so.lineItems && so.lineItems.length > 0) return so.lineItems;
+  return [
+    {
+      id: `so-${so.id}-1`,
+      sku: so.soNumber,
+      description: so.notes || `Order Fulfillment (${so.soNumber})`,
+      quantity: 1,
+      unitPrice: so.totalAmount,
+      discountPct: 0,
+      taxPct: 0,
+    },
+  ];
+}
+
 export const SalesOrdersPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { showToast, fiscalConfig } = useApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [selectedSo, setSelectedSo] = useState<SalesOrder | null>(null);
+  const [soLines, setSoLines] = useState<DocumentLineItem[]>([]);
+  const [soNotes, setSoNotes] = useState('');
+  const [soSaveState, setSoSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
+  const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
+  const [confirmReopen, setConfirmReopen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ clientId: 1, totalAmount: 15000, notes: '' });
+  const [form, setForm] = useState({ clientId: 1, notes: '' });
+  const [newSoLines, setNewSoLines] = useState<DocumentLineItem[]>([]);
 
   const load = useCallback(async () => {
-    const [so, cl] = await Promise.all([api<SalesOrder[]>('/api/sales-orders'), api<Client[]>('/api/clients')]);
-    setOrders(so);
-    setClients(cl);
+    setLoading(true);
+    try {
+      const [so, cl, pr, sv] = await Promise.all([
+        api<SalesOrder[]>('/api/sales-orders'),
+        api<Client[]>('/api/clients'),
+        api<Product[]>('/api/products'),
+        api<ServiceItem[]>('/api/services'),
+      ]);
+      setOrders(so);
+      setClients(cl);
+      setProducts(pr);
+      setServices(sv);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -760,28 +1109,299 @@ export const SalesOrdersPage: React.FC = () => {
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
+      setNewSoLines([createBlankLineItem(fiscalConfig.taxRatePct)]);
       setOpen(true);
       setSearchParams({}, { replace: true });
+      return;
     }
-  }, [searchParams, setSearchParams]);
+
+    const qId = Number(searchParams.get('id'));
+    if (qId && orders.length > 0) {
+      const match = orders.find((o) => o.id === qId);
+      if (match) {
+        setSelectedSo(match);
+        setSoLines(buildSoLines(match));
+        setSoNotes(match.notes || '');
+        setSoSaveState('saved');
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, setSearchParams, orders, fiscalConfig.taxRatePct]);
+
+  const openSoObject = (so: SalesOrder) => {
+    setSelectedSo(so);
+    setSoLines(buildSoLines(so));
+    setSoNotes(so.notes || '');
+    setSoSaveState('saved');
+  };
 
   const updateStatus = async (so: SalesOrder, status: SalesOrder['status']) => {
-    await api(`/api/sales-orders/${so.id}`, { method: 'PUT', body: JSON.stringify({ status }) });
-    showToast(`${so.soNumber} marked ${status}`, 'success');
+    try {
+      const updated = await api<SalesOrder>(`/api/sales-orders/${so.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status }),
+      });
+      showToast(`${so.soNumber} marked ${status}`, 'success');
+      if (selectedSo?.id === so.id) setSelectedSo(updated);
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Status update failed', 'error');
+    }
+  };
+
+  const saveSoEdits = async () => {
+    if (!selectedSo) return;
+    setSoSaveState('saving');
+    try {
+      const totals = computeLineItemTotals(soLines);
+      const updated = await api<SalesOrder>(`/api/sales-orders/${selectedSo.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          lineItems: soLines,
+          notes: soNotes,
+          totalAmount: totals.grandTotal,
+        }),
+      });
+      setSelectedSo(updated);
+      setSoSaveState('saved');
+      showToast(`Saved ${updated.soNumber}`, 'success');
+      await load();
+    } catch (err: any) {
+      setSoSaveState('unsaved');
+      showToast(err.message || 'Save failed', 'error');
+    }
+  };
+
+  const createLinkedInvoice = async (so: SalesOrder) => {
+    const res = await api<{ salesOrder: SalesOrder; invoice: { id: number; invoiceNumber: string } }>(
+      `/api/sales-orders/${so.id}/create-invoice`,
+      { method: 'POST' }
+    );
+    setSelectedSo(res.salesOrder);
     await load();
-    setSelectedSo((prev) => (prev && prev.id === so.id ? { ...prev, status } : prev));
+    showToast(`Generated Invoice ${res.invoice.invoiceNumber}`, 'success', {
+      actionLabel: 'View Invoice',
+      onAction: () => navigate(`/finance?tab=invoices&invoiceId=${res.invoice.id}`),
+    });
+  };
+
+  const handleReopenSo = async () => {
+    if (!selectedSo) return;
+    setActionBusy(true);
+    try {
+      const updated = await api<SalesOrder>(`/api/sales-orders/${selectedSo.id}/reopen`, {
+        method: 'POST',
+      });
+      setSelectedSo(updated);
+      setConfirmReopen(false);
+      showToast(`${updated.soNumber} reopened to Confirmed`, 'info');
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Reopen failed', 'error');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const createSo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const totals = computeLineItemTotals(newSoLines);
     await api('/api/sales-orders', {
       method: 'POST',
-      body: JSON.stringify({ ...form, projectId: null, status: 'Draft' }),
+      body: JSON.stringify({
+        clientId: form.clientId,
+        notes: form.notes,
+        lineItems: newSoLines,
+        totalAmount: totals.grandTotal,
+        projectId: null,
+        status: 'Draft',
+      }),
     });
     showToast('Sales Order created', 'success');
     setOpen(false);
     await load();
   };
+
+  const openPrintSo = (so: SalesOrder) => {
+    const client = clients.find((c) => c.id === so.clientId);
+    setPrintDoc({
+      documentType: 'Sales Order',
+      documentNumber: so.soNumber,
+      status: so.status,
+      issueDate: so.orderDate,
+      counterpartyLabel: 'Customer',
+      counterpartyName: client?.companyName || 'Direct Customer',
+      counterpartyEmail: client?.contactEmail,
+      notes: so.notes,
+      lineItems: selectedSo?.id === so.id ? soLines : buildSoLines(so),
+      totalAmountOverride: so.totalAmount,
+    });
+  };
+
+  if (selectedSo) {
+    const client = clients.find((c) => c.id === selectedSo.clientId);
+    const isLocked = selectedSo.status === 'Invoiced';
+    const totals = computeLineItemTotals(soLines);
+
+    return (
+      <>
+        <ErpObjectPage
+          documentId={selectedSo.soNumber}
+          title={`${client?.companyName || 'Direct Sale'} — ${selectedSo.soNumber}`}
+          status={selectedSo.status}
+          onBack={() => setSelectedSo(null)}
+          lifecycleStages={['Draft', 'Confirmed', 'Shipped', 'Invoiced']}
+          currentStage={selectedSo.status}
+          saveState={soSaveState}
+          smartButtons={[
+            ...(selectedSo.sourceQuoteId
+              ? [
+                  {
+                    id: 'quote',
+                    label: 'Source Quote',
+                    count: `#${selectedSo.sourceQuoteId}`,
+                    icon: <FileText className="w-3.5 h-3.5" />,
+                    onClick: () => navigate(`/quotes?id=${selectedSo.sourceQuoteId}`),
+                  },
+                ]
+              : []),
+            ...(selectedSo.linkedInvoiceId
+              ? [
+                  {
+                    id: 'inv',
+                    label: 'Linked Invoice',
+                    count: `#${selectedSo.linkedInvoiceId}`,
+                    icon: <FileText className="w-3.5 h-3.5" />,
+                    onClick: () =>
+                      navigate(`/finance?tab=invoices&invoiceId=${selectedSo.linkedInvoiceId}`),
+                  },
+                ]
+              : []),
+            {
+              id: 'client',
+              label: client?.companyName || 'Client Account',
+              icon: <Users className="w-3.5 h-3.5" />,
+              onClick: () => navigate('/clients'),
+            },
+          ]}
+          lockedBanner={
+            isLocked
+              ? {
+                  title: `${selectedSo.soNumber} is Invoiced & Locked`,
+                  subtitle: 'Fulfilled and invoiced orders are read-only to keep billing synchronized. Reopen to edit order lines.',
+                  actions: (
+                    <PermissionGate permission="reversePosted">
+                      <Button variant="secondary" size="xs" onClick={() => setConfirmReopen(true)}>
+                        <RotateCcw className="w-3.5 h-3.5" /> Reopen Order
+                      </Button>
+                    </PermissionGate>
+                  ),
+                }
+              : undefined
+          }
+          facts={[
+            { label: 'Client', value: client?.companyName || 'Direct Sale' },
+            { label: 'Order Date', value: selectedSo.orderDate },
+            { label: 'Stage', value: selectedSo.status },
+            {
+              label: 'Order Total',
+              value: formatCurrency(soLines.length > 0 ? totals.grandTotal : selectedSo.totalAmount),
+            },
+          ]}
+          actions={
+            <>
+              <Button variant="secondary" size="sm" onClick={() => openPrintSo(selectedSo)}>
+                <Printer className="w-3.5 h-3.5" /> Print / PDF
+              </Button>
+              {!isLocked && soSaveState === 'unsaved' && (
+                <Button variant="secondary" size="sm" onClick={saveSoEdits}>
+                  Save Lines
+                </Button>
+              )}
+              {selectedSo.status === 'Draft' && (
+                <Button variant="primary" size="sm" onClick={() => updateStatus(selectedSo, 'Confirmed')}>
+                  Confirm Order
+                </Button>
+              )}
+              {selectedSo.status === 'Confirmed' && (
+                <Button variant="primary" size="sm" onClick={() => updateStatus(selectedSo, 'Shipped')}>
+                  Mark Shipped
+                </Button>
+              )}
+              {(selectedSo.status === 'Confirmed' || selectedSo.status === 'Shipped') && (
+                <Button variant="primary" size="sm" onClick={() => createLinkedInvoice(selectedSo)}>
+                  Create Invoice
+                </Button>
+              )}
+            </>
+          }
+          tabs={[
+            {
+              id: 'lines',
+              label: 'Order Lines',
+              content: (
+                <ErpLineItemGrid
+                  items={soLines}
+                  onChange={(next) => {
+                    setSoLines(next);
+                    setSoSaveState('unsaved');
+                  }}
+                  products={products}
+                  services={services}
+                  defaultTaxPct={fiscalConfig.taxRatePct}
+                  readOnly={isLocked}
+                />
+              ),
+            },
+            {
+              id: 'notes',
+              label: 'Fulfillment Notes',
+              content: (
+                <div className="space-y-2">
+                  <label className="block text-xs text-[#9CA3AF]">Delivery &amp; Commercial Notes</label>
+                  <textarea
+                    rows={3}
+                    disabled={isLocked}
+                    value={soNotes}
+                    onChange={(e) => {
+                      setSoNotes(e.target.value);
+                      setSoSaveState('unsaved');
+                    }}
+                  />
+                </div>
+              ),
+            },
+          ]}
+          chatterEntries={[
+            {
+              id: `so-${selectedSo.id}`,
+              type: 'audit',
+              author: 'Order Desk',
+              timestamp: selectedSo.postedAt || selectedSo.orderDate,
+              message: `Sales Order ${selectedSo.soNumber} is in ${selectedSo.status} stage.`,
+            },
+          ]}
+        />
+
+        <DocumentPrintModal
+          open={Boolean(printDoc)}
+          onClose={() => setPrintDoc(null)}
+          documentData={printDoc}
+        />
+
+        <ConfirmDialog
+          open={confirmReopen}
+          title={`Reopen Sales Order ${selectedSo.soNumber}?`}
+          description="Reopening moves this Sales Order back to Confirmed so lines can be modified."
+          confirmLabel="Reopen Order"
+          variant="primary"
+          loading={actionBusy}
+          onConfirm={handleReopenSo}
+          onCancel={() => setConfirmReopen(false)}
+        />
+      </>
+    );
+  }
 
   const columns: ErpColumn<SalesOrder>[] = [
     { key: 'so', label: 'Order #', sortValue: (so) => so.soNumber, render: (so) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{so.soNumber}</span> },
@@ -792,17 +1412,32 @@ export const SalesOrdersPage: React.FC = () => {
     {
       key: 'status',
       label: 'Status',
+      render: (so) =>
+        so.status === 'Invoiced' ? (
+          <Badge status="Invoiced">Invoiced (Locked)</Badge>
+        ) : (
+          <div onClick={(e) => e.stopPropagation()}>
+            <select
+              value={so.status}
+              onChange={(e) => updateStatus(so, e.target.value as SalesOrder['status'])}
+              className="h-7 py-0.5 text-xs max-w-[130px]"
+            >
+              {(['Draft', 'Confirmed', 'Shipped', 'Invoiced', 'Cancelled'] as const).map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+          </div>
+        ),
+    },
+    {
+      key: 'print',
+      label: '',
+      align: 'right',
       render: (so) => (
         <div onClick={(e) => e.stopPropagation()}>
-          <select
-            value={so.status}
-            onChange={(e) => updateStatus(so, e.target.value as SalesOrder['status'])}
-            className="h-7 py-0.5 text-xs max-w-[130px]"
-          >
-            {(['Draft', 'Confirmed', 'Shipped', 'Invoiced', 'Cancelled'] as const).map((st) => (
-              <option key={st} value={st}>{st}</option>
-            ))}
-          </select>
+          <Button variant="ghost" size="xs" onClick={() => openPrintSo(so)} title="Print / PDF">
+            <Printer className="w-3.5 h-3.5" />
+          </Button>
         </div>
       ),
     },
@@ -812,8 +1447,9 @@ export const SalesOrdersPage: React.FC = () => {
     <div>
       <ErpListReport
         title="Sales Orders"
-        subtitle="Manage quote-to-delivery fulfillment workflows"
+        subtitle="Manage quote-to-delivery fulfillment, line items, and linked invoicing"
         rows={orders}
+        loading={loading}
         rowKey={(so) => so.id}
         columns={columns}
         searchPlaceholder="Filter SO #, client, notes..."
@@ -822,93 +1458,53 @@ export const SalesOrdersPage: React.FC = () => {
           { id: 'open', label: 'Active', predicate: (so) => so.status !== 'Invoiced' && so.status !== 'Cancelled' },
           { id: 'invoiced', label: 'Invoiced', predicate: (so) => so.status === 'Invoiced' },
         ]}
-        primaryAction={{ label: 'New Sales Order', onClick: () => setOpen(true) }}
-        onRowClick={(so) => setSelectedSo(so)}
+        primaryAction={{
+          label: 'New Sales Order',
+          onClick: () => {
+            setNewSoLines([createBlankLineItem(fiscalConfig.taxRatePct)]);
+            setOpen(true);
+          },
+        }}
+        onRowClick={openSoObject}
       />
 
-      <ErpDrawer
-        open={Boolean(selectedSo)}
-        onClose={() => setSelectedSo(null)}
-        title={selectedSo?.soNumber || ''}
-        subtitle={selectedSo ? clients.find((c) => c.id === selectedSo.clientId)?.companyName || 'Direct Sale' : undefined}
-        status={selectedSo?.status}
-        footer={
-          selectedSo && (
-            <>
-              <Button variant="ghost" onClick={() => setSelectedSo(null)}>Close</Button>
-              <div className="flex items-center gap-2">
-                {selectedSo.status === 'Draft' && (
-                  <Button variant="primary" size="xs" onClick={() => updateStatus(selectedSo, 'Confirmed')}>
-                    Confirm Order
-                  </Button>
-                )}
-                {selectedSo.status === 'Confirmed' && (
-                  <Button variant="primary" size="xs" onClick={() => updateStatus(selectedSo, 'Shipped')}>
-                    Mark Shipped
-                  </Button>
-                )}
-                {selectedSo.status === 'Shipped' && (
-                  <Button variant="primary" size="xs" onClick={() => updateStatus(selectedSo, 'Invoiced')}>
-                    Mark Invoiced
-                  </Button>
-                )}
-              </div>
-            </>
-          )
-        }
-      >
-        {selectedSo && (
-          <div className="space-y-3">
-            <div className="rounded-md border border-white/[0.07] bg-[#141820] p-3">
-              <div className="text-[11px] uppercase text-[#6B7280]">Order Total</div>
-              <div className="text-xl font-semibold tabular-nums text-[#F3F4F6] mt-0.5">
-                {formatCurrency(selectedSo.totalAmount)}
-              </div>
-            </div>
-            <div className="rounded-md border border-white/[0.07] bg-[#141820] p-3 space-y-1">
-              <div className="text-[11px] uppercase text-[#6B7280]">Fulfillment Stage</div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {(['Draft', 'Confirmed', 'Shipped', 'Invoiced'] as const).map((st) => (
-                  <Button
-                    key={st}
-                    size="xs"
-                    variant={selectedSo.status === st ? 'primary' : 'secondary'}
-                    onClick={() => updateStatus(selectedSo, st)}
-                  >
-                    {st}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="rounded-md border border-white/[0.07] bg-[#141820] p-3">
-              <div className="text-[11px] uppercase text-[#6B7280]">Order Notes</div>
-              <div className="text-xs text-[#9CA3AF] mt-1">{selectedSo.notes || 'No notes provided.'}</div>
-            </div>
-          </div>
-        )}
-      </ErpDrawer>
+      <DocumentPrintModal
+        open={Boolean(printDoc)}
+        onClose={() => setPrintDoc(null)}
+        documentData={printDoc}
+      />
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form onSubmit={createSo} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">New Sales Order</h3>
-            <div>
-              <label className="block mb-1">Client</label>
-              <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.companyName}</option>
-                ))}
-              </select>
+          <form onSubmit={createSo} className="glass-tier-2 max-w-3xl w-full max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">New Sales Order</h3>
+              <button type="button" onClick={() => setOpen(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div>
-              <label className="block mb-1">Total Amount ($)</label>
-              <input type="number" value={form.totalAmount} onChange={(e) => setForm({ ...form, totalAmount: Number(e.target.value) })} />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block mb-1">Client</label>
+                <select value={form.clientId} onChange={(e) => setForm({ ...form, clientId: Number(e.target.value) })}>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.companyName}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1">Notes</label>
+                <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Delivery or PO reference..." />
+              </div>
             </div>
-            <div>
-              <label className="block mb-1">Notes</label>
-              <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </div>
-            <div className="flex justify-end gap-2">
+            <ErpLineItemGrid
+              items={newSoLines}
+              onChange={setNewSoLines}
+              products={products}
+              services={services}
+              defaultTaxPct={fiscalConfig.taxRatePct}
+            />
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" variant="primary">Create SO</Button>
             </div>
