@@ -1,4 +1,4 @@
-# The Planning Bord (ApexTek ERP)
+# The Planning Bord
 
 **The Planning Bord** is a **strictly desktop** enterprise-grade ERP (Enterprise Resource Planning) application built for modern product, service, and hybrid organizations. It runs locally on Windows via **Electron**, combining a high-density **React 19 + TypeScript + Vite + Tailwind CSS** desktop UI (**Sleek Obsidian Glass** & **Crisp Daylight** themes) with an **embedded local Express loopback service** (`127.0.0.1`) and automated Windows `.exe` installer & portable builds via **Electron Builder** and **GitHub Releases**.
 
