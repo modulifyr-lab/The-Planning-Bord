@@ -8,6 +8,8 @@ import type {
   DashboardKpiConfig,
   FiscalConfig,
   LicenseLimits,
+  LicenseServerConfig,
+  LicenseStatusResponse,
   LicenseTier,
   PermissionKey,
   RolePermissionsMatrix,
@@ -40,6 +42,8 @@ interface BootstrapResponse {
   licenseTier: LicenseTier;
   licenseKey: string;
   licenseLimits: LicenseLimits;
+  licenseConfig?: LicenseServerConfig;
+  licenseStatus?: LicenseStatusResponse;
   globalOrderEmail: string;
   smtpConfig: {
     host: string;
@@ -68,6 +72,12 @@ interface AppContextValue {
   businessType: BusinessType;
   licenseTier: LicenseTier;
   licenseLimits: LicenseLimits;
+  licenseConfig: LicenseServerConfig;
+  licenseStatus: LicenseStatusResponse | null;
+  hasLicenseFeature: (feature: string) => boolean;
+  getLicenseLimit: (key: string) => number | string | boolean | null | undefined;
+  refreshLicenseStatus: () => Promise<LicenseStatusResponse | null>;
+  applyLicenseStatus: (status: LicenseStatusResponse, config?: LicenseServerConfig) => void;
   globalOrderEmail: string;
   smtpConfig: BootstrapResponse['smtpConfig'];
   featureToggles: Record<string, boolean>;
@@ -116,6 +126,15 @@ const defaultLimits: LicenseLimits = {
   hasCalendar: true,
   hasAssets: true,
   hasSlaTracking: true,
+};
+
+const defaultLicenseConfig: LicenseServerConfig = {
+  serverUrl: '',
+  productSlug: 'planning-bord',
+  ed25519PublicKeyBase64: '',
+  hasClientApiKey: false,
+  autoValidateOnStartup: true,
+  heartbeatIntervalMinutes: 30,
 };
 
 const defaultKpiConfig: DashboardKpiConfig = {
@@ -210,6 +229,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [businessType, setBusinessType] = useState<BusinessType>('both');
   const [licenseTier, setLicenseTier] = useState<LicenseTier>('enterprise');
   const [licenseLimits, setLicenseLimits] = useState<LicenseLimits>(defaultLimits);
+  const [licenseConfig, setLicenseConfig] = useState<LicenseServerConfig>(defaultLicenseConfig);
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatusResponse | null>(null);
   const [globalOrderEmail, setGlobalOrderEmail] = useState('');
   const [smtpConfig, setSmtpConfig] = useState<BootstrapResponse['smtpConfig']>({
     host: 'smtp.gmail.com',
@@ -352,6 +373,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const applyLicenseStatus = useCallback((status: LicenseStatusResponse, nextConfig?: LicenseServerConfig) => {
+    setLicenseStatus(status);
+    if (nextConfig) {
+      setLicenseConfig(nextConfig);
+    }
+    if (status.effectiveLimits) {
+      setLicenseLimits(status.effectiveLimits);
+    }
+    if (status.valid && status.signatureVerified && status.tier) {
+      setLicenseTier(status.tier);
+    }
+  }, []);
+
+  const refreshLicenseStatus = useCallback(async (): Promise<LicenseStatusResponse | null> => {
+    try {
+      const res = await api<{ status: LicenseStatusResponse; config: LicenseServerConfig }>('/api/license/status');
+      applyLicenseStatus(res.status, res.config);
+      return res.status;
+    } catch {
+      return null;
+    }
+  }, [applyLicenseStatus]);
+
+  const hasLicenseFeature = useCallback(
+    (feature: string): boolean => {
+      const target = String(feature || '').trim().toLowerCase();
+      if (!target) return false;
+      if (!licenseStatus || licenseStatus.mode === 'unconfigured') return true;
+      if (!licenseStatus.valid) return false;
+      const normalized = (licenseStatus.features || []).map((f) => f.toLowerCase());
+      if (normalized.includes('*') || normalized.includes('all')) return true;
+      return normalized.includes(target);
+    },
+    [licenseStatus]
+  );
+
+  const getLicenseLimit = useCallback(
+    (key: string): number | string | boolean | null | undefined => {
+      if (!licenseStatus?.limits) return undefined;
+      return licenseStatus.limits[key];
+    },
+    [licenseStatus]
+  );
+
   const refreshBootstrap = useCallback(async () => {
     setSyncState('syncing');
     try {
@@ -361,6 +426,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBusinessType(data.businessType);
       setLicenseTier(data.licenseTier);
       setLicenseLimits(data.licenseLimits);
+      if (data.licenseConfig) {
+        setLicenseConfig(data.licenseConfig);
+      }
+      if (data.licenseStatus) {
+        setLicenseStatus(data.licenseStatus);
+      }
       setGlobalOrderEmail(data.globalOrderEmail);
       setSmtpConfig(data.smtpConfig);
       setFeatureToggles(data.featureToggles);
@@ -395,6 +466,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .then(setUpdateStatus)
           .catch(() => {});
       }
+
+      if (data.licenseConfig?.autoValidateOnStartup !== false && data.licenseStatus?.configured && data.licenseStatus?.licenseKey) {
+        api<LicenseStatusResponse>('/api/license/validate', { method: 'POST', body: JSON.stringify({}) })
+          .then((res) => applyLicenseStatus(res))
+          .catch(() => {});
+      }
       setSyncState('synced');
     } catch (e) {
       console.error(e);
@@ -402,11 +479,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyLicenseStatus]);
 
   useEffect(() => {
     refreshBootstrap();
   }, [refreshBootstrap]);
+
+  useEffect(() => {
+    if (
+      !licenseStatus ||
+      licenseStatus.mode !== 'online' ||
+      !licenseStatus.configured ||
+      !licenseConfig.heartbeatIntervalMinutes ||
+      licenseConfig.heartbeatIntervalMinutes <= 0
+    ) {
+      return;
+    }
+    const intervalMs = Math.max(5, licenseConfig.heartbeatIntervalMinutes) * 60 * 1000;
+    const timer = setInterval(() => {
+      api<LicenseStatusResponse>('/api/license/heartbeat', { method: 'POST' })
+        .then((res) => applyLicenseStatus(res))
+        .catch(() => {});
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [licenseStatus?.mode, licenseStatus?.configured, licenseConfig.heartbeatIntervalMinutes, applyLicenseStatus]);
 
   const hasPermission = useCallback(
     (key: PermissionKey): boolean => {
@@ -433,6 +529,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         businessType,
         licenseTier,
         licenseLimits,
+        licenseConfig,
+        licenseStatus,
+        hasLicenseFeature,
+        getLicenseLimit,
+        refreshLicenseStatus,
+        applyLicenseStatus,
         globalOrderEmail,
         smtpConfig,
         featureToggles,

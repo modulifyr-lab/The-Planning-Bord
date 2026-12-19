@@ -546,4 +546,104 @@ export interface AppUpdateStatus {
   message?: string;
 }
 
+export interface LicenseServerConfig {
+  serverUrl: string;
+  productSlug: string;
+  ed25519PublicKeyBase64: string;
+  hasClientApiKey?: boolean;
+  clientApiKey?: string;
+  autoValidateOnStartup: boolean;
+  heartbeatIntervalMinutes: number;
+}
 
+export interface LicenseLeasePayload {
+  valid?: boolean;
+  status?: string;
+  license_key?: string;
+  licenseKey?: string;
+  product_slug?: string;
+  productSlug?: string;
+  plan?: string;
+  plan_slug?: string;
+  tier?: string;
+  customer_email?: string;
+  customer_name?: string;
+  device_id?: string;
+  device_name?: string;
+  nonce?: string;
+  issued_at?: string;
+  lease_expires_at?: string;
+  license_expires_at?: string | null;
+  offline_grace_days?: number;
+  offline?: boolean;
+  features?: string[] | Record<string, boolean>;
+  limits?: Record<string, number | string | boolean | null>;
+  message?: string;
+  error?: string;
+}
+
+export interface CachedSignedLease {
+  rawBody: string;
+  signature: string;
+  licenseKey: string;
+  deviceId: string;
+  cachedAt: string;
+  source: 'online' | 'offline-file';
+  serverUrl?: string;
+  productSlug?: string;
+}
+
+export type LicenseVerificationMode =
+  | 'online'
+  | 'offline-grace'
+  | 'offline-file'
+  | 'unconfigured'
+  | 'unlicensed'
+  | 'expired'
+  | 'invalid';
+
+export interface LicenseStatusResponse {
+  configured: boolean;
+  valid: boolean;
+  mode: LicenseVerificationMode;
+  message: string;
+  deviceId: string;
+  deviceName: string;
+  appVersion: string;
+  licenseKey: string;
+  productSlug: string;
+  serverUrl: string;
+  plan: string;
+  tier: LicenseTier;
+  customerEmail: string;
+  signatureVerified: boolean;
+  offlineGraceDays: number;
+  graceDaysRemaining: number | null;
+  leaseExpiresAt: string | null;
+  licenseExpiresAt: string | null;
+  lastVerifiedAt: string | null;
+  features: string[];
+  limits: Record<string, number | string | boolean | null>;
+  effectiveLimits: LicenseLimits;
+  lease: LicenseLeasePayload | null;
+}
+
+export interface PortalDeviceRecord {
+  id?: string | number;
+  device_id: string;
+  device_name?: string;
+  app_version?: string;
+  last_seen_at?: string;
+  activated_at?: string;
+  is_current_device?: boolean;
+}
+
+export interface PortalLookupResponse {
+  ok: boolean;
+  licenseKey: string;
+  plan?: string;
+  status?: string;
+  maxDevices?: number | null;
+  devices: PortalDeviceRecord[];
+  message?: string;
+}

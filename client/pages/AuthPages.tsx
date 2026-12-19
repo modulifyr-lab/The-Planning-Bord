@@ -100,7 +100,7 @@ export const SetupPage: React.FC = () => {
   const [dbMode, setDbMode] = useState<'memory' | 'local'>('memory');
   const [businessType, setBusinessType] = useState<BusinessType>('both');
   const [licenseTier, setLicenseTier] = useState<LicenseTier>('enterprise');
-  const [licenseKey, setLicenseKey] = useState('TPB-ENT-2026-APEXTEK');
+  const [licenseKey, setLicenseKey] = useState('');
   const [companyName, setCompanyName] = useState('ApexTek Solutions');
   const [adminUsername, setAdminUsername] = useState('admin');
   const [adminName, setAdminName] = useState('Rajan Mainali');
@@ -120,7 +120,7 @@ export const SetupPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      const res = await api<{ user: User }>('/api/setup/complete', {
+      const res = await api<{ user: User; activationWarning?: string }>('/api/setup/complete', {
         method: 'POST',
         body: JSON.stringify({
           companyName,
@@ -136,7 +136,11 @@ export const SetupPage: React.FC = () => {
       sessionStorage.removeItem('tpb_logged_out');
       setUser(res.user);
       await refreshBootstrap();
-      showToast('Workspace configured!', 'success');
+      if (res.activationWarning) {
+        showToast(`Workspace ready, but online activation warned: ${res.activationWarning}`, 'warning', { durationMs: 6000 });
+      } else {
+        showToast('Workspace configured!', 'success');
+      }
       navigate('/');
     } catch (e: any) {
       showToast(e.message, 'error');
@@ -270,7 +274,15 @@ export const SetupPage: React.FC = () => {
             {licenseTier !== 'single' && (
               <div>
                 <label className="block mb-1">License Key</label>
-                <input type="text" value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} />
+                <input
+                  type="text"
+                  className="font-mono"
+                  value={licenseKey}
+                  onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
+                  placeholder="Enter your license key"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
               </div>
             )}
             <div className="space-y-2 pt-1">

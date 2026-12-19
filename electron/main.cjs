@@ -114,6 +114,7 @@ app.whenReady().then(async () => {
   process.env.NODE_ENV = 'production';
   process.env.HOST = '127.0.0.1';
   process.env.PORT = String(port);
+  process.env.USER_DATA_DIR = app.getPath('userData');
 
   require(path.join(appRoot, 'dist-server', 'server.cjs'));
 

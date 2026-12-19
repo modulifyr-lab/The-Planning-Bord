@@ -2,7 +2,8 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createSeededStore, getLicenseLimits, type AppStoreState } from './server/store.js';
-import type { AppUpdateStatus, BusinessType, LicenseTier, ReleaseInfo } from './server/types.js';
+import { CompanyLicenseClient, validateLicenseKeyFormat } from './server/licenseClient.js';
+import type { AppUpdateStatus, BusinessType, LicenseServerConfig, LicenseStatusResponse, LicenseTier, ReleaseInfo } from './server/types.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -26,6 +27,34 @@ function readPackageMeta(): { version: string; repo: string } {
 const PKG_META = readPackageMeta();
 if (PKG_META.repo) {
   store.updaterConfig.repo = PKG_META.repo;
+}
+
+const licenseClient = new CompanyLicenseClient(
+  () => store.licenseConfig,
+  () => ({
+    licenseTier: store.licenseTier,
+    licenseKey: store.licenseKey,
+    appVersion: PKG_META.version,
+    getBaseLimits: getLicenseLimits,
+  })
+);
+
+function publicLicenseConfig(cfg: LicenseServerConfig): LicenseServerConfig {
+  return {
+    serverUrl: cfg.serverUrl,
+    productSlug: cfg.productSlug,
+    ed25519PublicKeyBase64: cfg.ed25519PublicKeyBase64,
+    hasClientApiKey: Boolean(cfg.clientApiKey && cfg.clientApiKey.trim()),
+    autoValidateOnStartup: cfg.autoValidateOnStartup,
+    heartbeatIntervalMinutes: cfg.heartbeatIntervalMinutes,
+  };
+}
+
+function syncLicenseStatusToStore(status: LicenseStatusResponse) {
+  if (status.valid && status.signatureVerified && status.licenseKey) {
+    store.licenseKey = status.licenseKey;
+    store.licenseTier = status.tier;
+  }
 }
 
 function nextId(items: { id: number }[]): number {
@@ -209,7 +238,9 @@ async function startServer() {
 
   // Bootstrap / System State
   app.get('/api/bootstrap', (_req, res) => {
-    const limits = getLicenseLimits(store.licenseTier);
+    const licenseStatus = licenseClient.getStatus();
+    syncLicenseStatusToStore(licenseStatus);
+    const limits = licenseStatus.effectiveLimits || getLicenseLimits(store.licenseTier);
     res.json({
       setupComplete: store.setupComplete,
       companyName: store.companyName,
@@ -217,6 +248,8 @@ async function startServer() {
       licenseTier: store.licenseTier,
       licenseKey: store.licenseKey,
       licenseLimits: limits,
+      licenseConfig: publicLicenseConfig(store.licenseConfig),
+      licenseStatus,
       globalOrderEmail: store.globalOrderEmail,
       smtpConfig: store.smtpConfig,
       featureToggles: store.featureToggles,
@@ -272,7 +305,7 @@ async function startServer() {
     res.json({ exists });
   });
 
-  app.post('/api/setup/complete', (req, res) => {
+  app.post('/api/setup/complete', async (req, res) => {
     const { companyName, adminName, adminEmail, adminPassword, adminUsername, businessType, licenseTier, licenseKey } = req.body || {};
     if (!adminUsername || !adminPassword) {
       return res.status(400).json({ error: 'Username and password are required.' });
@@ -280,7 +313,21 @@ async function startServer() {
     store.companyName = companyName || 'My Workspace';
     store.businessType = (businessType as BusinessType) || 'both';
     store.licenseTier = (licenseTier as LicenseTier) || 'enterprise';
-    store.licenseKey = licenseKey || (store.licenseTier === 'single' ? '' : `TPB-${store.licenseTier.toUpperCase()}-ACTIVE`);
+
+    const trimmedKey = String(licenseKey || '').trim();
+    let activationWarning: string | undefined;
+    if (trimmedKey && licenseClient.isConfigured() && validateLicenseKeyFormat(trimmedKey).valid) {
+      try {
+        const status = await licenseClient.activate(trimmedKey);
+        syncLicenseStatusToStore(status);
+      } catch (err: any) {
+        activationWarning = err?.message || 'License activation could not complete online.';
+        store.licenseKey = trimmedKey;
+      }
+    } else {
+      store.licenseKey = trimmedKey || (store.licenseTier === 'single' ? '' : `TPB-${store.licenseTier.toUpperCase()}-ACTIVE`);
+    }
+
     store.setupComplete = true;
 
     const existing = store.users.find((u) => u.username === adminUsername);
@@ -306,6 +353,7 @@ async function startServer() {
         isActive: user.isActive,
         lastLogin: user.lastLogin,
       },
+      activationWarning,
     });
   });
 
@@ -363,6 +411,147 @@ async function startServer() {
       logAudit('Updater', 'RELEASE', 'System', status.latestRelease.tagName, `New release v${status.latestRelease.version} detected`);
     }
     res.json(status);
+  });
+
+  // License Server Client (Ed25519 Signed Offline-First SDK)
+  app.get('/api/license/status', (_req, res) => {
+    const status = licenseClient.getStatus();
+    syncLicenseStatusToStore(status);
+    res.json({
+      status,
+      config: publicLicenseConfig(store.licenseConfig),
+    });
+  });
+
+  app.put('/api/license/config', (req, res) => {
+    const {
+      serverUrl,
+      productSlug,
+      ed25519PublicKeyBase64,
+      clientApiKey,
+      clearClientApiKey,
+      autoValidateOnStartup,
+      heartbeatIntervalMinutes,
+    } = req.body || {};
+
+    if (serverUrl !== undefined) {
+      const cleaned = String(serverUrl || '').trim();
+      if (cleaned && !/^https?:\/\//i.test(cleaned)) {
+        return res.status(400).json({ error: 'License Server URL must start with http:// or https://' });
+      }
+      store.licenseConfig.serverUrl = cleaned.replace(/\/+$/, '');
+    }
+    if (productSlug !== undefined) {
+      store.licenseConfig.productSlug = String(productSlug || 'planning-bord').trim() || 'planning-bord';
+    }
+    if (ed25519PublicKeyBase64 !== undefined) {
+      store.licenseConfig.ed25519PublicKeyBase64 = String(ed25519PublicKeyBase64 || '').trim();
+    }
+    if (clearClientApiKey) {
+      store.licenseConfig.clientApiKey = '';
+    } else if (clientApiKey !== undefined && String(clientApiKey).trim() !== '') {
+      store.licenseConfig.clientApiKey = String(clientApiKey).trim();
+    }
+    if (autoValidateOnStartup !== undefined) {
+      store.licenseConfig.autoValidateOnStartup = Boolean(autoValidateOnStartup);
+    }
+    if (heartbeatIntervalMinutes !== undefined) {
+      const n = Number(heartbeatIntervalMinutes);
+      store.licenseConfig.heartbeatIntervalMinutes = Number.isFinite(n) ? Math.max(5, Math.min(1440, Math.round(n))) : 30;
+    }
+
+    logAudit('System', 'UPDATE', 'License', store.licenseConfig.productSlug, 'Updated License Server configuration');
+    const status = licenseClient.getStatus();
+    res.json({
+      ok: true,
+      config: publicLicenseConfig(store.licenseConfig),
+      status,
+    });
+  });
+
+  app.post('/api/license/activate', async (req, res) => {
+    try {
+      const { licenseKey, deviceName } = req.body || {};
+      const status = await licenseClient.activate(String(licenseKey || ''), deviceName ? String(deviceName) : undefined);
+      syncLicenseStatusToStore(status);
+      logAudit('System', 'ACTIVATE', 'License', status.licenseKey || store.licenseConfig.productSlug, `Activated license (${status.plan}, Ed25519 verified)`);
+      res.json(status);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'License activation failed.' });
+    }
+  });
+
+  app.post('/api/license/validate', async (req, res) => {
+    try {
+      const { licenseKey } = req.body || {};
+      const status = await licenseClient.validateOnStartup(licenseKey ? String(licenseKey) : undefined);
+      syncLicenseStatusToStore(status);
+      logAudit('System', 'VALIDATE', 'License', status.licenseKey || store.licenseConfig.productSlug, `License check result: ${status.mode}`);
+      res.json(status);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'License validation failed.' });
+    }
+  });
+
+  app.post('/api/license/heartbeat', async (_req, res) => {
+    try {
+      const status = await licenseClient.heartbeat();
+      syncLicenseStatusToStore(status);
+      res.json(status);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'License heartbeat failed.' });
+    }
+  });
+
+  app.post('/api/license/deactivate', async (req, res) => {
+    try {
+      const { licenseKey } = req.body || {};
+      const result = await licenseClient.deactivate(licenseKey ? String(licenseKey) : undefined);
+      store.licenseKey = '';
+      logAudit('System', 'DEACTIVATE', 'License', String(licenseKey || store.licenseConfig.productSlug), result.message);
+      res.json({
+        ...result,
+        status: licenseClient.getStatus(),
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'License deactivation failed.' });
+    }
+  });
+
+  app.post('/api/license/import-offline', (req, res) => {
+    try {
+      const { fileContent } = req.body || {};
+      const status = licenseClient.importOfflineFile(String(fileContent || ''));
+      syncLicenseStatusToStore(status);
+      logAudit('System', 'IMPORT_LIC', 'License', status.licenseKey || 'Offline .lic', 'Imported and verified air-gapped .lic file');
+      res.json(status);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'Offline .lic import failed.' });
+    }
+  });
+
+  app.post('/api/license/portal/lookup', async (req, res) => {
+    try {
+      const { licenseKey, email } = req.body || {};
+      const result = await licenseClient.portalLookup(String(licenseKey || ''), String(email || ''));
+      res.json(result);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'Device portal lookup failed.' });
+    }
+  });
+
+  app.post('/api/license/portal/deactivate', async (req, res) => {
+    try {
+      const { licenseKey, email, deviceId } = req.body || {};
+      const result = await licenseClient.portalDeactivate(String(licenseKey || ''), String(email || ''), String(deviceId || ''));
+      logAudit('System', 'DEACTIVATE', 'License', String(licenseKey || ''), `Released device ${String(deviceId || '').slice(0, 12)} via portal`);
+      res.json({
+        ...result,
+        status: licenseClient.getStatus(),
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'Device removal failed.' });
+    }
   });
 
   // Real-time Activity Feed & SSE Stream

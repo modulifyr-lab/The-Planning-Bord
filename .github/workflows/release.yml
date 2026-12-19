@@ -1,156 +1,210 @@
-name: Auto Release Windows EXE
+name: Release
+
+# Runs on every push to main that changes more than documentation.
+# verify -> version (tag from Conventional Commits) -> build Windows installers -> publish GitHub Release
 
 on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
+    paths-ignore:
+      - "docs/**"
+      - "design/**"
+      - "**/*.md"
+      - ".github/**"
   workflow_dispatch:
-    inputs:
-      version_bump:
-        description: "Optional version override (e.g. 1.0.5). Leave blank for automatic version."
-        required: false
-        default: ""
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip release]') }}
-    runs-on: windows-latest
-
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (retry on network errors)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --legacy-peer-deps && exit 0
+            else
+              npm install --no-audit --no-fund --legacy-peer-deps && exit 0
+            fi
+            echo "npm install failed (attempt $attempt), retrying in 20s"
+            sleep 20
+          done
+          exit 1
+
+      - name: Typecheck and build
+        run: npm run verify
+
+  version:
+    name: Compute version and tag
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      new_tag: ${{ steps.tag.outputs.new_tag }}
+      new_version: ${{ steps.tag.outputs.new_version }}
+    steps:
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Bump version from Conventional Commits and push tag
+        id: tag
+        uses: mathieudutour/github-tag-action@v6.2
         with:
-          node-version: "22"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          tag_prefix: v
+          default_bump: patch
+          release_branches: main
 
-      - name: Install dependencies
-        shell: pwsh
+  build:
+    name: Build Windows installer
+    needs: version
+    if: needs.version.outputs.new_tag != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.new_tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies and desktop packager (retry on network errors)
+        shell: bash
         run: |
-          if (Test-Path package-lock.json) {
-            npm ci --no-audit --no-fund --legacy-peer-deps
-          } else {
-            npm install --no-audit --no-fund --legacy-peer-deps
-          }
+          for attempt in 1 2 3; do
+            npm install --no-audit --no-fund --legacy-peer-deps && \
+            npm install --no-audit --no-fund --legacy-peer-deps --save-dev electron electron-builder esbuild && \
+            npm install --no-audit --no-fund --legacy-peer-deps --save electron-updater && exit 0
+            echo "npm install failed (attempt $attempt), retrying in 20s"
+            sleep 20
+          done
+          exit 1
 
-      - name: Type-check and lint
-        run: npm run lint
-
-      - name: Resolve release version and repository metadata
-        id: meta
-        shell: pwsh
+      - name: Stamp version and repository metadata (not committed)
+        shell: bash
         env:
-          INPUT_VERSION: ${{ github.event.inputs.version_bump }}
-          GITHUB_REF_FULL: ${{ github.ref }}
-          GITHUB_REF_SHORT: ${{ github.ref_name }}
-          GITHUB_RUN_NUM: ${{ github.run_number }}
+          NEW_VERSION: ${{ needs.version.outputs.new_version }}
           GITHUB_REPO_FULL: ${{ github.repository }}
           GITHUB_REPO_OWNER: ${{ github.repository_owner }}
+          GITHUB_REPO_NAME: ${{ github.event.repository.name }}
         run: |
-          $ver = node -e '
+          npm version "${NEW_VERSION}" --no-git-tag-version --allow-same-version
+          node -e '
             const fs = require("node:fs");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const manual = (process.env.INPUT_VERSION || "").trim();
-            let ver;
-            if (manual) {
-              ver = manual.replace(/^v/i, "");
-            } else if ((process.env.GITHUB_REF_FULL || "").startsWith("refs/tags/v")) {
-              ver = (process.env.GITHUB_REF_SHORT || "").replace(/^v/i, "");
-            } else {
-              const parts = String(pkg.version || "1.0.0").split(".");
-              const major = parts[0] || "1";
-              const minor = parts[1] || "0";
-              ver = `${major}.${minor}.${process.env.GITHUB_RUN_NUM}`;
-            }
             const repo = process.env.GITHUB_REPO_FULL;
-            pkg.version = ver;
             pkg.description = pkg.description || "Enterprise Resource Planning & Operations Platform";
             pkg.author = pkg.author || process.env.GITHUB_REPO_OWNER || "modulifyr-lab";
             pkg.repository = { type: "git", url: `git+https://github.com/${repo}.git` };
             pkg.bugs = { url: `https://github.com/${repo}/issues` };
             pkg.homepage = `https://github.com/${repo}#readme`;
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
-            process.stdout.write(ver);
+
+            const builder = JSON.parse(fs.readFileSync("electron-builder.json", "utf8"));
+            builder.publish = [{
+              provider: "github",
+              owner: process.env.GITHUB_REPO_OWNER,
+              repo: process.env.GITHUB_REPO_NAME,
+            }];
+            fs.writeFileSync("electron-builder.json", JSON.stringify(builder, null, 2) + "\n", "utf8");
           '
-          $tag = "v$ver"
-          Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
-          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Build frontend bundle
         run: npm run build
 
-      - name: Install Windows desktop packager
-        shell: pwsh
-        run: |
-          npm install --save --no-audit --no-fund --legacy-peer-deps electron-updater
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps electron electron-builder esbuild
-
       - name: Bundle standalone backend server
         run: npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite
 
-      - name: Prune bundled build-time packages from runtime manifest
+      - name: Keep runtime updater and electron version for packaging
+        shell: bash
         run: |
           node -e '
             const fs = require("node:fs");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const updaterVer = pkg.dependencies && pkg.dependencies["electron-updater"];
+            const updaterVer = pkg.dependencies?.["electron-updater"] || pkg.devDependencies?.["electron-updater"];
+            const electronVer = pkg.devDependencies?.["electron"] || pkg.dependencies?.["electron"];
             pkg.dependencies = updaterVer ? { "electron-updater": updaterVer } : {};
+            pkg.devDependencies = electronVer ? { "electron": electronVer } : {};
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
           '
 
-      - name: Build Windows .exe installer and portable executable
-        shell: pwsh
+      - name: Build Windows installers (.exe)
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
-          npx electron-builder --config electron-builder.json --win nsis portable --publish never `
-            "-c.publish.provider=github" `
-            "-c.publish.owner=${{ github.repository_owner }}" `
-            "-c.publish.repo=${{ github.event.repository.name }}"
-          Get-ChildItem -Path release | Format-Table Name, Length
+          npx electron-builder --config electron-builder.json --win nsis portable --publish never
+          ls -lh release/
 
       - name: Generate release manifest
-        shell: pwsh
+        shell: bash
+        env:
+          NEW_VERSION: ${{ needs.version.outputs.new_version }}
+          NEW_TAG: ${{ needs.version.outputs.new_tag }}
         run: |
-          $ver = "${{ steps.meta.outputs.version }}"
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $installer = Get-ChildItem -Path release -Filter "*Setup*.exe" | Select-Object -First 1
-          $portable = Get-ChildItem -Path release -Filter "*portable*.exe" | Select-Object -First 1
-          if (-not $installer -and -not $portable) {
-            throw "No .exe artifacts found in release/ directory."
-          }
-          $manifest = @{
-            version = $ver
-            tagName = $tag
-            releaseDate = (Get-Date).ToUniversalTime().ToString("o")
-            installerExe = if ($installer) { $installer.Name } else { $null }
-            portableExe = if ($portable) { $portable.Name } else { $null }
-          }
-          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "release/latest.json" -Encoding UTF8
+          node -e '
+            const fs = require("node:fs");
+            const files = fs.readdirSync("release");
+            const installer = files.find((f) => /Setup.*\.exe$/i.test(f)) || null;
+            const portable = files.find((f) => /portable.*\.exe$/i.test(f)) || null;
+            if (!installer && !portable) {
+              throw new Error("No .exe artifacts found in release/ directory.");
+            }
+            const manifest = {
+              version: process.env.NEW_VERSION,
+              tagName: process.env.NEW_TAG,
+              releaseDate: new Date().toISOString(),
+              installerExe: installer,
+              portableExe: portable,
+            };
+            fs.writeFileSync("release/latest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
+          '
 
-      - name: Publish GitHub Release with .exe binaries
-        uses: softprops/action-gh-release@v2
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: "The Planning Bord ${{ steps.meta.outputs.tag }}"
-          generate_release_notes: true
-          make_latest: true
-          files: |
+          name: installers-windows
+          path: |
             release/*.exe
             release/*.exe.blockmap
             release/latest*.yml
             release/latest.json
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' && needs.version.outputs.new_tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.new_tag }}
+          name: The Planning Bord ${{ needs.version.outputs.new_tag }}
+          generate_release_notes: true
+          make_latest: "true"
+          files: release-files/*

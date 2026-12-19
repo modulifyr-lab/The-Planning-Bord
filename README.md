@@ -136,6 +136,16 @@ Windows desktop `.exe` installers are built automatically by `.github/workflows/
 
 ---
 
+## Licensing & Activation
+
+The desktop app includes offline-capable license activation under **Settings → License & Activation**:
+
+- **Online & Offline Grace:** Activates against your configured license server and caches a cryptographically signed local license for offline use.
+- **Offline License Files:** Supports importing signed `.lic` files for air-gapped workstations.
+- **Server Configuration:** Admins can optionally supply `LICENSE_SERVER_URL`, `LICENSE_PRODUCT_SLUG`, and `LICENSE_PUBLIC_KEY_BASE64` in `.env` (public key only — never embed private keys or admin API keys).
+
+---
+
 ## Documentation Index
 
 - **[Design System (`DESIGN.md`)](DESIGN.md):** Color tokens, 2-tier desktop WebView glass rules, typography, and ERP floorplans.

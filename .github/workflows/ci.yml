@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (retry on network errors)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --legacy-peer-deps && exit 0
+            else
+              npm install --no-audit --no-fund --legacy-peer-deps && exit 0
+            fi
+            echo "npm install failed (attempt $attempt), retrying in 20s"
+            sleep 20
+          done
+          exit 1
+
+      - name: Typecheck and build
+        run: npm run verify

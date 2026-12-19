@@ -6,6 +6,7 @@ import { useApp, type AccentTheme, type ThemeMode } from '../context/AppContext'
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
 import { Badge, Button } from '../components/ui/Primitives';
 import { ConfirmDialog, PermissionGate, RestrictedNotice } from '../components/ui/StateComponents';
+import { LicenseSettingsSection } from '../components/erp/LicenseSettingsSection';
 import type {
   AuditLogItem,
   BusinessType,
@@ -58,7 +59,7 @@ const LOCALE_OPTIONS = [
 
 const FISCAL_MONTHS = ['January', 'April', 'July', 'October'];
 
-type SettingsTab = 'general' | 'access' | 'features' | 'audit' | 'updates' | 'maintenance';
+type SettingsTab = 'general' | 'license' | 'access' | 'features' | 'audit' | 'updates' | 'maintenance';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -90,7 +91,7 @@ export const SettingsPage: React.FC = () => {
 
   const initialTab = searchParams.get('tab');
   const [tab, setTab] = useState<SettingsTab>(
-    initialTab === 'updates' || initialTab === 'access' || initialTab === 'features' || initialTab === 'audit' || initialTab === 'maintenance'
+    initialTab === 'license' || initialTab === 'updates' || initialTab === 'access' || initialTab === 'features' || initialTab === 'audit' || initialTab === 'maintenance'
       ? initialTab
       : 'general'
   );
@@ -135,7 +136,7 @@ export const SettingsPage: React.FC = () => {
 
   useEffect(() => {
     const qTab = searchParams.get('tab');
-    if (qTab === 'updates' || qTab === 'general' || qTab === 'access' || qTab === 'features' || qTab === 'audit' || qTab === 'maintenance') {
+    if (qTab === 'license' || qTab === 'updates' || qTab === 'general' || qTab === 'access' || qTab === 'features' || qTab === 'audit' || qTab === 'maintenance') {
       setTab(qTab);
     }
   }, [searchParams]);
@@ -197,6 +198,7 @@ export const SettingsPage: React.FC = () => {
         <nav className="space-y-0.5">
           {([
             { id: 'general', label: 'General & Fiscal' },
+            { id: 'license', label: 'License & Activation' },
             { id: 'access', label: 'Roles & Permissions' },
             { id: 'features', label: 'Features' },
             { id: 'audit', label: 'Audit Logs' },
@@ -452,6 +454,8 @@ export const SettingsPage: React.FC = () => {
             </section>
           </>
         )}
+
+        {tab === 'license' && <LicenseSettingsSection />}
 
         {tab === 'access' && (
           <section className="glass-tier-1 rounded-[10px] overflow-hidden">

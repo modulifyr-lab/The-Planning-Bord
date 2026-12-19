@@ -22,6 +22,7 @@ import type {
   JournalEntry,
   LeaveRequest,
   LicenseLimits,
+  LicenseServerConfig,
   LicenseTier,
   MessageItem,
   NotificationItem,
@@ -151,6 +152,7 @@ export interface AppStoreState {
   hiddenDashboardWidgets: string[];
   dashboardKpiConfig: DashboardKpiConfig;
   updaterConfig: UpdaterConfig;
+  licenseConfig: LicenseServerConfig;
   companyProfile: CompanyProfile;
   fiscalConfig: FiscalConfig;
   rolePermissions: RolePermissionsMatrix;
@@ -897,6 +899,14 @@ export function createSeededStore(): AppStoreState {
       repo: 'modulifyr-lab/The-Planning-Bord',
       autoCheck: true,
       channel: 'stable',
+    },
+    licenseConfig: {
+      serverUrl: (process.env.LICENSE_SERVER_URL || '').trim(),
+      productSlug: (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim(),
+      ed25519PublicKeyBase64: (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim(),
+      clientApiKey: (process.env.LICENSE_CLIENT_API_KEY || '').trim(),
+      autoValidateOnStartup: true,
+      heartbeatIntervalMinutes: 30,
     },
     companyProfile: {
       legalName: 'ApexTek Solutions Pvt. Ltd.',
