@@ -116,6 +116,27 @@ app.whenReady().then(async () => {
   process.env.PORT = String(port);
   process.env.USER_DATA_DIR = app.getPath('userData');
 
+  try {
+    const fs = require('node:fs');
+    const defaultsPath = path.join(appRoot, 'resources', 'license-defaults.json');
+    if (fs.existsSync(defaultsPath)) {
+      const defaults = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
+      if (defaults && typeof defaults === 'object') {
+        if (defaults.serverUrl && !process.env.LICENSE_SERVER_URL) {
+          process.env.LICENSE_SERVER_URL = String(defaults.serverUrl);
+        }
+        if (defaults.productSlug && !process.env.LICENSE_PRODUCT_SLUG) {
+          process.env.LICENSE_PRODUCT_SLUG = String(defaults.productSlug);
+        }
+        if (defaults.ed25519PublicKeyBase64 && !process.env.LICENSE_PUBLIC_KEY_BASE64) {
+          process.env.LICENSE_PUBLIC_KEY_BASE64 = String(defaults.ed25519PublicKeyBase64);
+        }
+      }
+    }
+  } catch {
+    // ignore missing or unreadable license defaults
+  }
+
   require(path.join(appRoot, 'dist-server', 'server.cjs'));
 
   const serverUrl = `http://127.0.0.1:${port}`;

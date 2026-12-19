@@ -12,6 +12,7 @@ import { useApp } from '../../context/AppContext';
 import { validateLicenseKeyFormatClient } from '../../lib/license';
 import { Badge, Button } from '../ui/Primitives';
 import { ConfirmDialog, PermissionGate } from '../ui/StateComponents';
+import { LicenseActivationModal } from './LicenseActivationModal';
 import type {
   LicenseServerConfig,
   LicenseStatusResponse,
@@ -53,6 +54,7 @@ export const LicenseSettingsSection: React.FC = () => {
   const [offlineFileName, setOfflineFileName] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
 
   useEffect(() => {
     setCfg(licenseConfig);
@@ -226,11 +228,15 @@ export const LicenseSettingsSection: React.FC = () => {
         {/* Device ID */}
         <div className="px-4 py-3 rounded-lg border border-white/[0.08] bg-[#141820]">
           <div className="text-[11px] uppercase tracking-wider text-[#6B7280] mb-1.5">Device ID</div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-mono text-[13px] font-semibold text-[#F3F4F6]">{shortDeviceId}</span>
             <Button variant="secondary" size="xs" onClick={copyDeviceId} disabled={!licenseStatus?.deviceId}>
               <Copy className="w-3 h-3" />
               Copy ID
+            </Button>
+            <Button variant="secondary" size="xs" onClick={() => setVerifyModalOpen(true)}>
+              <KeyRound className="w-3 h-3" />
+              Verify / Activate
             </Button>
           </div>
         </div>
@@ -424,6 +430,8 @@ export const LicenseSettingsSection: React.FC = () => {
         onCancel={() => setDeactivateConfirmOpen(false)}
         onConfirm={handleDeactivate}
       />
+
+      <LicenseActivationModal open={verifyModalOpen} onClose={() => setVerifyModalOpen(false)} />
     </section>
   );
 };

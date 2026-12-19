@@ -1,7 +1,7 @@
 name: Release
 
 # Runs on every push to main that changes more than documentation.
-# verify -> version (tag from Conventional Commits) -> build installers on 3 OSes -> publish GitHub Release
+# verify -> version (tag from Conventional Commits) -> build installers on 3 OSes (with optional code signing) -> publish GitHub Release
 
 on:
   push:
@@ -109,6 +109,30 @@ jobs:
           done
           exit 1
 
+      - name: Write optional public license defaults from repository secrets
+        shell: bash
+        env:
+          LICENSE_SERVER_URL: ${{ secrets.LICENSE_SERVER_URL }}
+          LICENSE_PRODUCT_SLUG: ${{ secrets.LICENSE_PRODUCT_SLUG }}
+          LICENSE_PUBLIC_KEY_BASE64: ${{ secrets.LICENSE_PUBLIC_KEY_BASE64 }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const serverUrl = (process.env.LICENSE_SERVER_URL || "").trim();
+            const pubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || "").trim();
+            const productSlug = (process.env.LICENSE_PRODUCT_SLUG || "planning-bord").trim();
+            if (serverUrl && pubKey) {
+              fs.writeFileSync(
+                "resources/license-defaults.json",
+                JSON.stringify({ serverUrl, productSlug, ed25519PublicKeyBase64: pubKey }, null, 2) + "\n",
+                "utf8"
+              );
+              console.log("Embedded public license defaults for product:", productSlug);
+            } else {
+              console.log("No LICENSE_SERVER_URL / LICENSE_PUBLIC_KEY_BASE64 secrets set; building in unconfigured mode.");
+            }
+          '
+
       - name: Stamp version and repository metadata (not committed)
         shell: bash
         env:
@@ -157,11 +181,36 @@ jobs:
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
           '
 
+      # Windows Cloud OV/EV Signing (SSL.com eSigner):
+      # Once you add ESIGNER_USERNAME / ESIGNER_PASSWORD / ESIGNER_CREDENTIAL_ID / ESIGNER_TOTP_SECRET
+      # secrets in GitHub, uncomment this step and point electron-builder win.signtoolOptions.sign to your sign hook.
+      # - name: Setup SSL.com eSigner Cloud Key
+      #   if: matrix.name == 'windows'
+      #   uses: SSLcom/esigner-codesign@develop
+      #   with:
+      #     command: get-credential
+      #     username: ${{ secrets.ESIGNER_USERNAME }}
+      #     password: ${{ secrets.ESIGNER_PASSWORD }}
+      #     credential_id: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+      #     totp_secret: ${{ secrets.ESIGNER_TOTP_SECRET }}
+
       - name: Build installer (${{ matrix.name }})
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Electron auto-signs macOS when CSC_LINK + CSC_KEY_PASSWORD are set in GitHub Secrets
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [ -n "${CSC_LINK:-}" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY="true"
+            echo "Code-signing certificate detected; signing enabled."
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY="false"
+            echo "No CSC_LINK secret set; building unsigned installer."
+          fi
           npx electron-builder --config electron-builder.json ${{ matrix.builder_args }} --publish never
           ls -lh release/
 
@@ -191,11 +240,13 @@ jobs:
           path: release-files
           merge-multiple: true
 
-      - name: Generate unified release manifest
+      - name: Generate unified release manifest and SHA256 checksums
         shell: bash
         env:
           NEW_VERSION: ${{ needs.version.outputs.new_version }}
           NEW_TAG: ${{ needs.version.outputs.new_tag }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -218,6 +269,14 @@ jobs:
             fs.writeFileSync("release-files/latest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
             console.log("Release files:", files);
           '
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
+            echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "${GPG_PASSPHRASE:-}" \
+              --armor --detach-sign release-files/SHA256SUMS.txt
+            echo "Signed SHA256SUMS.txt with GPG key."
+          fi
 
       - name: Create release
         uses: softprops/action-gh-release@v2

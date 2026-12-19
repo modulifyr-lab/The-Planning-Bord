@@ -13,9 +13,10 @@ import { ProjectProfitabilityPage, ProjectsPage, TasksPage } from './pages/Proje
 import { FinancePage, GeneralLedgerPage } from './pages/FinancePages';
 import { AssetsPage, CalendarPage, OperationsPage, ReportsPage, SlaTrackingPage } from './pages/EnterpriseOpsPages';
 import { SettingsPage } from './pages/SettingsPage';
+import { LicenseActivationModal } from './components/erp/LicenseActivationModal';
 
 const AppRoutes: React.FC = () => {
-  const { loading, user } = useApp();
+  const { loading, user, licenseConfig, licenseStatus } = useApp();
 
   if (loading) {
     return (
@@ -28,49 +29,56 @@ const AppRoutes: React.FC = () => {
     );
   }
 
+  const requiresLicenseLock = Boolean(
+    licenseConfig.autoValidateOnStartup && licenseStatus?.configured && !licenseStatus.valid
+  );
+
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/setup" element={<SetupPage />} />
-      <Route path="/" element={user ? <Layout /> : <Navigate to="/login" replace />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="clients" element={<ClientsPage />} />
-        <Route path="inventory" element={<InventoryPage />} />
-        <Route path="suppliers" element={<SuppliersPage />} />
-        <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
-        <Route path="sales-orders" element={<SalesOrdersPage />} />
-        <Route path="services" element={<ServicesPage />} />
-        <Route path="contracts" element={<ContractsPage />} />
-        <Route path="quotes" element={<QuotesPage />} />
-        <Route path="time-tracking" element={<TimeTrackingPage />} />
-        <Route path="resource-planning" element={<ResourcePlanningPage />} />
-        <Route path="tools" element={<ToolsPage />} />
-        <Route path="employees" element={<EmployeesPage />} />
-        <Route path="finance" element={<FinancePage />} />
-        <Route path="finance/general-ledger" element={<GeneralLedgerPage />} />
-        <Route path="tasks" element={<TasksPage />} />
-        <Route path="projects" element={<ProjectsPage />} />
-        <Route path="project-profitability" element={<ProjectProfitabilityPage />} />
-        <Route path="attendance" element={<AttendancePage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="integrations" element={<OperationsPage section="integrations" />} />
-        <Route path="workflows" element={<OperationsPage section="workflows" />} />
-        <Route path="approvals" element={<OperationsPage section="approvals" />} />
-        <Route path="scheduled-tasks" element={<OperationsPage section="scheduled-tasks" />} />
-        <Route path="complaints" element={<OperationsPage section="complaints" />} />
-        <Route path="activity-feed" element={<OperationsPage section="activity-feed" />} />
-        <Route path="messages" element={<OperationsPage section="messages" />} />
-        <Route path="calendar" element={<CalendarPage />} />
-        <Route path="crm-pipeline" element={<CrmPipelinePage />} />
-        <Route path="assets" element={<AssetsPage />} />
-        <Route path="sla-tracking" element={<SlaTrackingPage />} />
-        <Route path="notifications" element={<OperationsPage section="notifications" />} />
-        <Route path="help" element={<OperationsPage section="help" />} />
-        <Route path="feedback" element={<OperationsPage section="feedback" />} />
-        <Route path="settings" element={<SettingsPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/" element={user ? <Layout /> : <Navigate to="/login" replace />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="clients" element={<ClientsPage />} />
+          <Route path="inventory" element={<InventoryPage />} />
+          <Route path="suppliers" element={<SuppliersPage />} />
+          <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
+          <Route path="sales-orders" element={<SalesOrdersPage />} />
+          <Route path="services" element={<ServicesPage />} />
+          <Route path="contracts" element={<ContractsPage />} />
+          <Route path="quotes" element={<QuotesPage />} />
+          <Route path="time-tracking" element={<TimeTrackingPage />} />
+          <Route path="resource-planning" element={<ResourcePlanningPage />} />
+          <Route path="tools" element={<ToolsPage />} />
+          <Route path="employees" element={<EmployeesPage />} />
+          <Route path="finance" element={<FinancePage />} />
+          <Route path="finance/general-ledger" element={<GeneralLedgerPage />} />
+          <Route path="tasks" element={<TasksPage />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="project-profitability" element={<ProjectProfitabilityPage />} />
+          <Route path="attendance" element={<AttendancePage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="integrations" element={<OperationsPage section="integrations" />} />
+          <Route path="workflows" element={<OperationsPage section="workflows" />} />
+          <Route path="approvals" element={<OperationsPage section="approvals" />} />
+          <Route path="scheduled-tasks" element={<OperationsPage section="scheduled-tasks" />} />
+          <Route path="complaints" element={<OperationsPage section="complaints" />} />
+          <Route path="activity-feed" element={<OperationsPage section="activity-feed" />} />
+          <Route path="messages" element={<OperationsPage section="messages" />} />
+          <Route path="calendar" element={<CalendarPage />} />
+          <Route path="crm-pipeline" element={<CrmPipelinePage />} />
+          <Route path="assets" element={<AssetsPage />} />
+          <Route path="sla-tracking" element={<SlaTrackingPage />} />
+          <Route path="notifications" element={<OperationsPage section="notifications" />} />
+          <Route path="help" element={<OperationsPage section="help" />} />
+          <Route path="feedback" element={<OperationsPage section="feedback" />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      {requiresLicenseLock && <LicenseActivationModal open blocking />}
+    </>
   );
 };
 

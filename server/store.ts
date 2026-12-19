@@ -60,6 +60,32 @@ function parseCsvLines(filePath: string): string[][] {
     .map((line) => line.split(',').map((cell) => cell.trim()));
 }
 
+function getLicenseConfigPath(): string {
+  const baseDir = process.env.USER_DATA_DIR || process.cwd();
+  return path.join(baseDir, '.license-config.json');
+}
+
+export function loadPersistedLicenseConfig(): Partial<LicenseServerConfig> | null {
+  try {
+    const filePath = getLicenseConfigPath();
+    if (!fs.existsSync(filePath)) return null;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<LicenseServerConfig>;
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePersistedLicenseConfig(cfg: LicenseServerConfig): void {
+  try {
+    const filePath = getLicenseConfigPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2), 'utf-8');
+  } catch {
+    // ignore local write failures in restricted environments
+  }
+}
+
 export function getLicenseLimits(tier: LicenseTier): LicenseLimits {
   if (tier === 'single') {
     return {
@@ -900,14 +926,25 @@ export function createSeededStore(): AppStoreState {
       autoCheck: true,
       channel: 'stable',
     },
-    licenseConfig: {
-      serverUrl: (process.env.LICENSE_SERVER_URL || '').trim(),
-      productSlug: (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim(),
-      ed25519PublicKeyBase64: (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim(),
-      clientApiKey: (process.env.LICENSE_CLIENT_API_KEY || '').trim(),
-      autoValidateOnStartup: true,
-      heartbeatIntervalMinutes: 30,
-    },
+    licenseConfig: (() => {
+      const persisted = loadPersistedLicenseConfig();
+      const envServerUrl = (process.env.LICENSE_SERVER_URL || '').trim();
+      const envProductSlug = (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim();
+      const envPubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim();
+      const envClientApiKey = (process.env.LICENSE_CLIENT_API_KEY || '').trim();
+      return {
+        serverUrl: (persisted?.serverUrl ?? envServerUrl).trim(),
+        productSlug: (persisted?.productSlug ?? envProductSlug).trim() || 'planning-bord',
+        ed25519PublicKeyBase64: (persisted?.ed25519PublicKeyBase64 ?? envPubKey).trim(),
+        clientApiKey: (persisted?.clientApiKey ?? envClientApiKey).trim(),
+        autoValidateOnStartup:
+          typeof persisted?.autoValidateOnStartup === 'boolean' ? persisted.autoValidateOnStartup : true,
+        heartbeatIntervalMinutes:
+          typeof persisted?.heartbeatIntervalMinutes === 'number' && Number.isFinite(persisted.heartbeatIntervalMinutes)
+            ? persisted.heartbeatIntervalMinutes
+            : 30,
+      };
+    })(),
     companyProfile: {
       legalName: 'ApexTek Solutions Pvt. Ltd.',
       address: '420 Innovation Corridor, Kathmandu 44600',

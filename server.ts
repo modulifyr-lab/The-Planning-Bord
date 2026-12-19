@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createSeededStore, getLicenseLimits, type AppStoreState } from './server/store.js';
+import { createSeededStore, getLicenseLimits, savePersistedLicenseConfig, type AppStoreState } from './server/store.js';
 import { CompanyLicenseClient, validateLicenseKeyFormat } from './server/licenseClient.js';
 import type { AppUpdateStatus, BusinessType, LicenseServerConfig, LicenseStatusResponse, LicenseTier, ReleaseInfo } from './server/types.js';
 
@@ -460,6 +460,7 @@ async function startServer() {
       store.licenseConfig.heartbeatIntervalMinutes = Number.isFinite(n) ? Math.max(5, Math.min(1440, Math.round(n))) : 30;
     }
 
+    savePersistedLicenseConfig(store.licenseConfig);
     logAudit('System', 'UPDATE', 'License', store.licenseConfig.productSlug, 'Updated License Server configuration');
     const status = licenseClient.getStatus();
     res.json({
@@ -552,6 +553,32 @@ async function startServer() {
     } catch (err: any) {
       res.status(400).json({ error: err?.message || 'Device removal failed.' });
     }
+  });
+
+  // Enforce license gate on business API routes when configured and required on startup
+  app.use('/api', (req, res, next) => {
+    const p = req.path || '';
+    if (
+      p === '/health' ||
+      p === '/bootstrap' ||
+      p === '/auth/login' ||
+      p.startsWith('/license') ||
+      p.startsWith('/system/updates') ||
+      p.startsWith('/activity/stream')
+    ) {
+      return next();
+    }
+    if (store.licenseConfig.autoValidateOnStartup && licenseClient.isConfigured()) {
+      const status = licenseClient.getStatus();
+      if (!status.valid) {
+        return res.status(402).json({
+          error: status.message || 'An active license is required to use this workspace.',
+          code: 'LICENSE_REQUIRED',
+          mode: status.mode,
+        });
+      }
+    }
+    return next();
   });
 
   // Real-time Activity Feed & SSE Stream
