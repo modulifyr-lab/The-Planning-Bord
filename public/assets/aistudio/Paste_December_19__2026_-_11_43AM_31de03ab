@@ -1,0 +1,785 @@
+Run for attempt in 1 2 3; do
+npm error code EUSAGE
+npm error
+npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+npm error
+npm error Missing: @types/express@5.0.6 from lock file
+npm error Missing: @types/react@19.3.4 from lock file
+npm error Missing: @types/react-dom@19.3.0 from lock file
+npm error Missing: @vitejs/plugin-react@6.3.1 from lock file
+npm error Missing: express@5.3.0 from lock file
+npm error Missing: jspdf@4.2.1 from lock file
+npm error Missing: jspdf-autotable@5.0.9 from lock file
+npm error Missing: lucide-react@1.94.0 from lock file
+npm error Missing: react@19.3.1 from lock file
+npm error Missing: react-dom@19.3.1 from lock file
+npm error Missing: react-router-dom@7.18.8 from lock file
+npm error Missing: recharts@3.11.3 from lock file
+npm error Missing: tsx@4.23.16 from lock file
+npm error Missing: typescript@7.1.2 from lock file
+npm error Missing: vite@8.4.4 from lock file
+npm error Missing: @types/body-parser@2.2.0 from lock file
+npm error Missing: @types/express-serve-static-core@5.1.5 from lock file
+npm error Missing: @types/serve-static@2.2.0 from lock file
+npm error Missing: @types/connect@3.4.38 from lock file
+npm error Missing: @types/node@26.6.12 from lock file
+npm error Missing: @types/qs@6.15.1 from lock file
+npm error Missing: @types/range-parser@1.2.7 from lock file
+npm error Missing: @types/send@1.2.1 from lock file
+npm error Missing: undici-types@8.9.0 from lock file
+npm error Missing: csstype@3.2.4 from lock file
+npm error Missing: @types/http-errors@2.0.5 from lock file
+npm error Missing: @rolldown/pluginutils@1.1.2 from lock file
+npm error Missing: accepts@2.0.0 from lock file
+npm error Missing: body-parser@2.4.0 from lock file
+npm error Missing: content-disposition@2.0.1 from lock file
+npm error Missing: content-type@2.1.0 from lock file
+npm error Missing: cookie@0.7.2 from lock file
+npm error Missing: cookie-signature@1.2.2 from lock file
+npm error Missing: debug@4.4.3 from lock file
+npm error Missing: depd@2.0.0 from lock file
+npm error Missing: encodeurl@2.0.3 from lock file
+npm error Missing: escape-html@1.0.3 from lock file
+npm error Missing: etag@1.8.1 from lock file
+npm error Missing: finalhandler@2.1.1 from lock file
+npm error Missing: fresh@2.0.0 from lock file
+npm error Missing: http-errors@2.0.1 from lock file
+npm error Missing: merge-descriptors@2.0.0 from lock file
+npm error Missing: mime-types@3.0.2 from lock file
+npm error Missing: on-finished@2.4.2 from lock file
+npm error Missing: once@1.4.0 from lock file
+npm error Missing: parseurl@1.3.3 from lock file
+npm error Missing: proxy-addr@2.0.8 from lock file
+npm error Missing: qs@6.17.2 from lock file
+npm error Missing: range-parser@1.3.0 from lock file
+npm error Missing: router@2.3.0 from lock file
+npm error Missing: send@1.2.1 from lock file
+npm error Missing: serve-static@2.2.1 from lock file
+npm error Missing: statuses@2.0.2 from lock file
+npm error Missing: type-is@2.1.0 from lock file
+npm error Missing: vary@1.1.2 from lock file
+npm error Missing: negotiator@1.1.0 from lock file
+npm error Missing: bytes@3.1.2 from lock file
+npm error Missing: iconv-lite@0.7.3 from lock file
+npm error Missing: raw-body@3.0.2 from lock file
+npm error Missing: ms@2.1.3 from lock file
+npm error Missing: inherits@2.0.4 from lock file
+npm error Missing: setprototypeof@1.2.0 from lock file
+npm error Missing: toidentifier@1.0.1 from lock file
+npm error Missing: safer-buffer@2.1.2 from lock file
+npm error Missing: @babel/runtime@7.29.20 from lock file
+npm error Missing: canvg@3.0.11 from lock file
+npm error Missing: core-js@3.52.0 from lock file
+npm error Missing: dompurify@3.5.1 from lock file
+npm error Missing: fast-png@6.4.0 from lock file
+npm error Missing: fflate@0.8.4 from lock file
+npm error Missing: html2canvas@1.4.1 from lock file
+npm error Missing: @types/raf@3.4.3 from lock file
+npm error Missing: raf@3.4.1 from lock file
+npm error Missing: regenerator-runtime@0.13.11 from lock file
+npm error Missing: rgbcolor@1.0.1 from lock file
+npm error Missing: stackblur-canvas@2.7.0 from lock file
+npm error Missing: svg-pathdata@6.0.3 from lock file
+npm error Missing: @types/trusted-types@2.0.7 from lock file
+npm error Missing: @types/pako@2.0.4 from lock file
+npm error Missing: iobuffer@5.4.0 from lock file
+npm error Missing: pako@2.2.0 from lock file
+npm error Missing: css-line-break@2.1.0 from lock file
+npm error Missing: text-segmentation@1.0.3 from lock file
+npm error Missing: utrie@1.0.2 from lock file
+npm error Missing: mime-db@1.54.0 from lock file
+npm error Missing: ee-first@1.1.1 from lock file
+npm error Missing: wrappy@1.0.2 from lock file
+npm error Missing: forwarded@0.2.0 from lock file
+npm error Missing: ipaddr.js@1.9.1 from lock file
+npm error Missing: es-define-property@1.0.1 from lock file
+npm error Missing: side-channel@1.1.1 from lock file
+npm error Missing: performance-now@2.1.0 from lock file
+npm error Missing: unpipe@1.0.0 from lock file
+npm error Missing: scheduler@0.28.0 from lock file
+npm error Missing: react-router@7.18.8 from lock file
+npm error Missing: cookie@1.1.1 from lock file
+npm error Missing: set-cookie-parser@2.7.3 from lock file
+npm error Missing: @reduxjs/toolkit@2.16.0 from lock file
+npm error Missing: decimal.js-light@2.5.1 from lock file
+npm error Missing: es-toolkit@1.54.0 from lock file
+npm error Missing: eventemitter3@5.0.4 from lock file
+npm error Missing: immer@11.2.15 from lock file
+npm error Missing: react-redux@9.3.1 from lock file
+npm error Missing: reselect@5.2.0 from lock file
+npm error Missing: tiny-invariant@1.3.3 from lock file
+npm error Missing: use-sync-external-store@1.7.0 from lock file
+npm error Missing: victory-vendor@38.2.1 from lock file
+npm error Missing: @standard-schema/spec@1.1.0 from lock file
+npm error Missing: @standard-schema/utils@0.3.0 from lock file
+npm error Missing: redux@5.0.1 from lock file
+npm error Missing: redux-thunk@3.1.0 from lock file
+npm error Missing: @types/use-sync-external-store@0.0.6 from lock file
+npm error Missing: is-promise@4.0.0 from lock file
+npm error Missing: path-to-regexp@8.4.2 from lock file
+npm error Missing: es-errors@1.3.0 from lock file
+npm error Missing: object-inspect@1.14.0 from lock file
+npm error Missing: side-channel-list@1.0.1 from lock file
+npm error Missing: side-channel-map@1.0.1 from lock file
+npm error Missing: side-channel-weakmap@1.0.2 from lock file
+npm error Missing: call-bound@1.0.4 from lock file
+npm error Missing: get-intrinsic@1.3.0 from lock file
+npm error Missing: call-bind-apply-helpers@1.0.2 from lock file
+npm error Missing: es-object-atoms@1.1.2 from lock file
+npm error Missing: get-proto@1.0.1 from lock file
+npm error Missing: gopd@1.2.0 from lock file
+npm error Missing: has-symbols@1.1.0 from lock file
+npm error Missing: math-intrinsics@1.1.0 from lock file
+npm error Missing: dunder-proto@1.0.1 from lock file
+npm error Missing: esbuild@0.28.2 from lock file
+npm error Missing: @esbuild/aix-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/android-x64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-x64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/linux-loong64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-mips64el@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-riscv64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-s390x@0.28.2 from lock file
+npm error Missing: @esbuild/linux-x64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openharmony-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/sunos-x64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/win32-x64@0.28.2 from lock file
+npm error Missing: media-typer@1.1.1 from lock file
+npm error Missing: @typescript/typescript-aix-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-android-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-loong64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-mips64el@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-riscv64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-s390x@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-sunos-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-x64@7.1.2 from lock file
+npm error Missing: base64-arraybuffer@1.0.2 from lock file
+npm error Missing: @types/d3-array@3.2.2 from lock file
+npm error Missing: @types/d3-ease@3.0.2 from lock file
+npm error Missing: @types/d3-interpolate@3.0.4 from lock file
+npm error Missing: @types/d3-scale@4.0.9 from lock file
+npm error Missing: @types/d3-shape@3.2.0 from lock file
+npm error Missing: @types/d3-time@3.0.4 from lock file
+npm error Missing: @types/d3-timer@3.0.2 from lock file
+npm error Missing: d3-array@3.2.5 from lock file
+npm error Missing: d3-ease@3.0.2 from lock file
+npm error Missing: d3-interpolate@3.0.2 from lock file
+npm error Missing: d3-scale@4.0.3 from lock file
+npm error Missing: d3-shape@3.2.1 from lock file
+npm error Missing: d3-time@3.1.1 from lock file
+npm error Missing: d3-timer@3.0.2 from lock file
+npm error Missing: @types/d3-color@3.1.3 from lock file
+npm error Missing: @types/d3-path@3.1.1 from lock file
+npm error Missing: internmap@2.0.3 from lock file
+npm error Missing: d3-color@3.1.1 from lock file
+npm error Missing: d3-format@3.1.3 from lock file
+npm error Missing: d3-time-format@4.1.1 from lock file
+npm error Missing: d3-path@3.1.1 from lock file
+npm error Missing: lightningcss@1.33.0 from lock file
+npm error Missing: napi-windows-process-start-time@0.1.0 from lock file
+npm error Missing: picomatch@4.0.7 from lock file
+npm error Invalid: lock file's postcss@8.5.6 does not satisfy postcss@8.5.35
+npm error Missing: rolldown@1.5.1 from lock file
+npm error Invalid: lock file's tinyglobby@0.2.15 does not satisfy tinyglobby@0.2.17
+npm error Missing: detect-libc@2.1.2 from lock file
+npm error Missing: lightningcss-android-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-x64@1.33.0 from lock file
+npm error Missing: lightningcss-freebsd-x64@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm-gnueabihf@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-win32-arm64-msvc@1.33.0 from lock file
+npm error Missing: lightningcss-win32-x64-msvc@1.33.0 from lock file
+npm error Invalid: lock file's nanoid@3.3.11 does not satisfy nanoid@3.3.20
+npm error Invalid: lock file's source-map-js@1.2.1 does not satisfy source-map-js@1.3.0
+npm error Missing: @oxc-project/types@0.163.0 from lock file
+npm error Missing: @rolldown/binding-android-arm-eabi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-android-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-freebsd-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm-gnueabihf@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-ppc64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-s390x-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-openharmony-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-wasm32-wasi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-arm64-msvc@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-x64-msvc@1.5.1 from lock file
+npm error Invalid: lock file's picomatch@4.0.3 does not satisfy picomatch@4.0.7
+npm error
+npm error Clean install a project
+npm error
+npm error Usage:
+npm error npm ci
+npm error
+npm error Options:
+npm error [--install-strategy <hoisted|nested|shallow|linked>] [--legacy-bundling]
+npm error [--global-style] [--omit <dev|optional|peer> [--omit <dev|optional|peer> ...]]
+npm error [--include <prod|dev|optional|peer> [--include <prod|dev|optional|peer> ...]]
+npm error [--strict-peer-deps] [--foreground-scripts] [--ignore-scripts] [--no-audit]
+npm error [--no-bin-links] [--no-fund] [--dry-run]
+npm error [-w|--workspace <workspace-name> [-w|--workspace <workspace-name> ...]]
+npm error [-ws|--workspaces] [--include-workspace-root] [--install-links]
+npm error
+npm error aliases: clean-install, ic, install-clean, isntall-clean
+npm error
+npm error Run "npm help ci" for more info
+npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-19T05_56_33_105Z-debug-0.log
+npm install failed (attempt 1), retrying in 20s
+npm error code EUSAGE
+npm error
+npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+npm error
+npm error Missing: @types/express@5.0.6 from lock file
+npm error Missing: @types/react@19.3.4 from lock file
+npm error Missing: @types/react-dom@19.3.0 from lock file
+npm error Missing: @vitejs/plugin-react@6.3.1 from lock file
+npm error Missing: express@5.3.0 from lock file
+npm error Missing: jspdf@4.2.1 from lock file
+npm error Missing: jspdf-autotable@5.0.9 from lock file
+npm error Missing: lucide-react@1.94.0 from lock file
+npm error Missing: react@19.3.1 from lock file
+npm error Missing: react-dom@19.3.1 from lock file
+npm error Missing: react-router-dom@7.18.8 from lock file
+npm error Missing: recharts@3.11.3 from lock file
+npm error Missing: tsx@4.23.16 from lock file
+npm error Missing: typescript@7.1.2 from lock file
+npm error Missing: vite@8.4.4 from lock file
+npm error Missing: @types/body-parser@2.2.0 from lock file
+npm error Missing: @types/express-serve-static-core@5.1.5 from lock file
+npm error Missing: @types/serve-static@2.2.0 from lock file
+npm error Missing: @types/connect@3.4.38 from lock file
+npm error Missing: @types/node@26.6.12 from lock file
+npm error Missing: @types/qs@6.15.1 from lock file
+npm error Missing: @types/range-parser@1.2.7 from lock file
+npm error Missing: @types/send@1.2.1 from lock file
+npm error Missing: undici-types@8.9.0 from lock file
+npm error Missing: csstype@3.2.4 from lock file
+npm error Missing: @types/http-errors@2.0.5 from lock file
+npm error Missing: @rolldown/pluginutils@1.1.2 from lock file
+npm error Missing: accepts@2.0.0 from lock file
+npm error Missing: body-parser@2.4.0 from lock file
+npm error Missing: content-disposition@2.0.1 from lock file
+npm error Missing: content-type@2.1.0 from lock file
+npm error Missing: cookie@0.7.2 from lock file
+npm error Missing: cookie-signature@1.2.2 from lock file
+npm error Missing: debug@4.4.3 from lock file
+npm error Missing: depd@2.0.0 from lock file
+npm error Missing: encodeurl@2.0.3 from lock file
+npm error Missing: escape-html@1.0.3 from lock file
+npm error Missing: etag@1.8.1 from lock file
+npm error Missing: finalhandler@2.1.1 from lock file
+npm error Missing: fresh@2.0.0 from lock file
+npm error Missing: http-errors@2.0.1 from lock file
+npm error Missing: merge-descriptors@2.0.0 from lock file
+npm error Missing: mime-types@3.0.2 from lock file
+npm error Missing: on-finished@2.4.2 from lock file
+npm error Missing: once@1.4.0 from lock file
+npm error Missing: parseurl@1.3.3 from lock file
+npm error Missing: proxy-addr@2.0.8 from lock file
+npm error Missing: qs@6.17.2 from lock file
+npm error Missing: range-parser@1.3.0 from lock file
+npm error Missing: router@2.3.0 from lock file
+npm error Missing: send@1.2.1 from lock file
+npm error Missing: serve-static@2.2.1 from lock file
+npm error Missing: statuses@2.0.2 from lock file
+npm error Missing: type-is@2.1.0 from lock file
+npm error Missing: vary@1.1.2 from lock file
+npm error Missing: negotiator@1.1.0 from lock file
+npm error Missing: bytes@3.1.2 from lock file
+npm error Missing: iconv-lite@0.7.3 from lock file
+npm error Missing: raw-body@3.0.2 from lock file
+npm error Missing: ms@2.1.3 from lock file
+npm error Missing: inherits@2.0.4 from lock file
+npm error Missing: setprototypeof@1.2.0 from lock file
+npm error Missing: toidentifier@1.0.1 from lock file
+npm error Missing: safer-buffer@2.1.2 from lock file
+npm error Missing: @babel/runtime@7.29.20 from lock file
+npm error Missing: canvg@3.0.11 from lock file
+npm error Missing: core-js@3.52.0 from lock file
+npm error Missing: dompurify@3.5.1 from lock file
+npm error Missing: fast-png@6.4.0 from lock file
+npm error Missing: fflate@0.8.4 from lock file
+npm error Missing: html2canvas@1.4.1 from lock file
+npm error Missing: @types/raf@3.4.3 from lock file
+npm error Missing: raf@3.4.1 from lock file
+npm error Missing: regenerator-runtime@0.13.11 from lock file
+npm error Missing: rgbcolor@1.0.1 from lock file
+npm error Missing: stackblur-canvas@2.7.0 from lock file
+npm error Missing: svg-pathdata@6.0.3 from lock file
+npm error Missing: @types/trusted-types@2.0.7 from lock file
+npm error Missing: @types/pako@2.0.4 from lock file
+npm error Missing: iobuffer@5.4.0 from lock file
+npm error Missing: pako@2.2.0 from lock file
+npm error Missing: css-line-break@2.1.0 from lock file
+npm error Missing: text-segmentation@1.0.3 from lock file
+npm error Missing: utrie@1.0.2 from lock file
+npm error Missing: mime-db@1.54.0 from lock file
+npm error Missing: ee-first@1.1.1 from lock file
+npm error Missing: wrappy@1.0.2 from lock file
+npm error Missing: forwarded@0.2.0 from lock file
+npm error Missing: ipaddr.js@1.9.1 from lock file
+npm error Missing: es-define-property@1.0.1 from lock file
+npm error Missing: side-channel@1.1.1 from lock file
+npm error Missing: performance-now@2.1.0 from lock file
+npm error Missing: unpipe@1.0.0 from lock file
+npm error Missing: scheduler@0.28.0 from lock file
+npm error Missing: react-router@7.18.8 from lock file
+npm error Missing: cookie@1.1.1 from lock file
+npm error Missing: set-cookie-parser@2.7.3 from lock file
+npm error Missing: @reduxjs/toolkit@2.16.0 from lock file
+npm error Missing: decimal.js-light@2.5.1 from lock file
+npm error Missing: es-toolkit@1.54.0 from lock file
+npm error Missing: eventemitter3@5.0.4 from lock file
+npm error Missing: immer@11.2.15 from lock file
+npm error Missing: react-redux@9.3.1 from lock file
+npm error Missing: reselect@5.2.0 from lock file
+npm error Missing: tiny-invariant@1.3.3 from lock file
+npm error Missing: use-sync-external-store@1.7.0 from lock file
+npm error Missing: victory-vendor@38.2.1 from lock file
+npm error Missing: @standard-schema/spec@1.1.0 from lock file
+npm error Missing: @standard-schema/utils@0.3.0 from lock file
+npm error Missing: redux@5.0.1 from lock file
+npm error Missing: redux-thunk@3.1.0 from lock file
+npm error Missing: @types/use-sync-external-store@0.0.6 from lock file
+npm error Missing: is-promise@4.0.0 from lock file
+npm error Missing: path-to-regexp@8.4.2 from lock file
+npm error Missing: es-errors@1.3.0 from lock file
+npm error Missing: object-inspect@1.14.0 from lock file
+npm error Missing: side-channel-list@1.0.1 from lock file
+npm error Missing: side-channel-map@1.0.1 from lock file
+npm error Missing: side-channel-weakmap@1.0.2 from lock file
+npm error Missing: call-bound@1.0.4 from lock file
+npm error Missing: get-intrinsic@1.3.0 from lock file
+npm error Missing: call-bind-apply-helpers@1.0.2 from lock file
+npm error Missing: es-object-atoms@1.1.2 from lock file
+npm error Missing: get-proto@1.0.1 from lock file
+npm error Missing: gopd@1.2.0 from lock file
+npm error Missing: has-symbols@1.1.0 from lock file
+npm error Missing: math-intrinsics@1.1.0 from lock file
+npm error Missing: dunder-proto@1.0.1 from lock file
+npm error Missing: esbuild@0.28.2 from lock file
+npm error Missing: @esbuild/aix-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/android-x64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-x64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/linux-loong64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-mips64el@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-riscv64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-s390x@0.28.2 from lock file
+npm error Missing: @esbuild/linux-x64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openharmony-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/sunos-x64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/win32-x64@0.28.2 from lock file
+npm error Missing: media-typer@1.1.1 from lock file
+npm error Missing: @typescript/typescript-aix-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-android-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-loong64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-mips64el@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-riscv64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-s390x@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-sunos-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-x64@7.1.2 from lock file
+npm error Missing: base64-arraybuffer@1.0.2 from lock file
+npm error Missing: @types/d3-array@3.2.2 from lock file
+npm error Missing: @types/d3-ease@3.0.2 from lock file
+npm error Missing: @types/d3-interpolate@3.0.4 from lock file
+npm error Missing: @types/d3-scale@4.0.9 from lock file
+npm error Missing: @types/d3-shape@3.2.0 from lock file
+npm error Missing: @types/d3-time@3.0.4 from lock file
+npm error Missing: @types/d3-timer@3.0.2 from lock file
+npm error Missing: d3-array@3.2.5 from lock file
+npm error Missing: d3-ease@3.0.2 from lock file
+npm error Missing: d3-interpolate@3.0.2 from lock file
+npm error Missing: d3-scale@4.0.3 from lock file
+npm error Missing: d3-shape@3.2.1 from lock file
+npm error Missing: d3-time@3.1.1 from lock file
+npm error Missing: d3-timer@3.0.2 from lock file
+npm error Missing: @types/d3-color@3.1.3 from lock file
+npm error Missing: @types/d3-path@3.1.1 from lock file
+npm error Missing: internmap@2.0.3 from lock file
+npm error Missing: d3-color@3.1.1 from lock file
+npm error Missing: d3-format@3.1.3 from lock file
+npm error Missing: d3-time-format@4.1.1 from lock file
+npm error Missing: d3-path@3.1.1 from lock file
+npm error Missing: lightningcss@1.33.0 from lock file
+npm error Missing: napi-windows-process-start-time@0.1.0 from lock file
+npm error Missing: picomatch@4.0.7 from lock file
+npm error Invalid: lock file's postcss@8.5.6 does not satisfy postcss@8.5.35
+npm error Missing: rolldown@1.5.1 from lock file
+npm error Invalid: lock file's tinyglobby@0.2.15 does not satisfy tinyglobby@0.2.17
+npm error Missing: detect-libc@2.1.2 from lock file
+npm error Missing: lightningcss-android-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-x64@1.33.0 from lock file
+npm error Missing: lightningcss-freebsd-x64@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm-gnueabihf@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-win32-arm64-msvc@1.33.0 from lock file
+npm error Missing: lightningcss-win32-x64-msvc@1.33.0 from lock file
+npm error Invalid: lock file's nanoid@3.3.11 does not satisfy nanoid@3.3.20
+npm error Invalid: lock file's source-map-js@1.2.1 does not satisfy source-map-js@1.3.0
+npm error Missing: @oxc-project/types@0.163.0 from lock file
+npm error Missing: @rolldown/binding-android-arm-eabi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-android-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-freebsd-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm-gnueabihf@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-ppc64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-s390x-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-openharmony-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-wasm32-wasi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-arm64-msvc@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-x64-msvc@1.5.1 from lock file
+npm error Invalid: lock file's picomatch@4.0.3 does not satisfy picomatch@4.0.7
+npm error
+npm error Clean install a project
+npm error
+npm error Usage:
+npm error npm ci
+npm error
+npm error Options:
+npm error [--install-strategy <hoisted|nested|shallow|linked>] [--legacy-bundling]
+npm error [--global-style] [--omit <dev|optional|peer> [--omit <dev|optional|peer> ...]]
+npm error [--include <prod|dev|optional|peer> [--include <prod|dev|optional|peer> ...]]
+npm error [--strict-peer-deps] [--foreground-scripts] [--ignore-scripts] [--no-audit]
+npm error [--no-bin-links] [--no-fund] [--dry-run]
+npm error [-w|--workspace <workspace-name> [-w|--workspace <workspace-name> ...]]
+npm error [-ws|--workspaces] [--include-workspace-root] [--install-links]
+npm error
+npm error aliases: clean-install, ic, install-clean, isntall-clean
+npm error
+npm error Run "npm help ci" for more info
+npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-19T05_56_59_103Z-debug-0.log
+npm install failed (attempt 2), retrying in 20s
+npm error code EUSAGE
+npm error
+npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+npm error
+npm error Missing: @types/express@5.0.6 from lock file
+npm error Missing: @types/react@19.3.4 from lock file
+npm error Missing: @types/react-dom@19.3.0 from lock file
+npm error Missing: @vitejs/plugin-react@6.3.1 from lock file
+npm error Missing: express@5.3.0 from lock file
+npm error Missing: jspdf@4.2.1 from lock file
+npm error Missing: jspdf-autotable@5.0.9 from lock file
+npm error Missing: lucide-react@1.94.0 from lock file
+npm error Missing: react@19.3.1 from lock file
+npm error Missing: react-dom@19.3.1 from lock file
+npm error Missing: react-router-dom@7.18.8 from lock file
+npm error Missing: recharts@3.11.3 from lock file
+npm error Missing: tsx@4.23.16 from lock file
+npm error Missing: typescript@7.1.2 from lock file
+npm error Missing: vite@8.4.4 from lock file
+npm error Missing: @types/body-parser@2.2.0 from lock file
+npm error Missing: @types/express-serve-static-core@5.1.5 from lock file
+npm error Missing: @types/serve-static@2.2.0 from lock file
+npm error Missing: @types/connect@3.4.38 from lock file
+npm error Missing: @types/node@26.6.12 from lock file
+npm error Missing: @types/qs@6.15.1 from lock file
+npm error Missing: @types/range-parser@1.2.7 from lock file
+npm error Missing: @types/send@1.2.1 from lock file
+npm error Missing: undici-types@8.9.0 from lock file
+npm error Missing: csstype@3.2.4 from lock file
+npm error Missing: @types/http-errors@2.0.5 from lock file
+npm error Missing: @rolldown/pluginutils@1.1.2 from lock file
+npm error Missing: accepts@2.0.0 from lock file
+npm error Missing: body-parser@2.4.0 from lock file
+npm error Missing: content-disposition@2.0.1 from lock file
+npm error Missing: content-type@2.1.0 from lock file
+npm error Missing: cookie@0.7.2 from lock file
+npm error Missing: cookie-signature@1.2.2 from lock file
+npm error Missing: debug@4.4.3 from lock file
+npm error Missing: depd@2.0.0 from lock file
+npm error Missing: encodeurl@2.0.3 from lock file
+npm error Missing: escape-html@1.0.3 from lock file
+npm error Missing: etag@1.8.1 from lock file
+npm error Missing: finalhandler@2.1.1 from lock file
+npm error Missing: fresh@2.0.0 from lock file
+npm error Missing: http-errors@2.0.1 from lock file
+npm error Missing: merge-descriptors@2.0.0 from lock file
+npm error Missing: mime-types@3.0.2 from lock file
+npm error Missing: on-finished@2.4.2 from lock file
+npm error Missing: once@1.4.0 from lock file
+npm error Missing: parseurl@1.3.3 from lock file
+npm error Missing: proxy-addr@2.0.8 from lock file
+npm error Missing: qs@6.17.2 from lock file
+npm error Missing: range-parser@1.3.0 from lock file
+npm error Missing: router@2.3.0 from lock file
+npm error Missing: send@1.2.1 from lock file
+npm error Missing: serve-static@2.2.1 from lock file
+npm error Missing: statuses@2.0.2 from lock file
+npm error Missing: type-is@2.1.0 from lock file
+npm error Missing: vary@1.1.2 from lock file
+npm error Missing: negotiator@1.1.0 from lock file
+npm error Missing: bytes@3.1.2 from lock file
+npm error Missing: iconv-lite@0.7.3 from lock file
+npm error Missing: raw-body@3.0.2 from lock file
+npm error Missing: ms@2.1.3 from lock file
+npm error Missing: inherits@2.0.4 from lock file
+npm error Missing: setprototypeof@1.2.0 from lock file
+npm error Missing: toidentifier@1.0.1 from lock file
+npm error Missing: safer-buffer@2.1.2 from lock file
+npm error Missing: @babel/runtime@7.29.20 from lock file
+npm error Missing: canvg@3.0.11 from lock file
+npm error Missing: core-js@3.52.0 from lock file
+npm error Missing: dompurify@3.5.1 from lock file
+npm error Missing: fast-png@6.4.0 from lock file
+npm error Missing: fflate@0.8.4 from lock file
+npm error Missing: html2canvas@1.4.1 from lock file
+npm error Missing: @types/raf@3.4.3 from lock file
+npm error Missing: raf@3.4.1 from lock file
+npm error Missing: regenerator-runtime@0.13.11 from lock file
+npm error Missing: rgbcolor@1.0.1 from lock file
+npm error Missing: stackblur-canvas@2.7.0 from lock file
+npm error Missing: svg-pathdata@6.0.3 from lock file
+npm error Missing: @types/trusted-types@2.0.7 from lock file
+npm error Missing: @types/pako@2.0.4 from lock file
+npm error Missing: iobuffer@5.4.0 from lock file
+npm error Missing: pako@2.2.0 from lock file
+npm error Missing: css-line-break@2.1.0 from lock file
+npm error Missing: text-segmentation@1.0.3 from lock file
+npm error Missing: utrie@1.0.2 from lock file
+npm error Missing: mime-db@1.54.0 from lock file
+npm error Missing: ee-first@1.1.1 from lock file
+npm error Missing: wrappy@1.0.2 from lock file
+npm error Missing: forwarded@0.2.0 from lock file
+npm error Missing: ipaddr.js@1.9.1 from lock file
+npm error Missing: es-define-property@1.0.1 from lock file
+npm error Missing: side-channel@1.1.1 from lock file
+npm error Missing: performance-now@2.1.0 from lock file
+npm error Missing: unpipe@1.0.0 from lock file
+npm error Missing: scheduler@0.28.0 from lock file
+npm error Missing: react-router@7.18.8 from lock file
+npm error Missing: cookie@1.1.1 from lock file
+npm error Missing: set-cookie-parser@2.7.3 from lock file
+npm error Missing: @reduxjs/toolkit@2.16.0 from lock file
+npm error Missing: decimal.js-light@2.5.1 from lock file
+npm error Missing: es-toolkit@1.54.0 from lock file
+npm error Missing: eventemitter3@5.0.4 from lock file
+npm error Missing: immer@11.2.15 from lock file
+npm error Missing: react-redux@9.3.1 from lock file
+npm error Missing: reselect@5.2.0 from lock file
+npm error Missing: tiny-invariant@1.3.3 from lock file
+npm error Missing: use-sync-external-store@1.7.0 from lock file
+npm error Missing: victory-vendor@38.2.1 from lock file
+npm error Missing: @standard-schema/spec@1.1.0 from lock file
+npm error Missing: @standard-schema/utils@0.3.0 from lock file
+npm error Missing: redux@5.0.1 from lock file
+npm error Missing: redux-thunk@3.1.0 from lock file
+npm error Missing: @types/use-sync-external-store@0.0.6 from lock file
+npm error Missing: is-promise@4.0.0 from lock file
+npm error Missing: path-to-regexp@8.4.2 from lock file
+npm error Missing: es-errors@1.3.0 from lock file
+npm error Missing: object-inspect@1.14.0 from lock file
+npm error Missing: side-channel-list@1.0.1 from lock file
+npm error Missing: side-channel-map@1.0.1 from lock file
+npm error Missing: side-channel-weakmap@1.0.2 from lock file
+npm error Missing: call-bound@1.0.4 from lock file
+npm error Missing: get-intrinsic@1.3.0 from lock file
+npm error Missing: call-bind-apply-helpers@1.0.2 from lock file
+npm error Missing: es-object-atoms@1.1.2 from lock file
+npm error Missing: get-proto@1.0.1 from lock file
+npm error Missing: gopd@1.2.0 from lock file
+npm error Missing: has-symbols@1.1.0 from lock file
+npm error Missing: math-intrinsics@1.1.0 from lock file
+npm error Missing: dunder-proto@1.0.1 from lock file
+npm error Missing: esbuild@0.28.2 from lock file
+npm error Missing: @esbuild/aix-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm@0.28.2 from lock file
+npm error Missing: @esbuild/android-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/android-x64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/darwin-x64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/freebsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm@0.28.2 from lock file
+npm error Missing: @esbuild/linux-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/linux-loong64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-mips64el@0.28.2 from lock file
+npm error Missing: @esbuild/linux-ppc64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-riscv64@0.28.2 from lock file
+npm error Missing: @esbuild/linux-s390x@0.28.2 from lock file
+npm error Missing: @esbuild/linux-x64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/netbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/openbsd-x64@0.28.2 from lock file
+npm error Missing: @esbuild/openharmony-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/sunos-x64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-arm64@0.28.2 from lock file
+npm error Missing: @esbuild/win32-ia32@0.28.2 from lock file
+npm error Missing: @esbuild/win32-x64@0.28.2 from lock file
+npm error Missing: media-typer@1.1.1 from lock file
+npm error Missing: @typescript/typescript-aix-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-android-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-darwin-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-freebsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-loong64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-mips64el@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-ppc64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-riscv64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-s390x@7.1.2 from lock file
+npm error Missing: @typescript/typescript-linux-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-netbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-openbsd-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-sunos-x64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-arm64@7.1.2 from lock file
+npm error Missing: @typescript/typescript-win32-x64@7.1.2 from lock file
+npm error Missing: base64-arraybuffer@1.0.2 from lock file
+npm error Missing: @types/d3-array@3.2.2 from lock file
+npm error Missing: @types/d3-ease@3.0.2 from lock file
+npm error Missing: @types/d3-interpolate@3.0.4 from lock file
+npm error Missing: @types/d3-scale@4.0.9 from lock file
+npm error Missing: @types/d3-shape@3.2.0 from lock file
+npm error Missing: @types/d3-time@3.0.4 from lock file
+npm error Missing: @types/d3-timer@3.0.2 from lock file
+npm error Missing: d3-array@3.2.5 from lock file
+npm error Missing: d3-ease@3.0.2 from lock file
+npm error Missing: d3-interpolate@3.0.2 from lock file
+npm error Missing: d3-scale@4.0.3 from lock file
+npm error Missing: d3-shape@3.2.1 from lock file
+npm error Missing: d3-time@3.1.1 from lock file
+npm error Missing: d3-timer@3.0.2 from lock file
+npm error Missing: @types/d3-color@3.1.3 from lock file
+npm error Missing: @types/d3-path@3.1.1 from lock file
+npm error Missing: internmap@2.0.3 from lock file
+npm error Missing: d3-color@3.1.1 from lock file
+npm error Missing: d3-format@3.1.3 from lock file
+npm error Missing: d3-time-format@4.1.1 from lock file
+npm error Missing: d3-path@3.1.1 from lock file
+npm error Missing: lightningcss@1.33.0 from lock file
+npm error Missing: napi-windows-process-start-time@0.1.0 from lock file
+npm error Missing: picomatch@4.0.7 from lock file
+npm error Invalid: lock file's postcss@8.5.6 does not satisfy postcss@8.5.35
+npm error Missing: rolldown@1.5.1 from lock file
+npm error Invalid: lock file's tinyglobby@0.2.15 does not satisfy tinyglobby@0.2.17
+npm error Missing: detect-libc@2.1.2 from lock file
+npm error Missing: lightningcss-android-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-arm64@1.33.0 from lock file
+npm error Missing: lightningcss-darwin-x64@1.33.0 from lock file
+npm error Missing: lightningcss-freebsd-x64@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm-gnueabihf@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-arm64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-gnu@1.33.0 from lock file
+npm error Missing: lightningcss-linux-x64-musl@1.33.0 from lock file
+npm error Missing: lightningcss-win32-arm64-msvc@1.33.0 from lock file
+npm error Missing: lightningcss-win32-x64-msvc@1.33.0 from lock file
+npm error Invalid: lock file's nanoid@3.3.11 does not satisfy nanoid@3.3.20
+npm error Invalid: lock file's source-map-js@1.2.1 does not satisfy source-map-js@1.3.0
+npm error Missing: @oxc-project/types@0.163.0 from lock file
+npm error Missing: @rolldown/binding-android-arm-eabi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-android-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-darwin-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-freebsd-x64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm-gnueabihf@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-arm64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-ppc64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-s390x-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-gnu@1.5.1 from lock file
+npm error Missing: @rolldown/binding-linux-x64-musl@1.5.1 from lock file
+npm error Missing: @rolldown/binding-openharmony-arm64@1.5.1 from lock file
+npm error Missing: @rolldown/binding-wasm32-wasi@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-arm64-msvc@1.5.1 from lock file
+npm error Missing: @rolldown/binding-win32-x64-msvc@1.5.1 from lock file
+npm error Invalid: lock file's picomatch@4.0.3 does not satisfy picomatch@4.0.7
+npm error
+npm error Clean install a project
+npm error
+npm error Usage:
+npm error npm ci
+npm error
+npm error Options:
+npm error [--install-strategy <hoisted|nested|shallow|linked>] [--legacy-bundling]
+npm error [--global-style] [--omit <dev|optional|peer> [--omit <dev|optional|peer> ...]]
+npm error [--include <prod|dev|optional|peer> [--include <prod|dev|optional|peer> ...]]
+npm error [--strict-peer-deps] [--foreground-scripts] [--ignore-scripts] [--no-audit]
+npm error [--no-bin-links] [--no-fund] [--dry-run]
+npm error [-w|--workspace <workspace-name> [-w|--workspace <workspace-name> ...]]
+npm error [-ws|--workspaces] [--include-workspace-root] [--install-links]
+npm error
+npm error aliases: clean-install, ic, install-clean, isntall-clean
+npm error
+npm error Run "npm help ci" for more info
+npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-19T05_57_23_803Z-debug-0.log
+npm install failed (attempt 3), retrying in 20s
+Error: Process completed with exit code 1.

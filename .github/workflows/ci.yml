@@ -30,11 +30,11 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if [ -f package-lock.json ]; then
-              npm ci --no-audit --no-fund --legacy-peer-deps && exit 0
-            else
-              npm install --no-audit --no-fund --legacy-peer-deps && exit 0
+            if [ -f package-lock.json ] && npm ci --no-audit --no-fund --legacy-peer-deps; then
+              exit 0
             fi
+            echo "Falling back to npm install..."
+            npm install --no-audit --no-fund --legacy-peer-deps && exit 0
             echo "npm install failed (attempt $attempt), retrying in 20s"
             sleep 20
           done
