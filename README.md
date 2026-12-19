@@ -126,12 +126,14 @@ Visit `/setup` (or click **Open Setup Wizard** under **Settings → Maintenance*
 
 ---
 
-## Windows Desktop Build & Auto-Release Workflow
+## Desktop Build & Auto-Release Workflow
 
-Windows desktop `.exe` installers are built automatically by `.github/workflows/release.yml` on every push to `main` (unless the commit message contains `[skip release]`) or any `v*` tag push:
-- Produces `The-Planning-Bord-Setup-<version>.exe` (NSIS installer) and `The-Planning-Bord-<version>-portable.exe`.
+Windows, Linux, and macOS installers are built automatically by `.github/workflows/release.yml` on every push to `main` (outside docs/`.github/**`):
+- **Windows:** `The-Planning-Bord-Setup-<version>.exe` (NSIS installer) and `The-Planning-Bord-<version>-portable.exe`
+- **Linux:** `The-Planning-Bord-<version>.AppImage`
+- **macOS:** `The-Planning-Bord-<version>-<arch>.dmg` and `The-Planning-Bord-<version>-<arch>.zip`
 - Bundles `dist/` and `dist-server/server.cjs` inside the Electron package so the app runs completely locally with zero external server required.
-- Generates `latest.yml` and `latest.json` release metadata and publishes a GitHub Release.
+- Generates `latest*.yml` and a unified `latest.json` release manifest and publishes all artifacts to a GitHub Release.
 - Inside the desktop app, navigate to **Settings → Software Updates** to check for releases, view release notes, download installers, or install and restart directly via `electron-updater`.
 
 ---

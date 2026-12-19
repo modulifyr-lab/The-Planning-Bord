@@ -34,6 +34,26 @@
   "portable": {
     "artifactName": "The-Planning-Bord-${version}-portable.exe"
   },
+  "linux": {
+    "target": [
+      "AppImage"
+    ],
+    "icon": "resources/icon.png",
+    "category": "Office",
+    "artifactName": "The-Planning-Bord-${version}.AppImage"
+  },
+  "mac": {
+    "target": [
+      "dmg",
+      "zip"
+    ],
+    "icon": "resources/icon.png",
+    "category": "public.app-category.business",
+    "artifactName": "The-Planning-Bord-${version}-${arch}.${ext}"
+  },
+  "dmg": {
+    "artifactName": "The-Planning-Bord-${version}-${arch}.dmg"
+  },
   "publish": [
     {
       "provider": "github",

@@ -1,7 +1,7 @@
 name: Release
 
 # Runs on every push to main that changes more than documentation.
-# verify -> version (tag from Conventional Commits) -> build Windows installers -> publish GitHub Release
+# verify -> version (tag from Conventional Commits) -> build installers on 3 OSes -> publish GitHub Release
 
 on:
   push:
@@ -71,10 +71,23 @@ jobs:
           release_branches: main
 
   build:
-    name: Build Windows installer
+    name: Build installer (${{ matrix.name }})
     needs: version
     if: needs.version.outputs.new_tag != ''
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            builder_args: --win nsis portable
+          - os: ubuntu-latest
+            name: linux
+            builder_args: --linux AppImage
+          - os: macos-latest
+            name: macos
+            builder_args: --mac dmg zip
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,53 +157,31 @@ jobs:
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
           '
 
-      - name: Build Windows installers (.exe)
+      - name: Build installer (${{ matrix.name }})
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
-          npx electron-builder --config electron-builder.json --win nsis portable --publish never
+          npx electron-builder --config electron-builder.json ${{ matrix.builder_args }} --publish never
           ls -lh release/
 
-      - name: Generate release manifest
-        shell: bash
-        env:
-          NEW_VERSION: ${{ needs.version.outputs.new_version }}
-          NEW_TAG: ${{ needs.version.outputs.new_tag }}
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const files = fs.readdirSync("release");
-            const installer = files.find((f) => /Setup.*\.exe$/i.test(f)) || null;
-            const portable = files.find((f) => /portable.*\.exe$/i.test(f)) || null;
-            if (!installer && !portable) {
-              throw new Error("No .exe artifacts found in release/ directory.");
-            }
-            const manifest = {
-              version: process.env.NEW_VERSION,
-              tagName: process.env.NEW_TAG,
-              releaseDate: new Date().toISOString(),
-              installerExe: installer,
-              portableExe: portable,
-            };
-            fs.writeFileSync("release/latest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
-          '
-
-      - name: Upload Windows installers
+      - name: Upload installer (${{ matrix.name }})
         uses: actions/upload-artifact@v4
         with:
-          name: installers-windows
+          name: installers-${{ matrix.name }}
           path: |
             release/*.exe
-            release/*.exe.blockmap
-            release/latest*.yml
-            release/latest.json
+            release/*.AppImage
+            release/*.dmg
+            release/*.zip
+            release/*.yml
+            release/*.blockmap
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
     needs: [version, build]
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' && needs.version.outputs.new_tag != '' }}
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.new_tag != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download installers
@@ -199,6 +190,34 @@ jobs:
           pattern: installers-*
           path: release-files
           merge-multiple: true
+
+      - name: Generate unified release manifest
+        shell: bash
+        env:
+          NEW_VERSION: ${{ needs.version.outputs.new_version }}
+          NEW_TAG: ${{ needs.version.outputs.new_tag }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = fs.readdirSync("release-files");
+            const installerExe = files.find((f) => /Setup.*\.exe$/i.test(f)) || null;
+            const portableExe = files.find((f) => /portable.*\.exe$/i.test(f)) || null;
+            const appImage = files.find((f) => /\.AppImage$/i.test(f)) || null;
+            const macDmg = files.find((f) => /\.dmg$/i.test(f)) || null;
+            const macZip = files.find((f) => /\.zip$/i.test(f)) || null;
+            const manifest = {
+              version: process.env.NEW_VERSION,
+              tagName: process.env.NEW_TAG,
+              releaseDate: new Date().toISOString(),
+              installerExe,
+              portableExe,
+              appImage,
+              macDmg,
+              macZip,
+            };
+            fs.writeFileSync("release-files/latest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
+            console.log("Release files:", files);
+          '
 
       - name: Create release
         uses: softprops/action-gh-release@v2
