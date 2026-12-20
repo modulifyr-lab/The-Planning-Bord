@@ -1,5 +1,8 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { getTierFallbackLimits } from './licensePolicy.js';
 import type {
   AttendanceRecord,
   ApprovalItem,
@@ -25,6 +28,8 @@ import type {
   LicenseServerConfig,
   LicenseTier,
   MessageItem,
+  NetworkConfig,
+  NetworkMode,
   NotificationItem,
   Payment,
   Product,
@@ -86,77 +91,351 @@ export function savePersistedLicenseConfig(cfg: LicenseServerConfig): void {
   }
 }
 
-export function getLicenseLimits(tier: LicenseTier): LicenseLimits {
-  if (tier === 'single') {
-    return {
-      maxUsers: 0,
-      maxEmployees: 0,
-      maxItems: 75,
-      maxServices: 10,
-      maxTools: 0,
-      maxClients: 5,
-      maxProjects: 2,
-      hasDashboard: false,
-      hasAuditLogs: false,
-      hasExport: false,
-      hasSmtp: false,
-      hasFinance: false,
-      hasTools: false,
-      hasEmployees: false,
-      supportIncluded: false,
-      hasMobile: false,
-      hasCrm: false,
-      hasCalendar: true,
-      hasAssets: false,
-      hasSlaTracking: false,
-    };
+export function normalizeServerUrl(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return '';
   }
-  if (tier === 'professional') {
+}
+
+export function defaultNetworkConfig(): NetworkConfig {
+  return {
+    mode: 'standalone',
+    hostPort: 3000,
+    publicHostUrl: '',
+    remoteServerUrl: '',
+  };
+}
+
+export function getNetworkConfigPath(): string {
+  const baseDir = process.env.USER_DATA_DIR || process.cwd();
+  return path.join(baseDir, 'network-config.json');
+}
+
+export function loadNetworkConfig(): NetworkConfig {
+  const fallback = defaultNetworkConfig();
+  try {
+    const filePath = getNetworkConfigPath();
+    if (!fs.existsSync(filePath)) return fallback;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<NetworkConfig>;
+    const mode: NetworkMode =
+      raw?.mode === 'host' || raw?.mode === 'remote' || raw?.mode === 'standalone'
+        ? raw.mode
+        : 'standalone';
+    const portNum = Number(raw?.hostPort);
+    const hostPort = Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535 ? portNum : 3000;
     return {
-      maxUsers: 100,
-      maxEmployees: 100,
-      maxItems: 250,
-      maxServices: 100,
-      maxTools: 100,
-      maxClients: 200,
-      maxProjects: 100,
-      hasDashboard: true,
-      hasAuditLogs: false,
-      hasExport: true,
-      hasSmtp: true,
-      hasFinance: true,
-      hasTools: true,
-      hasEmployees: true,
-      supportIncluded: true,
-      hasMobile: true,
-      hasCrm: true,
-      hasCalendar: true,
-      hasAssets: true,
-      hasSlaTracking: true,
+      mode,
+      hostPort,
+      publicHostUrl: normalizeServerUrl(String(raw?.publicHostUrl || '')),
+      remoteServerUrl: normalizeServerUrl(String(raw?.remoteServerUrl || '')),
     };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveNetworkConfig(cfg: NetworkConfig): NetworkConfig {
+  const normalized: NetworkConfig = {
+    mode: cfg.mode === 'host' || cfg.mode === 'remote' ? cfg.mode : 'standalone',
+    hostPort:
+      Number.isInteger(cfg.hostPort) && cfg.hostPort >= 1024 && cfg.hostPort <= 65535
+        ? cfg.hostPort
+        : 3000,
+    publicHostUrl: normalizeServerUrl(cfg.publicHostUrl),
+    remoteServerUrl: normalizeServerUrl(cfg.remoteServerUrl),
+  };
+  const filePath = getNetworkConfigPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(normalized, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, filePath);
+  return normalized;
+}
+
+export function getLanUrls(port: number): string[] {
+  const urls: string[] = [];
+  try {
+    const ifaces = os.networkInterfaces();
+    for (const entries of Object.values(ifaces)) {
+      if (!entries) continue;
+      for (const info of entries) {
+        if (info.family === 'IPv4' && !info.internal && info.address) {
+          urls.push(`http://${info.address}:${port}`);
+        }
+      }
+    }
+  } catch {
+    // ignore interface lookup errors
+  }
+  return Array.from(new Set(urls));
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  if (!stored || !stored.startsWith('scrypt:')) return false;
+  const parts = stored.split(':');
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(password || ''), salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function getWorkspaceDataPath(): string {
+  const baseDir = process.env.USER_DATA_DIR || process.cwd();
+  return path.join(baseDir, 'workspace-data.json');
+}
+
+export function hasPersistedWorkspace(): boolean {
+  try {
+    return fs.existsSync(getWorkspaceDataPath());
+  } catch {
+    return false;
+  }
+}
+
+export function loadWorkspaceStore(): AppStoreState | null {
+  try {
+    const filePath = getWorkspaceDataPath();
+    if (!fs.existsSync(filePath)) return null;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as AppStoreState;
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.users)) return null;
+    const persistedLic = loadPersistedLicenseConfig();
+    if (persistedLic) {
+      raw.licenseConfig = { ...raw.licenseConfig, ...persistedLic };
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorkspaceStore(state: AppStoreState): void {
+  try {
+    const filePath = getWorkspaceDataPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmpPath = `${filePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(state), 'utf-8');
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    // ignore local write failures in restricted environments
+  }
+}
+
+export function deleteWorkspaceStore(): void {
+  try {
+    const filePath = getWorkspaceDataPath();
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // ignore cleanup failures
+  }
+}
+
+function buildDefaultLicenseConfig(): LicenseServerConfig {
+  const persisted = loadPersistedLicenseConfig();
+  const envServerUrl = (process.env.LICENSE_SERVER_URL || '').trim();
+  const envProductSlug = (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim();
+  const envPubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim();
+  const envClientApiKey = (process.env.LICENSE_CLIENT_API_KEY || '').trim();
+  let envKeyring: LicenseServerConfig['keyring'];
+  if (process.env.LICENSE_KEYRING_JSON) {
+    try {
+      const parsed = JSON.parse(process.env.LICENSE_KEYRING_JSON);
+      if (Array.isArray(parsed)) envKeyring = parsed;
+    } catch {
+      // ignore malformed env JSON
+    }
   }
   return {
-    maxUsers: -1,
-    maxEmployees: -1,
-    maxItems: -1,
-    maxServices: -1,
-    maxTools: -1,
-    maxClients: -1,
-    maxProjects: -1,
-    hasDashboard: true,
-    hasAuditLogs: true,
-    hasExport: true,
-    hasSmtp: true,
-    hasFinance: true,
-    hasTools: true,
-    hasEmployees: true,
-    supportIncluded: true,
-    hasMobile: true,
-    hasCrm: true,
-    hasCalendar: true,
-    hasAssets: true,
-    hasSlaTracking: true,
+    serverUrl: (persisted?.serverUrl ?? envServerUrl).trim(),
+    productSlug: (persisted?.productSlug ?? envProductSlug).trim() || 'planning-bord',
+    ed25519PublicKeyBase64: (persisted?.ed25519PublicKeyBase64 ?? envPubKey).trim(),
+    keyring: Array.isArray(persisted?.keyring) && persisted.keyring.length > 0 ? persisted.keyring : envKeyring,
+    clientApiKey: (persisted?.clientApiKey ?? envClientApiKey).trim(),
+    autoValidateOnStartup:
+      typeof persisted?.autoValidateOnStartup === 'boolean' ? persisted.autoValidateOnStartup : true,
+    heartbeatIntervalMinutes:
+      typeof persisted?.heartbeatIntervalMinutes === 'number' && Number.isFinite(persisted.heartbeatIntervalMinutes)
+        ? persisted.heartbeatIntervalMinutes
+        : 30,
   };
+}
+
+export function buildDefaultRolePermissions(): RolePermissionsMatrix {
+  return {
+    CEO: {
+      viewMargins: true,
+      approveRecords: true,
+      postFinancials: true,
+      reversePosted: true,
+      manageInventory: true,
+      manageUsers: true,
+      exportData: true,
+      manageSettings: true,
+    },
+    Manager: {
+      viewMargins: true,
+      approveRecords: true,
+      postFinancials: false,
+      reversePosted: false,
+      manageInventory: true,
+      manageUsers: true,
+      exportData: true,
+      manageSettings: false,
+    },
+    Finance: {
+      viewMargins: true,
+      approveRecords: true,
+      postFinancials: true,
+      reversePosted: true,
+      manageInventory: false,
+      manageUsers: false,
+      exportData: true,
+      manageSettings: false,
+    },
+    Employee: {
+      viewMargins: false,
+      approveRecords: false,
+      postFinancials: false,
+      reversePosted: false,
+      manageInventory: false,
+      manageUsers: false,
+      exportData: false,
+      manageSettings: false,
+    },
+  };
+}
+
+export function createEmptyStore(): AppStoreState {
+  return {
+    setupComplete: false,
+    companyName: '',
+    businessType: 'both',
+    licenseTier: 'single',
+    licenseKey: '',
+    globalOrderEmail: '',
+    smtpConfig: {
+      host: '',
+      port: 587,
+      username: '',
+      password: '',
+      fromEmail: '',
+      useSsl: false,
+    },
+    featureToggles: {
+      autoReorderAlerts: true,
+      glAutoPosting: true,
+      slaBreachNotifications: true,
+      workflowAutomation: true,
+      mobileApiAccess: true,
+    },
+    hiddenDashboardWidgets: ['sales', 'turnover', 'services', 'billable', 'contracts', 'outstanding_invoices', 'pipeline'],
+    dashboardKpiConfig: {
+      order: [
+        'revenue',
+        'active_projects',
+        'inventory_levels',
+        'profit',
+        'lowstock',
+        'clients',
+        'employees',
+        'utilization',
+        'products',
+        'sales',
+        'turnover',
+        'services',
+        'billable',
+        'contracts',
+        'outstanding_invoices',
+        'pipeline',
+      ],
+      showSubmetrics: true,
+    },
+    updaterConfig: {
+      feedUrl: (process.env.UPDATE_FEED_URL || '').trim(),
+      autoCheck: true,
+      channel: 'stable',
+    },
+    licenseConfig: buildDefaultLicenseConfig(),
+    companyProfile: {
+      legalName: '',
+      address: '',
+      email: '',
+      phone: '',
+      taxId: '',
+      website: '',
+      invoiceTerms: 'Net 30 days.',
+    },
+    fiscalConfig: {
+      currency: 'USD',
+      locale: 'en-US',
+      taxRatePct: 0,
+      fiscalYearStart: 'January',
+    },
+    rolePermissions: buildDefaultRolePermissions(),
+    users: [],
+    products: [],
+    sales: [],
+    tools: [],
+    employees: [],
+    invites: [],
+    leaveRequests: [],
+    attendance: [],
+    clients: [],
+    services: [],
+    projects: [],
+    projectPhases: [],
+    projectMilestones: [],
+    tasks: [],
+    timeEntries: [],
+    crmDeals: [],
+    suppliers: [],
+    purchaseOrders: [],
+    salesOrders: [],
+    quotes: [],
+    contracts: [],
+    invoices: [],
+    payments: [],
+    expenses: [],
+    glAccounts: [],
+    journalEntries: [],
+    assets: [],
+    slas: [],
+    workflows: [],
+    approvals: [],
+    scheduledTasks: [],
+    complaints: [],
+    auditLogs: [],
+    messages: [],
+    notifications: [],
+    integrations: [],
+  };
+}
+
+export function getLicenseLimits(tier: LicenseTier): LicenseLimits {
+  return getTierFallbackLimits(tier);
 }
 
 export interface AppStoreState {
@@ -879,17 +1158,17 @@ export function createSeededStore(): AppStoreState {
 
   return {
     setupComplete: true,
-    companyName: 'ApexTek Solutions',
+    companyName: 'Northwind Demo Co',
     businessType: 'both',
-    licenseTier: 'enterprise',
-    licenseKey: 'TPB-ENT-2026-APEXTEK',
-    globalOrderEmail: 'procurement@apextek.com',
+    licenseTier: 'professional',
+    licenseKey: '',
+    globalOrderEmail: 'procurement@northwind-demo.local',
     smtpConfig: {
-      host: 'smtp.gmail.com',
+      host: '',
       port: 587,
-      username: 'notifications@apextek.com',
+      username: '',
       password: '',
-      fromEmail: 'notifications@apextek.com',
+      fromEmail: 'notifications@northwind-demo.local',
       useSsl: false,
     },
     featureToggles: {
@@ -922,7 +1201,7 @@ export function createSeededStore(): AppStoreState {
       showSubmetrics: true,
     },
     updaterConfig: {
-      repo: 'modulifyr-lab/The-Planning-Bord',
+      feedUrl: (process.env.UPDATE_FEED_URL || '').trim(),
       autoCheck: true,
       channel: 'stable',
     },
@@ -946,13 +1225,13 @@ export function createSeededStore(): AppStoreState {
       };
     })(),
     companyProfile: {
-      legalName: 'ApexTek Solutions Pvt. Ltd.',
-      address: '420 Innovation Corridor, Kathmandu 44600',
-      email: 'billing@apextek.com',
-      phone: '+977-1-4429000',
-      taxId: 'VAT-NP-302948120',
-      website: 'https://apextek.com',
-      invoiceTerms: 'Net 30 days. Wire or ACH settlement referencing document ID. Late balances subject to 1.5% monthly service fee.',
+      legalName: 'Northwind Demo Co.',
+      address: '100 Market Street, Suite 400',
+      email: 'billing@northwind-demo.local',
+      phone: '+1-555-010-2000',
+      taxId: 'DEMO-TAX-001',
+      website: 'https://example.com',
+      invoiceTerms: 'Net 30 days. Wire or ACH settlement referencing document ID.',
     },
     fiscalConfig: {
       currency: 'USD',
@@ -960,54 +1239,13 @@ export function createSeededStore(): AppStoreState {
       taxRatePct: 0,
       fiscalYearStart: 'January',
     },
-    rolePermissions: {
-      CEO: {
-        viewMargins: true,
-        approveRecords: true,
-        postFinancials: true,
-        reversePosted: true,
-        manageInventory: true,
-        manageUsers: true,
-        exportData: true,
-        manageSettings: true,
-      },
-      Manager: {
-        viewMargins: true,
-        approveRecords: true,
-        postFinancials: false,
-        reversePosted: false,
-        manageInventory: true,
-        manageUsers: true,
-        exportData: true,
-        manageSettings: false,
-      },
-      Finance: {
-        viewMargins: true,
-        approveRecords: true,
-        postFinancials: true,
-        reversePosted: true,
-        manageInventory: false,
-        manageUsers: false,
-        exportData: true,
-        manageSettings: false,
-      },
-      Employee: {
-        viewMargins: false,
-        approveRecords: false,
-        postFinancials: false,
-        reversePosted: false,
-        manageInventory: false,
-        manageUsers: false,
-        exportData: false,
-        manageSettings: false,
-      },
-    },
+    rolePermissions: buildDefaultRolePermissions(),
     users: [
       {
         id: 1,
         username: 'admin',
-        password: 'password123',
-        email: 'rijan.d.devil@apextek.com',
+        password: hashPassword('password123'),
+        email: 'ceo@northwind-demo.local',
         fullName: 'Rajan Mainali',
         role: 'CEO',
         isActive: true,
@@ -1016,8 +1254,8 @@ export function createSeededStore(): AppStoreState {
       {
         id: 2,
         username: 'manager',
-        password: 'password123',
-        email: 'anita.sharma@apextek.com',
+        password: hashPassword('password123'),
+        email: 'anita.sharma@northwind-demo.local',
         fullName: 'Anita Sharma',
         role: 'Manager',
         isActive: true,
@@ -1026,8 +1264,8 @@ export function createSeededStore(): AppStoreState {
       {
         id: 3,
         username: 'finance',
-        password: 'password123',
-        email: 'deepak.khatri@apextek.com',
+        password: hashPassword('password123'),
+        email: 'deepak.khatri@northwind-demo.local',
         fullName: 'Deepak Khatri',
         role: 'Finance',
         isActive: true,
@@ -1039,7 +1277,7 @@ export function createSeededStore(): AppStoreState {
     tools,
     employees,
     invites: [
-      { id: 1, token: 'INV-APX-99421', name: 'New Engineer', email: 'hire@apextek.com', role: 'Employee', isUsed: false, createdAt: '2026-12-08' },
+      { id: 1, token: 'INV-DEMO-0001', name: 'New Engineer', email: 'hire@northwind-demo.local', role: 'Employee', isUsed: false, createdAt: '2026-12-08' },
     ],
     leaveRequests: [
       { id: 1, employeeId: 13, employeeName: 'Sudip Bhattarai', type: 'Annual Leave', startDate: '2026-12-21', endDate: '2026-12-24', reason: 'Family travel', status: 'pending' },

@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -40,5 +43,11 @@ jobs:
           done
           exit 1
 
-      - name: Typecheck and build
-        run: npm run verify
+      - name: Lint / Typecheck
+        run: npm run typecheck
+
+      - name: Build client and server
+        run: npm run build
+
+      - name: Run automated test suite
+        run: npm test

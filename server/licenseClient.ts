@@ -2,10 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { getTierFallbackFeatures, getTierFallbackLimits } from './licensePolicy.js';
 import type {
   CachedSignedLease,
+  LicenseKeyringEntry,
   LicenseLeasePayload,
   LicenseLimits,
+  LicenseReason,
   LicenseServerConfig,
   LicenseStatusResponse,
   LicenseTier,
@@ -18,14 +21,22 @@ const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
 const LICENSE_KEY_REGEX = /^[A-Z0-9]{2,12}-[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-const DEFAULT_OFFLINE_GRACE_DAYS = 14;
+export const TRIAL_DURATION_DAYS = 14;
+export const DEFAULT_OFFLINE_GRACE_DAYS = 30;
+export const WARNING_DAYS_BEFORE_EXPIRY = 7;
+export const DEFAULT_PRODUCT_SLUG = 'planning-bord';
 const REQUEST_TIMEOUT_MS = 8000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface LeaseStorage {
   load(): CachedSignedLease | null;
   save(entry: CachedSignedLease): void;
   clear(): void;
   getPath(): string;
+}
+
+export interface TrialClockProvider {
+  getOrStartTrial(productSlug: string, nowMs?: number): { startedAt: string; lastSeenAt: string };
 }
 
 export class FileLeaseStorage implements LeaseStorage {
@@ -52,6 +63,7 @@ export class FileLeaseStorage implements LeaseStorage {
         source: parsed.source === 'offline-file' ? 'offline-file' : 'online',
         serverUrl: parsed.serverUrl,
         productSlug: parsed.productSlug,
+        keyId: parsed.keyId,
       };
     } catch {
       return null;
@@ -75,12 +87,39 @@ export class FileLeaseStorage implements LeaseStorage {
   }
 }
 
+export class SqliteLeaseStorage implements LeaseStorage {
+  constructor(
+    private readonly db: {
+      dbPath: string;
+      loadLease(): CachedSignedLease | null;
+      saveLease(entry: CachedSignedLease): void;
+      clearLease(): void;
+    }
+  ) {}
+
+  getPath(): string {
+    return this.db.dbPath;
+  }
+
+  load(): CachedSignedLease | null {
+    return this.db.loadLease();
+  }
+
+  save(entry: CachedSignedLease): void {
+    this.db.saveLease(entry);
+  }
+
+  clear(): void {
+    this.db.clearLease();
+  }
+}
+
 export function resolveDefaultLeasePath(): string {
   const baseDir = process.env.USER_DATA_DIR || process.cwd();
   return path.join(baseDir, '.license-lease.json');
 }
 
-export function getLocalDeviceInfo(productSlug = 'planning-bord'): { deviceId: string; deviceName: string } {
+export function getLocalDeviceInfo(productSlug = DEFAULT_PRODUCT_SLUG): { deviceId: string; deviceName: string } {
   const host = os.hostname() || 'desktop-workstation';
   const cpuModel = os.cpus()?.[0]?.model || 'cpu';
   const fingerprint = `${productSlug}:${host}:${os.platform()}:${os.arch()}:${cpuModel}`;
@@ -146,6 +185,30 @@ export function createEd25519PublicKey(publicKeyInput: string): crypto.KeyObject
   throw new Error(`Invalid Ed25519 public key length (${keyBytes.length} bytes; expected 32-byte Base64).`);
 }
 
+export function resolveEffectiveKeyring(config: LicenseServerConfig): LicenseKeyringEntry[] {
+  const list: LicenseKeyringEntry[] = [];
+  if (Array.isArray(config.keyring)) {
+    for (const entry of config.keyring) {
+      if (entry && typeof entry.key_id === 'string' && entry.key_id.trim() && typeof entry.public_key === 'string' && entry.public_key.trim()) {
+        list.push({
+          key_id: entry.key_id.trim(),
+          public_key: entry.public_key.trim(),
+          revoked: Boolean(entry.revoked),
+          label: entry.label,
+        });
+      }
+    }
+  }
+  if (list.length === 0 && config.ed25519PublicKeyBase64?.trim()) {
+    list.push({
+      key_id: 'default',
+      public_key: config.ed25519PublicKeyBase64.trim(),
+      revoked: false,
+    });
+  }
+  return list;
+}
+
 export function verifyRawBodySignature(
   rawBody: string,
   signatureHeader: string,
@@ -163,6 +226,52 @@ export function verifyRawBodySignature(
   } catch {
     return false;
   }
+}
+
+export function verifyWithKeyring(
+  rawBody: string,
+  signatureHeader: string,
+  keyring: LicenseKeyringEntry[],
+  hintKeyId?: string | null
+): { ok: boolean; keyId?: string; error?: string } {
+  if (!signatureHeader || keyring.length === 0) {
+    return { ok: false, error: 'Missing signature or empty public keyring.' };
+  }
+
+  let parsedKeyId: string | undefined;
+  try {
+    const obj = JSON.parse(rawBody) as { key_id?: string };
+    if (typeof obj?.key_id === 'string' && obj.key_id.trim()) {
+      parsedKeyId = obj.key_id.trim();
+    }
+  } catch {
+    return { ok: false, error: 'Signed lease body is not valid JSON.' };
+  }
+
+  const targetKeyId = parsedKeyId || (hintKeyId ? String(hintKeyId).trim() : undefined);
+
+  if (targetKeyId) {
+    const entry = keyring.find((k) => k.key_id === targetKeyId);
+    if (!entry) {
+      return { ok: false, error: `Unknown signing key_id "${targetKeyId}".` };
+    }
+    if (entry.revoked) {
+      return { ok: false, error: `Signing key_id "${targetKeyId}" has been revoked.` };
+    }
+    const verified = verifyRawBodySignature(rawBody, signatureHeader, entry.public_key);
+    return verified
+      ? { ok: true, keyId: entry.key_id }
+      : { ok: false, error: 'Invalid Ed25519 signature.' };
+  }
+
+  // No key_id in payload: check active (non-revoked) keys
+  for (const entry of keyring) {
+    if (entry.revoked) continue;
+    if (verifyRawBodySignature(rawBody, signatureHeader, entry.public_key)) {
+      return { ok: true, keyId: entry.key_id };
+    }
+  }
+  return { ok: false, error: 'Signature did not match any active key in keyring.' };
 }
 
 export function normalizeFeatures(features?: LicenseLeasePayload['features']): string[] {
@@ -195,19 +304,14 @@ export function getLimit<T extends number | string | boolean = number>(
 }
 
 export function resolveTierFromLease(
-  lease: LicenseLeasePayload | null | undefined,
-  fallbackTier: LicenseTier
+  lease: LicenseLeasePayload | null | undefined
 ): LicenseTier {
-  const raw = String(lease?.tier || lease?.plan_slug || lease?.plan || '').toLowerCase();
-  if (!raw) return fallbackTier;
-  if (raw.includes('ent')) return 'enterprise';
-  if (raw.includes('pro') || raw.includes('team') || raw.includes('biz') || raw.includes('business')) {
+  const raw = String(lease?.tier || lease?.plan_slug || lease?.plan || '').toLowerCase().trim();
+  if (raw === 'enterprise' || raw.includes('ent')) return 'enterprise';
+  if (raw === 'professional' || raw.includes('pro') || raw.includes('team') || raw.includes('business')) {
     return 'professional';
   }
-  if (raw.includes('single') || raw.includes('solo') || raw.includes('free') || raw.includes('basic')) {
-    return 'single';
-  }
-  return fallbackTier;
+  return 'single';
 }
 
 export function deriveLicenseLimitsFromLease(
@@ -226,20 +330,20 @@ export function deriveLicenseLimitsFromLease(
   };
   const checkFeat = (names: string[], fallback: boolean): boolean => {
     if (!hasAnyFeatures) return fallback;
-    return names.some((n) => features.has(n));
+    return names.some((n) => features.has(n.toLowerCase()));
   };
 
   return {
-    maxUsers: readNum(['max_users', 'maxUsers'], baseLimits.maxUsers),
-    maxEmployees: readNum(['max_employees', 'maxEmployees'], baseLimits.maxEmployees),
-    maxItems: readNum(['max_items', 'maxItems', 'max_products'], baseLimits.maxItems),
-    maxServices: readNum(['max_services', 'maxServices'], baseLimits.maxServices),
-    maxTools: readNum(['max_tools', 'maxTools'], baseLimits.maxTools),
-    maxClients: readNum(['max_clients', 'maxClients'], baseLimits.maxClients),
-    maxProjects: readNum(['max_projects', 'maxProjects'], baseLimits.maxProjects),
+    maxUsers: readNum(['maxUsers', 'max_users'], baseLimits.maxUsers),
+    maxEmployees: readNum(['maxEmployees', 'max_employees'], baseLimits.maxEmployees),
+    maxItems: readNum(['maxItems', 'max_items', 'max_products'], baseLimits.maxItems),
+    maxServices: readNum(['maxServices', 'max_services'], baseLimits.maxServices),
+    maxTools: readNum(['maxTools', 'max_tools'], baseLimits.maxTools),
+    maxClients: readNum(['maxClients', 'max_clients'], baseLimits.maxClients),
+    maxProjects: readNum(['maxProjects', 'max_projects'], baseLimits.maxProjects),
     hasDashboard: checkFeat(['dashboard', 'executive_dashboard', 'analytics'], baseLimits.hasDashboard),
-    hasAuditLogs: checkFeat(['audit_logs', 'audit', 'compliance'], baseLimits.hasAuditLogs),
-    hasExport: checkFeat(['api_export', 'export', 'csv_pdf_export'], baseLimits.hasExport),
+    hasAuditLogs: checkFeat(['auditLogs', 'audit_logs', 'audit', 'compliance'], baseLimits.hasAuditLogs),
+    hasExport: checkFeat(['export', 'api_export', 'csv_pdf_export'], baseLimits.hasExport),
     hasSmtp: checkFeat(['smtp', 'email_sync', 'm365_sync'], baseLimits.hasSmtp),
     hasFinance: checkFeat(['finance', 'general_ledger', 'accounting'], baseLimits.hasFinance),
     hasTools: checkFeat(['tools', 'equipment'], baseLimits.hasTools),
@@ -249,7 +353,7 @@ export function deriveLicenseLimitsFromLease(
     hasCrm: checkFeat(['crm', 'crm_pipeline'], baseLimits.hasCrm),
     hasCalendar: checkFeat(['calendar', 'scheduling'], baseLimits.hasCalendar),
     hasAssets: checkFeat(['assets', 'asset_management'], baseLimits.hasAssets),
-    hasSlaTracking: checkFeat(['sla', 'sla_tracking'], baseLimits.hasSlaTracking),
+    hasSlaTracking: checkFeat(['slaTracking', 'sla_tracking', 'sla'], baseLimits.hasSlaTracking),
   };
 }
 
@@ -268,13 +372,11 @@ function parseOfflineLicenseFile(rawContent: string): {
   }
   const outer = JSON.parse(trimmed) as Record<string, any>;
 
-  // Format 1: { rawBody: string, signature: string }
   if (typeof outer.rawBody === 'string' && typeof outer.signature === 'string') {
     const payload = JSON.parse(outer.rawBody) as LicenseLeasePayload;
     return { rawBody: outer.rawBody, signature: outer.signature, payload };
   }
 
-  // Format 2: { payload: object|string, signature: string } or { lease: object|string, signature: string }
   const inner = outer.payload ?? outer.lease ?? outer.data;
   const sig = outer.signature ?? outer.sig ?? outer['X-License-Signature'];
   if (inner && typeof sig === 'string') {
@@ -288,9 +390,9 @@ function parseOfflineLicenseFile(rawContent: string): {
 
 function computeGraceRemainingDays(
   lease: LicenseLeasePayload,
-  cachedAtIso: string
-): { expired: boolean; graceDays: number; daysRemaining: number } {
-  const now = Date.now();
+  cachedAtIso: string,
+  nowMs = Date.now()
+): { expired: boolean; licenseExpired: boolean; graceDays: number; daysRemaining: number } {
   const graceDays =
     typeof lease.offline_grace_days === 'number' && lease.offline_grace_days >= 0
       ? lease.offline_grace_days
@@ -299,8 +401,8 @@ function computeGraceRemainingDays(
   const leaseExpMs = lease.lease_expires_at ? Date.parse(lease.lease_expires_at) : NaN;
   const licenseExpMs = lease.license_expires_at ? Date.parse(lease.license_expires_at) : NaN;
 
-  if (!Number.isNaN(licenseExpMs) && now > licenseExpMs) {
-    return { expired: true, graceDays, daysRemaining: 0 };
+  if (!Number.isNaN(licenseExpMs) && nowMs > licenseExpMs) {
+    return { expired: true, licenseExpired: true, graceDays, daysRemaining: 0 };
   }
 
   let effectiveDeadlineMs: number;
@@ -308,33 +410,48 @@ function computeGraceRemainingDays(
     effectiveDeadlineMs = leaseExpMs;
   } else {
     const cachedMs = Date.parse(cachedAtIso);
-    const baseMs = Number.isNaN(cachedMs) ? now : cachedMs;
-    effectiveDeadlineMs = baseMs + graceDays * 24 * 60 * 60 * 1000;
+    const baseMs = Number.isNaN(cachedMs) ? nowMs : cachedMs;
+    effectiveDeadlineMs = baseMs + graceDays * DAY_MS;
   }
 
-  const remainingMs = effectiveDeadlineMs - now;
-  const daysRemaining = Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  const remainingMs = effectiveDeadlineMs - nowMs;
+  const daysRemaining = Math.max(0, Math.ceil(remainingMs / DAY_MS));
   return {
     expired: remainingMs <= 0,
+    licenseExpired: false,
     graceDays,
     daysRemaining,
   };
 }
 
+function isBlockingReason(reason?: string): 'revoked' | 'suspended' | 'expired' | null {
+  const r = String(reason || '').toUpperCase();
+  if (r === 'REVOKED') return 'revoked';
+  if (r === 'SUSPENDED') return 'suspended';
+  if (r === 'EXPIRED') return 'expired';
+  return null;
+}
+
 export class CompanyLicenseClient {
   private readonly storage: LeaseStorage;
+  private readonly trialClock?: TrialClockProvider;
+  private readonly nowFn: () => number;
 
   constructor(
     private getConfig: () => LicenseServerConfig,
     private getFallbackState: () => {
-      licenseTier: LicenseTier;
       licenseKey: string;
       appVersion: string;
-      getBaseLimits: (tier: LicenseTier) => LicenseLimits;
     },
-    storage?: LeaseStorage
+    storage?: LeaseStorage,
+    options?: {
+      trialClock?: TrialClockProvider;
+      nowFn?: () => number;
+    }
   ) {
     this.storage = storage || new FileLeaseStorage(resolveDefaultLeasePath());
+    this.trialClock = options?.trialClock;
+    this.nowFn = options?.nowFn || (() => Date.now());
   }
 
   private getHeaders(config: LicenseServerConfig): Record<string, string> {
@@ -350,50 +467,170 @@ export class CompanyLicenseClient {
 
   isConfigured(config?: LicenseServerConfig): boolean {
     const cfg = config || this.getConfig();
+    const keyring = resolveEffectiveKeyring(cfg);
     return Boolean(
       normalizeServerUrl(cfg.serverUrl) &&
         cfg.productSlug?.trim() &&
-        cfg.ed25519PublicKeyBase64?.trim()
+        keyring.some((k) => !k.revoked)
     );
   }
 
   getDeviceInfo() {
     const cfg = this.getConfig();
-    return getLocalDeviceInfo(cfg.productSlug || 'planning-bord');
+    return getLocalDeviceInfo(cfg.productSlug || DEFAULT_PRODUCT_SLUG);
+  }
+
+  private computeTrialStatus(): LicenseStatusResponse {
+    const cfg = this.getConfig();
+    const fb = this.getFallbackState();
+    const device = this.getDeviceInfo();
+    const nowMs = this.nowFn();
+    const productSlug = cfg.productSlug || DEFAULT_PRODUCT_SLUG;
+
+    const trialState = this.trialClock
+      ? this.trialClock.getOrStartTrial(productSlug, nowMs)
+      : { startedAt: new Date(nowMs).toISOString(), lastSeenAt: new Date(nowMs).toISOString() };
+
+    const startMs = Date.parse(trialState.startedAt);
+    const seenMs = Date.parse(trialState.lastSeenAt);
+    const effectiveNowMs = Number.isNaN(seenMs) ? nowMs : Math.max(nowMs, seenMs);
+    const endsMs = (Number.isNaN(startMs) ? nowMs : startMs) + TRIAL_DURATION_DAYS * DAY_MS;
+    const remainingMs = endsMs - effectiveNowMs;
+    const daysRemaining = Math.max(0, Math.ceil(remainingMs / DAY_MS));
+    const trialEndsAt = new Date(endsMs).toISOString();
+
+    if (remainingMs <= 0) {
+      return {
+        configured: this.isConfigured(cfg),
+        valid: false,
+        readOnly: true,
+        readOnlyReason: 'Your 14-day free trial has ended. Enter a license key to resume editing. All existing data remains viewable and exportable.',
+        warningBanner: 'Trial expired — Workspace is in read-only mode. Enter a license key to unlock editing.',
+        mode: 'trial-expired',
+        reason: 'EXPIRED',
+        message: '14-day trial expired. Workspace is in read-only mode.',
+        deviceId: device.deviceId,
+        deviceName: device.deviceName,
+        appVersion: fb.appVersion,
+        licenseKey: fb.licenseKey || '',
+        keyId: null,
+        productSlug,
+        serverUrl: normalizeServerUrl(cfg.serverUrl),
+        plan: 'trial-expired',
+        tier: 'single',
+        customerEmail: '',
+        signatureVerified: false,
+        offlineGraceDays: DEFAULT_OFFLINE_GRACE_DAYS,
+        graceDaysRemaining: null,
+        trialStartedAt: trialState.startedAt,
+        trialEndsAt,
+        trialDaysRemaining: 0,
+        leaseExpiresAt: null,
+        licenseExpiresAt: null,
+        lastVerifiedAt: null,
+        features: getTierFallbackFeatures('single'),
+        limits: {},
+        effectiveLimits: getTierFallbackLimits('single'),
+        lease: null,
+      };
+    }
+
+    const warningBanner =
+      daysRemaining <= WARNING_DAYS_BEFORE_EXPIRY
+        ? `Your free trial ends in ${daysRemaining} day(s). Enter a license key to avoid read-only mode.`
+        : null;
+
+    return {
+      configured: this.isConfigured(cfg),
+      valid: true,
+      readOnly: false,
+      readOnlyReason: null,
+      warningBanner,
+      mode: 'trial',
+      reason: 'OK',
+      message: `14-day Professional trial active (${daysRemaining} day(s) remaining).`,
+      deviceId: device.deviceId,
+      deviceName: device.deviceName,
+      appVersion: fb.appVersion,
+      licenseKey: fb.licenseKey || '',
+      keyId: null,
+      productSlug,
+      serverUrl: normalizeServerUrl(cfg.serverUrl),
+      plan: 'trial-professional',
+      tier: 'professional',
+      customerEmail: '',
+      signatureVerified: false,
+      offlineGraceDays: DEFAULT_OFFLINE_GRACE_DAYS,
+      graceDaysRemaining: null,
+      trialStartedAt: trialState.startedAt,
+      trialEndsAt,
+      trialDaysRemaining: daysRemaining,
+      leaseExpiresAt: null,
+      licenseExpiresAt: null,
+      lastVerifiedAt: null,
+      features: getTierFallbackFeatures('professional'),
+      limits: {},
+      effectiveLimits: getTierFallbackLimits('professional'),
+      lease: null,
+    };
   }
 
   private buildStatus(params: {
     valid: boolean;
+    readOnly: boolean;
+    readOnlyReason?: string | null;
+    warningBanner?: string | null;
     mode: LicenseStatusResponse['mode'];
+    reason?: LicenseReason | string;
     message: string;
     signatureVerified: boolean;
     lease: LicenseLeasePayload | null;
     licenseKey?: string;
+    keyId?: string | null;
     cachedAt?: string | null;
   }): LicenseStatusResponse {
     const cfg = this.getConfig();
     const fb = this.getFallbackState();
     const device = this.getDeviceInfo();
-    const tier = params.valid ? resolveTierFromLease(params.lease, fb.licenseTier) : fb.licenseTier;
-    const baseLimits = fb.getBaseLimits(tier);
-    const effectiveLimits = params.valid
-      ? deriveLicenseLimitsFromLease(params.lease, baseLimits)
-      : baseLimits;
+    const nowMs = this.nowFn();
+
+    // Never grant a tier higher than what is verified by signature
+    const verifiedTier: LicenseTier =
+      params.signatureVerified && params.lease
+        ? resolveTierFromLease(params.lease)
+        : 'single';
+    const baseLimits = getTierFallbackLimits(verifiedTier);
+    const effectiveLimits =
+      params.valid && params.signatureVerified
+        ? deriveLicenseLimitsFromLease(params.lease, baseLimits)
+        : baseLimits;
 
     let graceDays = DEFAULT_OFFLINE_GRACE_DAYS;
     let graceDaysRemaining: number | null = null;
     if (params.lease && params.cachedAt) {
-      const grace = computeGraceRemainingDays(params.lease, params.cachedAt);
+      const grace = computeGraceRemainingDays(params.lease, params.cachedAt, nowMs);
       graceDays = grace.graceDays;
       graceDaysRemaining = grace.daysRemaining;
     } else if (typeof params.lease?.offline_grace_days === 'number') {
       graceDays = params.lease.offline_grace_days;
     }
 
+    let warningBanner = params.warningBanner ?? null;
+    if (!warningBanner && params.valid && graceDaysRemaining !== null && graceDaysRemaining <= WARNING_DAYS_BEFORE_EXPIRY) {
+      warningBanner =
+        params.mode === 'offline-file'
+          ? `Your offline license expires in ${graceDaysRemaining} day(s). Import a renewed .lic file to avoid read-only mode.`
+          : `Unable to verify license online. ${graceDaysRemaining} day(s) of offline grace remaining before read-only mode.`;
+    }
+
     return {
       configured: this.isConfigured(cfg),
       valid: params.valid,
+      readOnly: params.readOnly,
+      readOnlyReason: params.readOnlyReason ?? (params.readOnly ? params.message : null),
+      warningBanner,
       mode: params.mode,
+      reason: params.reason || params.lease?.reason,
       message: params.message,
       deviceId: device.deviceId,
       deviceName: device.deviceName,
@@ -404,10 +641,11 @@ export class CompanyLicenseClient {
         params.lease?.licenseKey ||
         fb.licenseKey ||
         '',
-      productSlug: cfg.productSlug || 'planning-bord',
+      keyId: params.keyId ?? params.lease?.key_id ?? null,
+      productSlug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
       serverUrl: normalizeServerUrl(cfg.serverUrl),
-      plan: String(params.lease?.plan || params.lease?.plan_slug || params.lease?.tier || tier),
-      tier,
+      plan: String(params.lease?.plan || params.lease?.plan_slug || params.lease?.tier || verifiedTier),
+      tier: verifiedTier,
       customerEmail: String(params.lease?.customer_email || ''),
       signatureVerified: params.signatureVerified,
       offlineGraceDays: graceDays,
@@ -415,7 +653,11 @@ export class CompanyLicenseClient {
       leaseExpiresAt: params.lease?.lease_expires_at || null,
       licenseExpiresAt: params.lease?.license_expires_at || null,
       lastVerifiedAt: params.cachedAt || null,
-      features: normalizeFeatures(params.lease?.features),
+      features: params.signatureVerified
+        ? (normalizeFeatures(params.lease?.features).length > 0
+            ? normalizeFeatures(params.lease?.features)
+            : getTierFallbackFeatures(verifiedTier))
+        : [],
       limits: (params.lease?.limits && typeof params.lease.limits === 'object')
         ? params.lease.limits
         : {},
@@ -429,11 +671,13 @@ export class CompanyLicenseClient {
     const cached = this.storage.load();
     if (!cached) return null;
 
-    if (!cfg.ed25519PublicKeyBase64?.trim()) {
+    const keyring = resolveEffectiveKeyring(cfg);
+    if (keyring.length === 0) {
       return this.buildStatus({
         valid: false,
-        mode: 'unconfigured',
-        message: 'License server is not configured yet. The Planning Bord is running in unconfigured mode.',
+        readOnly: true,
+        mode: 'invalid',
+        message: 'Public keyring is not configured; cached license cannot be verified.',
         signatureVerified: false,
         lease: null,
         licenseKey: cached.licenseKey,
@@ -441,12 +685,13 @@ export class CompanyLicenseClient {
       });
     }
 
-    const sigOk = verifyRawBodySignature(cached.rawBody, cached.signature, cfg.ed25519PublicKeyBase64);
-    if (!sigOk) {
+    const sigResult = verifyWithKeyring(cached.rawBody, cached.signature, keyring, cached.keyId);
+    if (!sigResult.ok) {
       return this.buildStatus({
         valid: false,
+        readOnly: true,
         mode: 'invalid',
-        message: 'Saved license could not be verified.',
+        message: sigResult.error || 'Saved license could not be verified.',
         signatureVerified: false,
         lease: null,
         licenseKey: cached.licenseKey,
@@ -460,6 +705,7 @@ export class CompanyLicenseClient {
     } catch {
       return this.buildStatus({
         valid: false,
+        readOnly: true,
         mode: 'invalid',
         message: 'Cached license lease JSON is malformed.',
         signatureVerified: false,
@@ -469,42 +715,91 @@ export class CompanyLicenseClient {
       });
     }
 
-    const device = this.getDeviceInfo();
-    if (payload.device_id && payload.device_id !== device.deviceId) {
+    const expectedSlug = cfg.productSlug || DEFAULT_PRODUCT_SLUG;
+    const leaseSlug = payload.product_slug || payload.productSlug;
+    if (leaseSlug && leaseSlug !== expectedSlug) {
       return this.buildStatus({
         valid: false,
+        readOnly: true,
         mode: 'invalid',
-        message: 'Cached license lease is bound to a different device ID.',
+        reason: 'PRODUCT_MISMATCH',
+        message: `Cached license is for product "${leaseSlug}", not "${expectedSlug}".`,
         signatureVerified: true,
         lease: payload,
         licenseKey: cached.licenseKey,
+        keyId: sigResult.keyId,
         cachedAt: cached.cachedAt,
       });
     }
 
-    const grace = computeGraceRemainingDays(payload, cached.cachedAt);
-    if (grace.expired) {
+    const device = this.getDeviceInfo();
+    if (payload.device_id && payload.device_id !== device.deviceId) {
       return this.buildStatus({
         valid: false,
-        mode: 'expired',
-        message: 'Offline license grace period has expired. Reconnect to validate or import a new .lic file.',
+        readOnly: true,
+        mode: 'invalid',
+        reason: 'DEVICE_NOT_ACTIVATED',
+        message: 'Cached license lease is bound to a different device ID.',
         signatureVerified: true,
         lease: payload,
         licenseKey: cached.licenseKey,
+        keyId: sigResult.keyId,
+        cachedAt: cached.cachedAt,
+      });
+    }
+
+    const blocking = isBlockingReason(String(payload.reason || payload.status || ''));
+    if (blocking || payload.valid === false) {
+      return this.buildStatus({
+        valid: false,
+        readOnly: true,
+        mode: blocking || 'invalid',
+        reason: payload.reason || blocking?.toUpperCase() || 'INVALID',
+        message:
+          blocking === 'revoked'
+            ? 'This license has been revoked. Workspace is in read-only mode.'
+            : blocking === 'suspended'
+              ? 'This license is suspended. Workspace is in read-only mode.'
+              : 'This license has expired. Workspace is in read-only mode.',
+        signatureVerified: true,
+        lease: payload,
+        licenseKey: cached.licenseKey,
+        keyId: sigResult.keyId,
+        cachedAt: cached.cachedAt,
+      });
+    }
+
+    const grace = computeGraceRemainingDays(payload, cached.cachedAt, this.nowFn());
+    if (grace.expired) {
+      return this.buildStatus({
+        valid: false,
+        readOnly: true,
+        mode: 'expired',
+        reason: 'EXPIRED',
+        message: grace.licenseExpired
+          ? 'Your license has expired. Renew your subscription and check license status to resume editing.'
+          : 'Offline license grace period has expired. Reconnect to validate or import a renewed .lic file.',
+        signatureVerified: true,
+        lease: payload,
+        licenseKey: cached.licenseKey,
+        keyId: sigResult.keyId,
         cachedAt: cached.cachedAt,
       });
     }
 
     return this.buildStatus({
-      valid: payload.valid !== false && payload.status !== 'revoked' && payload.status !== 'expired',
+      valid: true,
+      readOnly: false,
       mode: cached.source === 'offline-file' ? 'offline-file' : 'offline-grace',
+      reason: 'OK',
       message:
         cached.source === 'offline-file'
-          ? `Active via verified air-gapped .lic file (${grace.daysRemaining} day(s) remaining).`
-          : `Server unreachable — running in signed offline grace mode (${grace.daysRemaining} day(s) remaining).`,
+          ? `Active via verified offline .lic file (${grace.daysRemaining} day(s) remaining).`
+          : `Running in signed offline grace mode (${grace.daysRemaining} day(s) remaining).`,
       signatureVerified: true,
       lease: payload,
       licenseKey: cached.licenseKey,
+      keyId: sigResult.keyId,
       cachedAt: cached.cachedAt,
     });
   }
@@ -513,11 +808,20 @@ export class CompanyLicenseClient {
     endpoint: '/api/v1/activate' | '/api/v1/validate' | '/api/v1/heartbeat',
     body: Record<string, unknown>,
     licenseKey: string
-  ): Promise<{ rawBody: string; signature: string; payload: LicenseLeasePayload; ok: boolean; status: number }> {
+  ): Promise<{
+    rawBody: string;
+    signature: string;
+    payload: LicenseLeasePayload;
+    keyId?: string;
+    ok: boolean;
+    status: number;
+    isTransientError: boolean;
+  }> {
     const cfg = this.getConfig();
     const serverUrl = normalizeServerUrl(cfg.serverUrl);
-    if (!serverUrl || !cfg.ed25519PublicKeyBase64?.trim()) {
-      throw new Error('License Server URL and Ed25519 Public Key must be configured first.');
+    const keyring = resolveEffectiveKeyring(cfg);
+    if (!serverUrl || !keyring.some((k) => !k.revoked)) {
+      throw new Error('License Server URL and Ed25519 public keyring must be configured first.');
     }
 
     const nonce = crypto.randomUUID();
@@ -530,7 +834,7 @@ export class CompanyLicenseClient {
         headers: this.getHeaders(cfg),
         body: JSON.stringify({
           ...body,
-          product_slug: cfg.productSlug || 'planning-bord',
+          product_slug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
           app_version: this.getFallbackState().appVersion,
           nonce,
         }),
@@ -538,70 +842,126 @@ export class CompanyLicenseClient {
       });
       const rawBody = await res.text();
       const signature = res.headers.get('x-license-signature') || '';
+      const keyIdHeader = res.headers.get('x-license-key-id') || '';
+
       let payload: LicenseLeasePayload = {};
       try {
         payload = JSON.parse(rawBody) as LicenseLeasePayload;
       } catch {
-        throw new Error(`License Server returned non-JSON response (HTTP ${res.status}).`);
+        // Non-JSON 5xx or proxy error is treated as transient/unknown, NOT invalid
+        return {
+          rawBody,
+          signature,
+          payload: { reason: 'SERVER_ERROR', message: `License Server returned non-JSON HTTP ${res.status}.` },
+          ok: false,
+          status: res.status,
+          isTransientError: true,
+        };
       }
 
-      if (!res.ok) {
-        return { rawBody, signature, payload, ok: false, status: res.status };
+      if (res.status >= 500 || String(payload.reason || '').toUpperCase() === 'SERVER_ERROR') {
+        return {
+          rawBody,
+          signature,
+          payload,
+          ok: false,
+          status: res.status,
+          isTransientError: true,
+        };
       }
 
-      if (!signature) {
-        throw new Error('License server response could not be verified.');
-      }
-      if (!verifyRawBodySignature(rawBody, signature, cfg.ed25519PublicKeyBase64)) {
-        throw new Error('License server response could not be verified.');
-      }
-      if (payload.nonce && payload.nonce !== nonce) {
-        throw new Error('License server response could not be verified.');
+      if (res.status === 429 || String(payload.reason || '').toUpperCase() === 'RATE_LIMITED') {
+        return {
+          rawBody,
+          signature,
+          payload,
+          ok: false,
+          status: res.status,
+          isTransientError: true,
+        };
       }
 
-      const device = this.getDeviceInfo();
-      this.storage.save({
+      // Verify signature strictly for any signed lease (and ALWAYS for 2xx responses)
+      const sigResult = signature
+        ? verifyWithKeyring(rawBody, signature, keyring, keyIdHeader || payload.key_id)
+        : { ok: false, error: 'Missing X-License-Signature header.' };
+
+      if (res.ok) {
+        if (!sigResult.ok) {
+          throw new Error(sigResult.error || 'License server response signature could not be verified.');
+        }
+        if (payload.nonce && payload.nonce !== nonce) {
+          throw new Error('License server response nonce mismatch.');
+        }
+        if (!payload.nonce) {
+          throw new Error('License server response is missing required nonce.');
+        }
+
+        const expectedSlug = cfg.productSlug || DEFAULT_PRODUCT_SLUG;
+        const leaseSlug = payload.product_slug || payload.productSlug;
+        if (leaseSlug && leaseSlug !== expectedSlug) {
+          return {
+            rawBody,
+            signature,
+            payload: { ...payload, valid: false, reason: 'PRODUCT_MISMATCH', message: `License is for "${leaseSlug}", not "${expectedSlug}".` },
+            keyId: sigResult.keyId,
+            ok: false,
+            status: res.status,
+            isTransientError: false,
+          };
+        }
+
+        const device = this.getDeviceInfo();
+        this.storage.save({
+          rawBody,
+          signature,
+          licenseKey,
+          deviceId: device.deviceId,
+          cachedAt: new Date(this.nowFn()).toISOString(),
+          source: 'online',
+          serverUrl,
+          productSlug: expectedSlug,
+          keyId: sigResult.keyId,
+        });
+
+        return { rawBody, signature, payload, keyId: sigResult.keyId, ok: true, status: res.status, isTransientError: false };
+      }
+
+      // Non-2xx, non-5xx: if it is signed with a blocking reason (EXPIRED/REVOKED/SUSPENDED), persist the revocation lease so offline grace cannot mask it!
+      const blocking = isBlockingReason(String(payload.reason || payload.status || ''));
+      if (sigResult.ok && blocking) {
+        const device = this.getDeviceInfo();
+        this.storage.save({
+          rawBody,
+          signature,
+          licenseKey,
+          deviceId: device.deviceId,
+          cachedAt: new Date(this.nowFn()).toISOString(),
+          source: 'online',
+          serverUrl,
+          productSlug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
+          keyId: sigResult.keyId,
+        });
+      }
+
+      return {
         rawBody,
         signature,
-        licenseKey,
-        deviceId: device.deviceId,
-        cachedAt: new Date().toISOString(),
-        source: 'online',
-        serverUrl,
-        productSlug: cfg.productSlug || 'planning-bord',
-      });
-
-      return { rawBody, signature, payload, ok: true, status: res.status };
+        payload,
+        keyId: sigResult.ok ? sigResult.keyId : undefined,
+        ok: false,
+        status: res.status,
+        isTransientError: false,
+      };
     } finally {
       clearTimeout(timer);
     }
   }
 
   getStatus(): LicenseStatusResponse {
-    const cfg = this.getConfig();
-    const fb = this.getFallbackState();
     const cached = this.verifyCachedLease();
     if (cached) return cached;
-
-    if (!this.isConfigured(cfg)) {
-      return this.buildStatus({
-        valid: true,
-        mode: 'unconfigured',
-        message: 'License server is not configured yet. The Planning Bord is running in unconfigured mode.',
-        signatureVerified: false,
-        lease: null,
-        licenseKey: fb.licenseKey,
-      });
-    }
-
-    return this.buildStatus({
-      valid: false,
-      mode: 'unlicensed',
-      message: 'No active license on this device. Enter your license key to activate.',
-      signatureVerified: false,
-      lease: null,
-      licenseKey: fb.licenseKey,
-    });
+    return this.computeTrialStatus();
   }
 
   async activate(rawKey: string, customDeviceName?: string): Promise<LicenseStatusResponse> {
@@ -621,18 +981,25 @@ export class CompanyLicenseClient {
       fmt.normalized
     );
 
+    if (result.isTransientError) {
+      throw new Error(result.payload.message || 'License server is temporarily unavailable. Please try again shortly.');
+    }
+
     if (!result.ok || result.payload.valid === false) {
-      throw new Error(result.payload.message || result.payload.error || `Activation rejected (HTTP ${result.status}).`);
+      throw new Error(result.payload.message || result.payload.error || `Activation rejected (${result.payload.reason || result.status}).`);
     }
 
     return this.buildStatus({
       valid: true,
+      readOnly: false,
       mode: 'online',
-      message: result.payload.message || 'License activated.',
+      reason: 'OK',
+      message: result.payload.message || 'License activated and verified.',
       signatureVerified: true,
       lease: result.payload,
       licenseKey: fmt.normalized,
-      cachedAt: new Date().toISOString(),
+      keyId: result.keyId,
+      cachedAt: new Date(this.nowFn()).toISOString(),
     });
   }
 
@@ -646,24 +1013,16 @@ export class CompanyLicenseClient {
       return this.getStatus();
     }
 
-    // If cached offline air-gapped .lic file exists and no server call override requested, respect it when valid
     if (cachedRaw?.source === 'offline-file' && !overrideKey) {
       const verified = this.verifyCachedLease();
-      if (verified?.valid) return verified;
+      if (verified) return verified;
     }
 
     const fmt = validateLicenseKeyFormat(candidateKey);
     if (!fmt.valid) {
       const cached = this.verifyCachedLease();
       if (cached) return cached;
-      return this.buildStatus({
-        valid: false,
-        mode: 'unlicensed',
-        message: fmt.error || 'Enter your license key to activate.',
-        signatureVerified: false,
-        lease: null,
-        licenseKey: candidateKey,
-      });
+      return this.computeTrialStatus();
     }
 
     try {
@@ -678,46 +1037,81 @@ export class CompanyLicenseClient {
         fmt.normalized
       );
 
-      if (!result.ok || result.payload.valid === false) {
-        // Explicit server rejection (revoked/expired/invalid) — do NOT silently mask with offline grace
+      // Network/5xx/SERVER_ERROR/RATE_LIMITED -> treat as unknown, fall back to valid signed offline grace lease!
+      if (result.isTransientError) {
+        const cached = this.verifyCachedLease();
+        if (cached && cached.valid) {
+          return {
+            ...cached,
+            mode: 'offline-grace',
+            message: `License server temporarily unavailable; continuing in offline grace mode (${cached.graceDaysRemaining ?? 0} day(s) remaining).`,
+          };
+        }
         return this.buildStatus({
           valid: false,
-          mode: result.payload.status === 'expired' ? 'expired' : 'invalid',
-          message: result.payload.message || result.payload.error || `License validation failed (HTTP ${result.status}).`,
-          signatureVerified: Boolean(result.signature),
+          readOnly: true,
+          mode: 'unknown',
+          reason: result.payload.reason || 'SERVER_ERROR',
+          message: 'Unable to verify license due to a server error and no valid offline grace lease is cached.',
+          signatureVerified: false,
+          lease: null,
+          licenseKey: fmt.normalized,
+        });
+      }
+
+      if (!result.ok || result.payload.valid === false) {
+        const blocking = isBlockingReason(String(result.payload.reason || result.payload.status || ''));
+        return this.buildStatus({
+          valid: false,
+          readOnly: true,
+          mode: blocking || 'invalid',
+          reason: result.payload.reason || blocking?.toUpperCase() || 'INVALID',
+          message: result.payload.message || result.payload.error || `License validation failed (${result.payload.reason || result.status}).`,
+          signatureVerified: Boolean(result.keyId),
           lease: result.payload,
           licenseKey: fmt.normalized,
+          keyId: result.keyId,
         });
       }
 
       return this.buildStatus({
         valid: true,
+        readOnly: false,
         mode: 'online',
+        reason: 'OK',
         message: result.payload.message || 'License validated and signed lease refreshed.',
         signatureVerified: true,
         lease: result.payload,
         licenseKey: fmt.normalized,
-        cachedAt: new Date().toISOString(),
+        keyId: result.keyId,
+        cachedAt: new Date(this.nowFn()).toISOString(),
       });
     } catch (err: any) {
-      // Network error / timeout / Render cold start -> fall back to signed offline grace lease
+      // Network error / timeout -> treat as unknown, rely on signed offline grace lease
       const fallbackLease = this.verifyCachedLease();
       if (fallbackLease && fallbackLease.valid) {
-        return fallbackLease;
+        return {
+          ...fallbackLease,
+          mode: fallbackLease.mode === 'offline-file' ? 'offline-file' : 'offline-grace',
+          message: `Server unreachable — running in signed offline grace mode (${fallbackLease.graceDaysRemaining ?? 0} day(s) remaining).`,
+        };
       }
       if (fallbackLease) {
         return fallbackLease;
       }
-      return this.buildStatus({
-        valid: false,
-        mode: 'invalid',
-        message: err?.name === 'AbortError'
-          ? 'License Server timed out and no valid offline lease is cached.'
-          : err?.message || 'Unable to reach License Server and no valid offline lease is cached.',
-        signatureVerified: false,
-        lease: null,
-        licenseKey: fmt.normalized,
-      });
+      // Bad signature or nonce mismatch from server should surface as invalid, not silently grant trial
+      if (/signature|nonce|key_id/i.test(String(err?.message || ''))) {
+        return this.buildStatus({
+          valid: false,
+          readOnly: true,
+          mode: 'invalid',
+          message: err?.message || 'License server response could not be verified.',
+          signatureVerified: false,
+          lease: null,
+          licenseKey: fmt.normalized,
+        });
+      }
+      return this.computeTrialStatus();
     }
   }
 
@@ -738,18 +1132,27 @@ export class CompanyLicenseClient {
       fmt.normalized
     );
 
+    if (result.isTransientError) {
+      const cached = this.verifyCachedLease();
+      if (cached && cached.valid) return cached;
+      throw new Error('License server temporarily unavailable.');
+    }
+
     if (!result.ok || result.payload.valid === false) {
-      throw new Error(result.payload.message || result.payload.error || `Heartbeat failed (HTTP ${result.status}).`);
+      throw new Error(result.payload.message || result.payload.error || `Heartbeat failed (${result.payload.reason || result.status}).`);
     }
 
     return this.buildStatus({
       valid: true,
+      readOnly: false,
       mode: 'online',
+      reason: 'OK',
       message: result.payload.message || 'Floating seat heartbeat refreshed.',
       signatureVerified: true,
       lease: result.payload,
       licenseKey: fmt.normalized,
-      cachedAt: new Date().toISOString(),
+      keyId: result.keyId,
+      cachedAt: new Date(this.nowFn()).toISOString(),
     });
   }
 
@@ -769,7 +1172,7 @@ export class CompanyLicenseClient {
           headers: this.getHeaders(cfg),
           body: JSON.stringify({
             license_key: key,
-            product_slug: cfg.productSlug || 'planning-bord',
+            product_slug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
             device_id: device.deviceId,
           }),
           signal: controller.signal,
@@ -790,14 +1193,21 @@ export class CompanyLicenseClient {
 
   importOfflineFile(rawContent: string): LicenseStatusResponse {
     const cfg = this.getConfig();
-    if (!cfg.ed25519PublicKeyBase64?.trim()) {
-      throw new Error('Configure the license server public key first.');
+    const keyring = resolveEffectiveKeyring(cfg);
+    if (!keyring.some((k) => !k.revoked)) {
+      throw new Error('Configure the license server public keyring first.');
     }
 
     const { rawBody, signature, payload } = parseOfflineLicenseFile(rawContent);
-    const sigOk = verifyRawBodySignature(rawBody, signature, cfg.ed25519PublicKeyBase64);
-    if (!sigOk) {
-      throw new Error('Offline license file could not be verified.');
+    const sigResult = verifyWithKeyring(rawBody, signature, keyring, payload.key_id);
+    if (!sigResult.ok) {
+      throw new Error(sigResult.error || 'Offline license file could not be verified.');
+    }
+
+    const expectedSlug = cfg.productSlug || DEFAULT_PRODUCT_SLUG;
+    const leaseSlug = payload.product_slug || payload.productSlug;
+    if (leaseSlug && leaseSlug !== expectedSlug) {
+      throw new Error(`This license file is for "${leaseSlug}", not "${expectedSlug}".`);
     }
 
     const device = this.getDeviceInfo();
@@ -805,8 +1215,13 @@ export class CompanyLicenseClient {
       throw new Error('This license file is assigned to a different device.');
     }
 
-    const cachedAt = new Date().toISOString();
-    const grace = computeGraceRemainingDays(payload, cachedAt);
+    const blocking = isBlockingReason(String(payload.reason || payload.status || ''));
+    if (blocking || payload.valid === false) {
+      throw new Error(`This offline license file is not active (${payload.reason || blocking || 'invalid'}).`);
+    }
+
+    const cachedAt = new Date(this.nowFn()).toISOString();
+    const grace = computeGraceRemainingDays(payload, cachedAt, this.nowFn());
     if (grace.expired) {
       throw new Error('This offline .lic file has already expired.');
     }
@@ -820,16 +1235,20 @@ export class CompanyLicenseClient {
       cachedAt,
       source: 'offline-file',
       serverUrl: normalizeServerUrl(cfg.serverUrl),
-      productSlug: cfg.productSlug || 'planning-bord',
+      productSlug: expectedSlug,
+      keyId: sigResult.keyId,
     });
 
     return this.buildStatus({
       valid: true,
+      readOnly: false,
       mode: 'offline-file',
-      message: `Air-gapped .lic file verified and installed (${grace.daysRemaining} day(s) remaining).`,
+      reason: 'OK',
+      message: `Offline .lic file verified and installed (${grace.daysRemaining} day(s) remaining).`,
       signatureVerified: true,
       lease: payload,
       licenseKey,
+      keyId: sigResult.keyId,
       cachedAt,
     });
   }
@@ -858,7 +1277,7 @@ export class CompanyLicenseClient {
         body: JSON.stringify({
           license_key: fmt.normalized,
           email: cleanEmail,
-          product_slug: cfg.productSlug || 'planning-bord',
+          product_slug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
         }),
         signal: controller.signal,
       });
@@ -911,7 +1330,7 @@ export class CompanyLicenseClient {
           license_key: fmt.normalized,
           email: String(email || '').trim().toLowerCase(),
           device_id: String(targetDeviceId || '').trim(),
-          product_slug: cfg.productSlug || 'planning-bord',
+          product_slug: cfg.productSlug || DEFAULT_PRODUCT_SLUG,
         }),
         signal: controller.signal,
       });

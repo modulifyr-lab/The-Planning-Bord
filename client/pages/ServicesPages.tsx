@@ -399,7 +399,7 @@ export const QuotesPage: React.FC = () => {
                       setQuoteNotes(e.target.value);
                       setQuoteSaveState('unsaved');
                     }}
-                    placeholder="Standard ApexTek commercial terms and net-30 payment schedule."
+                    placeholder="Standard commercial terms and net-30 payment schedule."
                   />
                 </div>
               ),

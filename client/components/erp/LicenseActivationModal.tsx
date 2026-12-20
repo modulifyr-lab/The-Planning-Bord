@@ -25,10 +25,20 @@ function getModalBadge(mode: LicenseVerificationMode | undefined): {
   switch (mode) {
     case 'online':
       return { label: 'ACTIVE', tone: 'success' };
+    case 'trial':
+      return { label: 'TRIAL', tone: 'info' };
     case 'offline-grace':
       return { label: 'OFFLINE GRACE', tone: 'warning' };
     case 'offline-file':
       return { label: 'OFFLINE LICENSE', tone: 'info' };
+    case 'trial-expired':
+      return { label: 'TRIAL EXPIRED', tone: 'danger' };
+    case 'revoked':
+      return { label: 'REVOKED', tone: 'danger' };
+    case 'suspended':
+      return { label: 'SUSPENDED', tone: 'danger' };
+    case 'unknown':
+      return { label: 'CHECK NEEDED', tone: 'warning' };
     case 'expired':
       return { label: 'EXPIRED', tone: 'danger' };
     case 'invalid':
@@ -343,12 +353,10 @@ export const LicenseActivationModal: React.FC<LicenseActivationModalProps> = ({
                   <KeyRound className="w-3.5 h-3.5" />
                   {busyAction === 'activate' ? 'Verifying...' : 'Activate License'}
                 </Button>
-                {licenseStatus?.configured && (
-                  <Button variant="secondary" disabled={busyAction !== null} onClick={handleRecheck}>
-                    <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'check' ? 'animate-spin' : ''}`} />
-                    Re-check
-                  </Button>
-                )}
+                <Button variant="secondary" disabled={busyAction !== null} onClick={handleRecheck}>
+                  <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'check' ? 'animate-spin' : ''}`} />
+                  Check license now
+                </Button>
               </div>
             </div>
           ) : (

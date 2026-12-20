@@ -146,6 +146,9 @@ export interface Invite {
   role: string;
   isUsed: boolean;
   createdAt: string;
+  expiresAt?: string;
+  usedBy?: string;
+  usedAt?: string;
 }
 
 export interface LeaveRequest {
@@ -510,7 +513,8 @@ export interface MonthlyFinancialPoint {
 }
 
 export interface UpdaterConfig {
-  repo: string;
+  repo?: string;
+  feedUrl?: string;
   autoCheck: boolean;
   channel: 'stable' | 'prerelease';
 }
@@ -536,6 +540,7 @@ export interface ReleaseInfo {
 export interface AppUpdateStatus {
   currentVersion: string;
   repo: string;
+  feedUrl?: string;
   autoCheck: boolean;
   channel: 'stable' | 'prerelease';
   status: 'up-to-date' | 'update-available' | 'no-releases' | 'error';
@@ -546,10 +551,31 @@ export interface AppUpdateStatus {
   message?: string;
 }
 
+export interface LicenseKeyringEntry {
+  key_id: string;
+  public_key: string;
+  revoked?: boolean;
+  label?: string;
+}
+
+export type LicenseReason =
+  | 'OK'
+  | 'EXPIRED'
+  | 'REVOKED'
+  | 'SUSPENDED'
+  | 'SEAT_LIMIT'
+  | 'UNKNOWN_KEY'
+  | 'PRODUCT_MISMATCH'
+  | 'KEY_FORMAT'
+  | 'DEVICE_NOT_ACTIVATED'
+  | 'RATE_LIMITED'
+  | 'SERVER_ERROR';
+
 export interface LicenseServerConfig {
   serverUrl: string;
   productSlug: string;
   ed25519PublicKeyBase64: string;
+  keyring?: LicenseKeyringEntry[];
   hasClientApiKey?: boolean;
   clientApiKey?: string;
   autoValidateOnStartup: boolean;
@@ -558,6 +584,7 @@ export interface LicenseServerConfig {
 
 export interface LicenseLeasePayload {
   valid?: boolean;
+  reason?: LicenseReason | string;
   status?: string;
   license_key?: string;
   licenseKey?: string;
@@ -566,6 +593,8 @@ export interface LicenseLeasePayload {
   plan?: string;
   plan_slug?: string;
   tier?: string;
+  key_id?: string;
+  activation_token?: string;
   customer_email?: string;
   customer_name?: string;
   device_id?: string;
@@ -591,12 +620,18 @@ export interface CachedSignedLease {
   source: 'online' | 'offline-file';
   serverUrl?: string;
   productSlug?: string;
+  keyId?: string;
 }
 
 export type LicenseVerificationMode =
   | 'online'
   | 'offline-grace'
   | 'offline-file'
+  | 'trial'
+  | 'trial-expired'
+  | 'revoked'
+  | 'suspended'
+  | 'unknown'
   | 'unconfigured'
   | 'unlicensed'
   | 'expired'
@@ -605,12 +640,17 @@ export type LicenseVerificationMode =
 export interface LicenseStatusResponse {
   configured: boolean;
   valid: boolean;
+  readOnly: boolean;
+  readOnlyReason?: string | null;
+  warningBanner?: string | null;
   mode: LicenseVerificationMode;
+  reason?: LicenseReason | string;
   message: string;
   deviceId: string;
   deviceName: string;
   appVersion: string;
   licenseKey: string;
+  keyId?: string | null;
   productSlug: string;
   serverUrl: string;
   plan: string;
@@ -619,6 +659,9 @@ export interface LicenseStatusResponse {
   signatureVerified: boolean;
   offlineGraceDays: number;
   graceDaysRemaining: number | null;
+  trialStartedAt?: string | null;
+  trialEndsAt?: string | null;
+  trialDaysRemaining?: number | null;
   leaseExpiresAt: string | null;
   licenseExpiresAt: string | null;
   lastVerifiedAt: string | null;
@@ -646,4 +689,49 @@ export interface PortalLookupResponse {
   maxDevices?: number | null;
   devices: PortalDeviceRecord[];
   message?: string;
+}
+
+export interface BackupFileInfo {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+  reason: 'daily' | 'pre-update' | 'manual' | 'safety' | 'unknown';
+  schemaVersion?: number | null;
+}
+
+export interface RecoveryStatusResponse {
+  recoveryRequired: boolean;
+  errorMessage: string | null;
+  dbPath: string;
+  backupDir: string;
+  backups: BackupFileInfo[];
+  schemaVersion?: number | null;
+  newerSchemaVersion?: boolean;
+}
+
+export type NetworkMode = 'standalone' | 'host' | 'remote';
+
+export interface NetworkConfig {
+  mode: NetworkMode;
+  hostPort: number;
+  publicHostUrl: string;
+  remoteServerUrl: string;
+}
+
+export interface NetworkStatusResponse {
+  config: NetworkConfig;
+  activeHost: string;
+  activePort: number;
+  lanUrls: string[];
+  shareUrl: string;
+  needsRestart: boolean;
+  isDesktopPackaged: boolean;
+}
+
+export interface InvitePreviewResponse {
+  companyName: string;
+  name: string;
+  email: string;
+  role: string;
+  expiresAt?: string;
 }

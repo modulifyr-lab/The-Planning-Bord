@@ -55,10 +55,11 @@ import { api } from '../lib/api';
 import { formatFileSize, getDesktopUpdater } from '../lib/desktop';
 import { getInitials } from '../lib/utils';
 import { CommandPalette } from './erp/CommandPalette';
+import { LicenseActivationModal } from './erp/LicenseActivationModal';
 import { QuickScanModal } from './erp/QuickScanModal';
 import { Badge, Button } from './ui/Primitives';
 import { ToastProvider } from './ui/StateComponents';
-import type { NotificationItem } from '../../server/types';
+import type { LicenseStatusResponse, NotificationItem } from '../../server/types';
 
 interface NavEntry {
   to: string;
@@ -117,6 +118,13 @@ export const AppShell: React.FC = () => {
     businessType,
     licenseTier,
     licenseLimits,
+    licenseStatus,
+    isReadOnly,
+    readOnlyReason,
+    licenseWarningBanner,
+    upgradePrompt,
+    clearUpgradePrompt,
+    applyLicenseStatus,
     user,
     logout,
     appVersion,
@@ -146,10 +154,28 @@ export const AppShell: React.FC = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [licenseModalOpen, setLicenseModalOpen] = useState(false);
+  const [checkingLicense, setCheckingLicense] = useState(false);
   const [installingDesktop, setInstallingDesktop] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const desktopUpdater = getDesktopUpdater();
+
+  const handleCheckLicenseNow = async () => {
+    setCheckingLicense(true);
+    try {
+      const status = await api<LicenseStatusResponse>('/api/license/validate', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      applyLicenseStatus(status);
+      showToast(status.message || (status.valid ? 'License verified' : 'License could not be verified'), status.valid ? 'success' : 'warning');
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to verify license right now', 'error');
+    } finally {
+      setCheckingLicense(false);
+    }
+  };
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -275,7 +301,7 @@ export const AppShell: React.FC = () => {
   );
 
   const currentTitle = ROUTE_TITLES[location.pathname] || 'Workspace';
-  const brandDisplay = companyName?.split(' ')[0] || 'ApexTek';
+  const brandDisplay = companyName?.split(' ')[0] || 'Workspace';
 
   const handleLogout = () => {
     setProfileOpen(false);
@@ -413,7 +439,9 @@ export const AppShell: React.FC = () => {
               <>
                 <div className="text-left min-w-0">
                   <div className="text-xs font-medium text-[#F3F4F6] capitalize truncate">
-                    {licenseTier || 'Enterprise'} Tier
+                    {licenseStatus?.mode === 'trial'
+                      ? 'Professional Trial'
+                      : `${licenseTier || 'single'} Tier`}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-[#6B7280] mt-0.5">
                     <span>v{appVersion}</span>
@@ -657,7 +685,7 @@ export const AppShell: React.FC = () => {
                       {user?.fullName || 'Administrator'}
                     </div>
                     <div className="text-[11px] text-[#6B7280] truncate">
-                      {user?.email || 'admin@apextek.com'} · {role}
+                      {user?.email || user?.username || 'signed-in user'} · {role}
                     </div>
                   </div>
                   <button
@@ -732,6 +760,50 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
+        {/* License Read-Only or Warning Banner */}
+        {isReadOnly && (
+          <div
+            role="status"
+            className="shrink-0 border-b border-[rgba(239,68,68,0.3)] bg-[rgba(239,68,68,0.12)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#FECACA]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-[#F87171] shrink-0" />
+              <span className="font-medium">
+                Read-only mode: {readOnlyReason || licenseStatus?.message || 'An active license is required to edit or create records.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="secondary" size="xs" disabled={checkingLicense} onClick={handleCheckLicenseNow}>
+                <RefreshCw className={`w-3 h-3 ${checkingLicense ? 'animate-spin' : ''}`} />
+                {checkingLicense ? 'Checking...' : 'Check license now'}
+              </Button>
+              <Button variant="primary" size="xs" onClick={() => setLicenseModalOpen(true)}>
+                Enter License Key
+              </Button>
+            </div>
+          </div>
+        )}
+        {!isReadOnly && licenseWarningBanner && (
+          <div
+            role="status"
+            className="shrink-0 border-b border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.12)] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#FDE68A]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <span>{licenseWarningBanner}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="secondary" size="xs" disabled={checkingLicense} onClick={handleCheckLicenseNow}>
+                <RefreshCw className={`w-3 h-3 ${checkingLicense ? 'animate-spin' : ''}`} />
+                {checkingLicense ? 'Checking...' : 'Check license now'}
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => navigate('/settings?tab=license')}>
+                Manage License
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Scrollable Workspace Canvas */}
         <main className="app-main">
           <div className="app-content">
@@ -739,6 +811,102 @@ export const AppShell: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* License Activation Modal */}
+      <LicenseActivationModal open={licenseModalOpen} onClose={() => setLicenseModalOpen(false)} />
+
+      {/* Upgrade / Plan Limit Prompt Modal */}
+      {upgradePrompt && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/65 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={clearUpgradePrompt}
+        >
+          <div
+            className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[#F3F4F6]">
+                  {upgradePrompt.code === 'READ_ONLY_MODE'
+                    ? 'Workspace in Read-Only Mode'
+                    : upgradePrompt.code === 'LIMIT_REACHED'
+                      ? 'Plan Limit Reached'
+                      : 'Feature Requires Upgrade'}
+                </h3>
+                <p className="text-xs text-[#9CA3AF]">{upgradePrompt.message}</p>
+              </div>
+              <button
+                type="button"
+                onClick={clearUpgradePrompt}
+                aria-label="Close upgrade prompt"
+                className="rounded-md p-1 text-[#9CA3AF] hover:text-[#F3F4F6]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(upgradePrompt.limit || upgradePrompt.requiredTier || upgradePrompt.feature) && (
+              <div className="rounded-lg border border-white/[0.08] bg-[#141820] px-3.5 py-2.5 text-xs space-y-1 text-[#D1D5DB]">
+                {upgradePrompt.limit && (
+                  <div className="flex justify-between">
+                    <span className="text-[#9CA3AF]">Limit</span>
+                    <span className="font-mono">{upgradePrompt.limit}</span>
+                  </div>
+                )}
+                {upgradePrompt.current !== undefined && upgradePrompt.max !== undefined && (
+                  <div className="flex justify-between">
+                    <span className="text-[#9CA3AF]">Current usage</span>
+                    <span className="font-mono tabular-nums">
+                      {upgradePrompt.current} / {upgradePrompt.max}
+                    </span>
+                  </div>
+                )}
+                {upgradePrompt.feature && (
+                  <div className="flex justify-between">
+                    <span className="text-[#9CA3AF]">Feature</span>
+                    <span className="font-mono">{upgradePrompt.feature}</span>
+                  </div>
+                )}
+                {upgradePrompt.requiredTier && (
+                  <div className="flex justify-between">
+                    <span className="text-[#9CA3AF]">Available on</span>
+                    <span className="font-semibold capitalize text-[#60A5FA]">{upgradePrompt.requiredTier}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={clearUpgradePrompt}>
+                Dismiss
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  clearUpgradePrompt();
+                  navigate('/settings?tab=license');
+                }}
+              >
+                License Settings
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  clearUpgradePrompt();
+                  setLicenseModalOpen(true);
+                }}
+              >
+                Enter License Key
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Ctrl+K Command Palette */}
       <CommandPalette
@@ -767,7 +935,7 @@ export const AppShell: React.FC = () => {
           >
             <div className="flex justify-between items-center">
               <h3 className="text-sm font-semibold text-[#F3F4F6]">
-                ApexTek ERP — Keyboard Shortcuts
+                {brandDisplay} — Keyboard Shortcuts
               </h3>
               <button
                 type="button"
@@ -915,7 +1083,11 @@ export const AppShell: React.FC = () => {
                         setInstallingDesktop(true);
                         try {
                           const res = await desktopUpdater.downloadAndInstall?.();
-                          showToast(res?.message || 'Downloading and installing update...', 'info');
+                          if (res?.blocked) {
+                            showToast(res.message || 'Activate or renew your license before installing updates.', 'warning');
+                          } else {
+                            showToast(res?.message || 'Downloading and installing update...', 'info');
+                          }
                         } catch (err: any) {
                           showToast(err?.message || 'Desktop auto-install failed', 'error');
                         } finally {

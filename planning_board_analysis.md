@@ -4,7 +4,7 @@
 
 ## Overview
 
-**The Planning Bord (ApexTek ERP)** is a **strictly desktop** ERP application packaged for Windows via **Electron Builder**:
+**The Planning Bord** is a **strictly desktop** ERP application packaged for Windows, macOS, and Linux via **Electron Builder**:
 - **Desktop Shell (`electron/`):** Launches a native `BrowserWindow`, selects an available loopback port on `127.0.0.1`, starts the bundled Express service (`dist-server/server.cjs`), exposes a context-isolated `desktopUpdater` IPC bridge (`electron/preload.cjs`), and handles in-app updates via `electron-updater`.
 - **Desktop UI (`client/`):** 11 modular page suites covering 30+ ERP views, built on shared floorplan engines (`ErpListReport`, `ErpObjectPage`, `ErpDrawer`), specialized interactive ERP views (`ErpTreeTable`, `ErpKanbanBoard`, `ErpTimelineGrid`, `ErpLineItemGrid`), `DocumentPrintModal`, `QuickScanModal`, and `CommandPalette`.
 - **Embedded Local Service (`server.ts`, `server/store.ts`, `server/types.ts`):** Local Express 5 loopback server providing domain REST APIs, business-rule validation (balanced journal entries, immutable posted state locks, stock adjustments, document conversions), and Server-Sent Events (`/api/activity/stream`).

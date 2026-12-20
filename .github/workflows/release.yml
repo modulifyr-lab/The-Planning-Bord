@@ -1,17 +1,15 @@
 name: Release
 
-# Runs on every push to main that changes more than documentation.
-# verify -> version (tag from Conventional Commits) -> build installers on 3 OSes (with optional code signing) -> publish GitHub Release
+# Builds signed desktop installers for Windows, Linux, and macOS with:
+# - better-sqlite3 native rebuild for Electron
+# - Electron security fuses (scripts/apply-fuses.cjs via afterPack)
+# - Generic static update feed (no source-code GitHub releases)
+# - Public Ed25519 keyring injection (never private keys)
 
 on:
   push:
-    branches:
-      - main
-    paths-ignore:
-      - "docs/**"
-      - "design/**"
-      - "**/*.md"
-      - ".github/**"
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -23,8 +21,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify
-    runs-on: ubuntu-latest
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,48 +34,21 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies (retry on network errors)
+      - name: Install dependencies
         shell: bash
         run: |
-          for attempt in 1 2 3; do
-            if [ -f package-lock.json ] && npm ci --no-audit --no-fund --legacy-peer-deps; then
-              exit 0
-            fi
-            echo "Falling back to npm install..."
-            npm install --no-audit --no-fund --legacy-peer-deps && exit 0
-            echo "npm install failed (attempt $attempt), retrying in 20s"
-            sleep 20
-          done
-          exit 1
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
 
-      - name: Typecheck and build
+      - name: Typecheck, build, and test
         run: npm run verify
-
-  version:
-    name: Compute version and tag
-    needs: verify
-    runs-on: ubuntu-latest
-    outputs:
-      new_tag: ${{ steps.tag.outputs.new_tag }}
-      new_version: ${{ steps.tag.outputs.new_version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Bump version from Conventional Commits and push tag
-        id: tag
-        uses: mathieudutour/github-tag-action@v6.2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag_prefix: v
-          default_bump: patch
-          release_branches: main
 
   build:
     name: Build installer (${{ matrix.name }})
-    needs: version
-    if: needs.version.outputs.new_tag != ''
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -90,114 +65,81 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.version.outputs.new_tag }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies and desktop packager (retry on network errors)
+      - name: Install dependencies and desktop packager
         shell: bash
         run: |
-          for attempt in 1 2 3; do
-            npm install --no-audit --no-fund --legacy-peer-deps && \
-            npm install --no-audit --no-fund --legacy-peer-deps --save-dev electron electron-builder esbuild && \
-            npm install --no-audit --no-fund --legacy-peer-deps --save electron-updater && exit 0
-            echo "npm install failed (attempt $attempt), retrying in 20s"
-            sleep 20
-          done
-          exit 1
+          npm install --no-audit --no-fund --legacy-peer-deps
+          npm install --no-audit --no-fund --legacy-peer-deps --save-dev electron electron-builder @electron/rebuild @electron/fuses esbuild
+          npm install --no-audit --no-fund --legacy-peer-deps --save electron-updater
 
-      - name: Write optional public license defaults from repository secrets
+      - name: Write public build-time defaults (no private secrets)
         shell: bash
         env:
           LICENSE_SERVER_URL: ${{ secrets.LICENSE_SERVER_URL }}
           LICENSE_PRODUCT_SLUG: ${{ secrets.LICENSE_PRODUCT_SLUG }}
           LICENSE_PUBLIC_KEY_BASE64: ${{ secrets.LICENSE_PUBLIC_KEY_BASE64 }}
+          LICENSE_KEYRING_JSON: ${{ secrets.LICENSE_KEYRING_JSON }}
+          UPDATE_FEED_URL: ${{ secrets.UPDATE_FEED_URL }}
         run: |
           node -e '
             const fs = require("node:fs");
             const serverUrl = (process.env.LICENSE_SERVER_URL || "").trim();
             const pubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || "").trim();
             const productSlug = (process.env.LICENSE_PRODUCT_SLUG || "planning-bord").trim();
-            if (serverUrl && pubKey) {
-              fs.writeFileSync(
-                "resources/license-defaults.json",
-                JSON.stringify({ serverUrl, productSlug, ed25519PublicKeyBase64: pubKey }, null, 2) + "\n",
-                "utf8"
-              );
+            const keyringRaw = (process.env.LICENSE_KEYRING_JSON || "").trim();
+            const feedUrl = (process.env.UPDATE_FEED_URL || "").trim();
+            let keyring;
+            if (keyringRaw) {
+              keyring = JSON.parse(keyringRaw);
+            }
+            const defaults = { serverUrl, productSlug, ed25519PublicKeyBase64: pubKey };
+            if (Array.isArray(keyring) && keyring.length > 0) defaults.keyring = keyring;
+            if (serverUrl && (pubKey || (Array.isArray(keyring) && keyring.length > 0))) {
+              fs.writeFileSync("resources/license-defaults.json", JSON.stringify(defaults, null, 2) + "\n", "utf8");
               console.log("Embedded public license defaults for product:", productSlug);
             } else {
-              console.log("No LICENSE_SERVER_URL / LICENSE_PUBLIC_KEY_BASE64 secrets set; building in unconfigured mode.");
+              console.log("No public license defaults set; building without embedded license server URL.");
+            }
+            if (feedUrl) {
+              const builder = JSON.parse(fs.readFileSync("electron-builder.json", "utf8"));
+              builder.publish = [{ provider: "generic", url: feedUrl }];
+              fs.writeFileSync("electron-builder.json", JSON.stringify(builder, null, 2) + "\n", "utf8");
+              console.log("Configured generic update feed URL:", feedUrl);
             }
           '
 
-      - name: Stamp version and repository metadata (not committed)
-        shell: bash
-        env:
-          NEW_VERSION: ${{ needs.version.outputs.new_version }}
-          GITHUB_REPO_FULL: ${{ github.repository }}
-          GITHUB_REPO_OWNER: ${{ github.repository_owner }}
-          GITHUB_REPO_NAME: ${{ github.event.repository.name }}
-        run: |
-          npm version "${NEW_VERSION}" --no-git-tag-version --allow-same-version
-          node -e '
-            const fs = require("node:fs");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const repo = process.env.GITHUB_REPO_FULL;
-            pkg.description = pkg.description || "Enterprise Resource Planning & Operations Platform";
-            pkg.author = pkg.author || process.env.GITHUB_REPO_OWNER || "modulifyr-lab";
-            pkg.repository = { type: "git", url: `git+https://github.com/${repo}.git` };
-            pkg.bugs = { url: `https://github.com/${repo}/issues` };
-            pkg.homepage = `https://github.com/${repo}#readme`;
-            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
-
-            const builder = JSON.parse(fs.readFileSync("electron-builder.json", "utf8"));
-            builder.publish = [{
-              provider: "github",
-              owner: process.env.GITHUB_REPO_OWNER,
-              repo: process.env.GITHUB_REPO_NAME,
-            }];
-            fs.writeFileSync("electron-builder.json", JSON.stringify(builder, null, 2) + "\n", "utf8");
-          '
-
-      - name: Build frontend bundle
+      - name: Build frontend and bundled server
         run: npm run build
 
-      - name: Bundle standalone backend server
-        run: npx esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite
+      - name: Rebuild native SQLite module for Electron
+        run: npx electron-rebuild -f -w better-sqlite3
 
-      - name: Keep runtime updater and electron version for packaging
+      - name: Keep runtime dependencies for packaging
         shell: bash
         run: |
           node -e '
             const fs = require("node:fs");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const updaterVer = pkg.dependencies?.["electron-updater"] || pkg.devDependencies?.["electron-updater"];
-            const electronVer = pkg.devDependencies?.["electron"] || pkg.dependencies?.["electron"];
-            pkg.dependencies = updaterVer ? { "electron-updater": updaterVer } : {};
-            pkg.devDependencies = electronVer ? { "electron": electronVer } : {};
+            const keep = ["electron-updater", "better-sqlite3", "bindings", "file-uri-to-path"];
+            const nextDeps = {};
+            for (const name of keep) {
+              const ver = pkg.dependencies?.[name] || pkg.devDependencies?.[name];
+              if (ver) nextDeps[name] = ver;
+            }
+            const electronVer = pkg.devDependencies?.electron || pkg.dependencies?.electron;
+            pkg.dependencies = nextDeps;
+            pkg.devDependencies = electronVer ? { electron: electronVer } : {};
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
           '
-
-      # Windows Cloud OV/EV Signing (SSL.com eSigner):
-      # Once you add ESIGNER_USERNAME / ESIGNER_PASSWORD / ESIGNER_CREDENTIAL_ID / ESIGNER_TOTP_SECRET
-      # secrets in GitHub, uncomment this step and point electron-builder win.signtoolOptions.sign to your sign hook.
-      # - name: Setup SSL.com eSigner Cloud Key
-      #   if: matrix.name == 'windows'
-      #   uses: SSLcom/esigner-codesign@develop
-      #   with:
-      #     command: get-credential
-      #     username: ${{ secrets.ESIGNER_USERNAME }}
-      #     password: ${{ secrets.ESIGNER_PASSWORD }}
-      #     credential_id: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
-      #     totp_secret: ${{ secrets.ESIGNER_TOTP_SECRET }}
 
       - name: Build installer (${{ matrix.name }})
         shell: bash
         env:
-          # Electron auto-signs macOS when CSC_LINK + CSC_KEY_PASSWORD are set in GitHub Secrets
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -214,7 +156,7 @@ jobs:
           npx electron-builder --config electron-builder.json ${{ matrix.builder_args }} --publish never
           ls -lh release/
 
-      - name: Upload installer (${{ matrix.name }})
+      - name: Upload installer artifacts (${{ matrix.name }})
         uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.name }}
@@ -227,10 +169,9 @@ jobs:
             release/*.blockmap
           if-no-files-found: error
 
-  release:
-    name: Publish GitHub Release
-    needs: [version, build]
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.new_tag != '' }}
+  checksums:
+    name: Generate static update feed manifest & checksums
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Download installers
@@ -240,35 +181,12 @@ jobs:
           path: release-files
           merge-multiple: true
 
-      - name: Generate unified release manifest and SHA256 checksums
+      - name: Generate SHA256SUMS.txt and optional GPG signature
         shell: bash
         env:
-          NEW_VERSION: ${{ needs.version.outputs.new_version }}
-          NEW_TAG: ${{ needs.version.outputs.new_tag }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const files = fs.readdirSync("release-files");
-            const installerExe = files.find((f) => /Setup.*\.exe$/i.test(f)) || null;
-            const portableExe = files.find((f) => /portable.*\.exe$/i.test(f)) || null;
-            const appImage = files.find((f) => /\.AppImage$/i.test(f)) || null;
-            const macDmg = files.find((f) => /\.dmg$/i.test(f)) || null;
-            const macZip = files.find((f) => /\.zip$/i.test(f)) || null;
-            const manifest = {
-              version: process.env.NEW_VERSION,
-              tagName: process.env.NEW_TAG,
-              releaseDate: new Date().toISOString(),
-              installerExe,
-              portableExe,
-              appImage,
-              macDmg,
-              macZip,
-            };
-            fs.writeFileSync("release-files/latest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
-            console.log("Release files:", files);
-          '
           (cd release-files && sha256sum * > SHA256SUMS.txt)
           if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
             echo "$GPG_PRIVATE_KEY" | gpg --batch --import
@@ -278,11 +196,9 @@ jobs:
             echo "Signed SHA256SUMS.txt with GPG key."
           fi
 
-      - name: Create release
-        uses: softprops/action-gh-release@v2
+      - name: Upload static feed bundle
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ needs.version.outputs.new_tag }}
-          name: The Planning Bord ${{ needs.version.outputs.new_tag }}
-          generate_release_notes: true
-          make_latest: "true"
-          files: release-files/*
+          name: static-update-feed
+          path: release-files/*
+          if-no-files-found: error

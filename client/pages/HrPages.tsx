@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, LayoutGrid, List, Ticket, X } from 'lucide-react';
+import { Clock, Copy, LayoutGrid, List, Ticket, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { formatInviteCode } from '../lib/inviteCode';
 import { getInitials } from '../lib/utils';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
@@ -10,7 +11,7 @@ import { ErpDrawer } from '../components/erp/ErpDrawer';
 import type { AttendanceRecord, Employee, Invite, LeaveRequest, Tool } from '../../server/types';
 
 export const EmployeesPage: React.FC = () => {
-  const { showToast, hasPermission } = useApp();
+  const { showToast, hasPermission, networkStatus } = useApp();
   const [activeTab, setActiveTab] = useState<'employees' | 'invitations' | 'leave'>('employees');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -24,9 +25,14 @@ export const EmployeesPage: React.FC = () => {
   const [empModal, setEmpModal] = useState(false);
   const [empForm, setEmpForm] = useState<Partial<Employee>>({ role: 'Employee', department: 'Engineering', position: 'Software Engineer', salary: 75000 });
   const [inviteModal, setInviteModal] = useState(false);
-  const [inviteForm, setInviteForm] = useState({ name: '', email: '', role: 'Employee' });
+  const [inviteForm, setInviteForm] = useState({ name: '', email: '', role: 'Employee', expiresDays: 7 });
+  const [issuedCode, setIssuedCode] = useState<string | null>(null);
 
   const canManageUsers = hasPermission('manageUsers');
+  const effectiveShareUrl =
+    networkStatus?.config.mode === 'remote'
+      ? networkStatus.config.remoteServerUrl
+      : networkStatus?.shareUrl || '';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,12 +67,38 @@ export const EmployeesPage: React.FC = () => {
     await load();
   };
 
+  const copyInviteCode = async (token: string) => {
+    const code = formatInviteCode(effectiveShareUrl, token);
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Invite code copied to clipboard', 'success');
+    } catch {
+      showToast(`Copy code: ${code}`, 'info', { durationMs: 6000 });
+    }
+  };
+
+  const revokeInvite = async (id: number) => {
+    try {
+      await api(`/api/invites/${id}`, { method: 'DELETE' });
+      showToast('Invite revoked', 'info');
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Could not revoke invite', 'error');
+    }
+  };
+
   const generateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     const inv = await api<Invite>('/api/invites', { method: 'POST', body: JSON.stringify(inviteForm) });
-    showToast(`Invite token generated: ${inv.token}`, 'success');
-    setInviteModal(false);
-    setInviteForm({ name: '', email: '', role: 'Employee' });
+    const fullCode = formatInviteCode(effectiveShareUrl, inv.token);
+    setIssuedCode(fullCode);
+    try {
+      await navigator.clipboard.writeText(fullCode);
+      showToast('Invite created and copied to clipboard', 'success');
+    } catch {
+      showToast('Invite code generated', 'success');
+    }
+    setInviteForm({ name: '', email: '', role: 'Employee', expiresDays: 7 });
     await load();
   };
 
@@ -108,12 +140,52 @@ export const EmployeesPage: React.FC = () => {
   ];
 
   const inviteColumns: ErpColumn<Invite>[] = [
-    { key: 'token', label: 'Token', render: (inv) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{inv.token}</span> },
+    { key: 'token', label: 'Invite Code', render: (inv) => <span className="font-mono text-xs font-semibold text-[#F3F4F6]">{inv.token}</span> },
     { key: 'name', label: 'Name', render: (inv) => <span>{inv.name}</span> },
-    { key: 'email', label: 'Email', render: (inv) => <span className="text-xs text-[#9CA3AF]">{inv.email}</span> },
+    { key: 'email', label: 'Email', render: (inv) => <span className="text-xs text-[#9CA3AF]">{inv.email || '—'}</span> },
     { key: 'role', label: 'Role', render: (inv) => <Badge tone="info">{inv.role}</Badge> },
-    { key: 'created', label: 'Created', render: (inv) => <span className="font-mono text-xs text-[#6B7280]">{inv.createdAt}</span> },
-    { key: 'status', label: 'Status', render: (inv) => <Badge tone={inv.isUsed ? 'neutral' : 'success'}>{inv.isUsed ? 'Used' : 'Active'}</Badge> },
+    {
+      key: 'expires',
+      label: 'Expires',
+      render: (inv) => (
+        <span className="font-mono text-xs text-[#6B7280]">
+          {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString() : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (inv) => {
+        const expired = Boolean(!inv.isUsed && inv.expiresAt && new Date(inv.expiresAt).getTime() < Date.now());
+        if (inv.isUsed) return <Badge tone="neutral">Used{inv.usedBy ? ` · ${inv.usedBy}` : ''}</Badge>;
+        if (expired) return <Badge tone="warning">Expired</Badge>;
+        return <Badge tone="success">Active</Badge>;
+      },
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      align: 'right',
+      render: (inv) => {
+        const expired = Boolean(!inv.isUsed && inv.expiresAt && new Date(inv.expiresAt).getTime() < Date.now());
+        return (
+          <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {!inv.isUsed && !expired && (
+              <Button variant="secondary" size="xs" onClick={() => copyInviteCode(inv.token)}>
+                <Copy className="w-3 h-3" />
+                Copy Code
+              </Button>
+            )}
+            {canManageUsers && !inv.isUsed && (
+              <Button variant="ghost" size="xs" onClick={() => revokeInvite(inv.id)} aria-label="Revoke invite">
+                <Trash2 className="w-3.5 h-3.5 text-[#F87171]" />
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
   ];
 
   const leaveColumns: ErpColumn<LeaveRequest>[] = [
@@ -243,7 +315,17 @@ export const EmployeesPage: React.FC = () => {
           columns={inviteColumns}
           loading={loading}
           viewSwitcher={tabSwitcher}
-          primaryAction={canManageUsers ? { label: 'Generate Invite', onClick: () => setInviteModal(true) } : undefined}
+          primaryAction={
+            canManageUsers
+              ? {
+                  label: 'Generate Invite',
+                  onClick: () => {
+                    setIssuedCode(null);
+                    setInviteModal(true);
+                  },
+                }
+              : undefined
+          }
         />
       )}
 
@@ -329,20 +411,78 @@ export const EmployeesPage: React.FC = () => {
 
       {inviteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form onSubmit={generateInvite} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">Generate Employee Invite</h3>
-            <input required placeholder="Full Name" value={inviteForm.name} onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })} />
-            <input required type="email" placeholder="Email" value={inviteForm.email} onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })} />
-            <select value={inviteForm.role} onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}>
-              <option value="Employee">Employee</option>
-              <option value="Manager">Manager</option>
-              <option value="Finance">Finance</option>
-            </select>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
-              <Button type="submit" variant="primary">Create Token</Button>
+          {issuedCode ? (
+            <div className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#F3F4F6]">Invite Code Ready</h3>
+                <button type="button" onClick={() => setInviteModal(false)} className="text-[#9CA3AF] hover:text-[#F3F4F6]">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[#9CA3AF]">
+                Send this one-time code to your teammate. When they open the Setup Wizard and choose <strong>Join Team with Invite Code</strong>, they will connect automatically.
+              </p>
+              <div className="p-3 rounded-lg bg-[#0F1218] border border-white/[0.1] font-mono text-xs text-[#F3F4F6] break-all">
+                {issuedCode}
+              </div>
+              {networkStatus?.config.mode === 'standalone' && !effectiveShareUrl && (
+                <p className="text-[11px] text-[#FBBF24]">
+                  This workstation is in Standalone mode. Enable Office LAN Host or configure a Cloud Server URL in Settings → Network &amp; Team so staff on other computers can connect.
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(issuedCode);
+                      showToast('Copied invite code', 'success');
+                    } catch {
+                      showToast('Select and copy the code above', 'info');
+                    }
+                  }}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy Code
+                </Button>
+                <Button type="button" variant="primary" onClick={() => setInviteModal(false)}>Done</Button>
+              </div>
             </div>
-          </form>
+          ) : (
+            <form onSubmit={generateInvite} className="glass-tier-2 max-w-md w-full rounded-xl p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">Generate Employee Invite</h3>
+              <input required placeholder="Full Name" value={inviteForm.name} onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })} />
+              <input type="email" placeholder="Email (optional)" value={inviteForm.email} onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })} />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-[11px] text-[#9CA3AF]">Assigned Role</label>
+                  <select value={inviteForm.role} onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}>
+                    <option value="Employee">Employee</option>
+                    <option value="Manager">Manager</option>
+                    <option value="Finance">Finance</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block mb-1 text-[11px] text-[#9CA3AF]">Expires In</label>
+                  <select
+                    value={inviteForm.expiresDays}
+                    onChange={(e) => setInviteForm({ ...inviteForm, expiresDays: Number(e.target.value) })}
+                  >
+                    <option value={1}>1 day</option>
+                    <option value={3}>3 days</option>
+                    <option value={7}>7 days</option>
+                    <option value={14}>14 days</option>
+                    <option value={30}>30 days</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
+                <Button type="submit" variant="primary">Create Invite Code</Button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -390,7 +530,7 @@ export const AttendancePage: React.FC = () => {
   const clockIn = async () => {
     await api('/api/attendance/clock-in', {
       method: 'POST',
-      body: JSON.stringify({ employeeId: 1, employeeName: user?.fullName || 'Rajan Mainali' }),
+      body: JSON.stringify({ employeeId: user?.id || 0, employeeName: user?.fullName || 'Workspace User' }),
     });
     showToast('Clocked in successfully', 'success');
     await load();

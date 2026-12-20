@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, FileText, Play, Plus, Send, X } from 'lucide-react';
-import { api, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
+import { api, buildSseUrl, downloadCsv, downloadPdf, formatCurrency } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { Badge, Button } from '../components/ui/Primitives';
 import { ConfirmDialog, PermissionGate, TableSkeleton } from '../components/ui/StateComponents';
@@ -513,7 +513,7 @@ export const OperationsPage: React.FC<{
 
   useEffect(() => {
     if (section !== 'activity-feed') return;
-    const es = new EventSource('/api/activity/stream');
+    const es = new EventSource(buildSseUrl('/api/activity/stream'));
     es.onopen = () => setStreamConnected(true);
     es.onerror = () => setStreamConnected(false);
     es.addEventListener('init', (ev) => {
@@ -892,9 +892,9 @@ export const OperationsPage: React.FC<{
             e.preventDefault();
             await api('/api/messages', {
               method: 'POST',
-              body: JSON.stringify({ ...msgForm, sender: user?.fullName || 'Rajan Mainali' }),
+              body: JSON.stringify({ ...msgForm, sender: user?.fullName || 'Workspace User' }),
             });
-            setMsgForm({ recipient: 'Anita Sharma', subject: '', body: '' });
+            setMsgForm({ recipient: '', subject: '', body: '' });
             showToast('Message sent', 'success');
             load();
           }}

@@ -1,55 +1,132 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
 let mainWindow = null;
 let autoUpdater = null;
+let launchSecret = '';
+let localServerUrl = '';
 
-function findAvailablePort(preferredPort = 3000) {
-  return new Promise((resolve) => {
-    const tester = net.createServer();
-    tester.once('error', () => {
-      const randomServer = net.createServer();
-      randomServer.listen(0, '127.0.0.1', () => {
-        const addr = randomServer.address();
-        const port = typeof addr === 'object' && addr ? addr.port : 3000;
-        randomServer.close(() => resolve(port));
-      });
+function findRandomLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close(() => resolve(port));
     });
-    tester.once('listening', () => {
-      tester.close(() => resolve(preferredPort));
-    });
-    tester.listen(preferredPort, '127.0.0.1');
   });
 }
 
-function waitForServer(url, timeoutMs = 15000) {
+function waitForServer(url, secret, timeoutMs = 15000) {
   const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     const attempt = () => {
-      const req = http.get(url, (res) => {
-        res.resume();
-        resolve();
-      });
+      const req = http.get(
+        url,
+        {
+          headers: {
+            'X-TPB-Secret': secret,
+            Host: new URL(url).host,
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve();
+        }
+      );
       req.on('error', () => {
         if (Date.now() - startedAt > timeoutMs) {
           reject(new Error(`Timed out waiting for local server at ${url}`));
           return;
         }
-        setTimeout(attempt, 200);
+        setTimeout(attempt, 150);
       });
     };
     attempt();
   });
 }
 
-function setupDesktopAutoUpdater() {
+function getServerHandle() {
+  return globalThis.__TPB_HANDLE__ || null;
+}
+
+function flushDatabaseSync() {
+  try {
+    const handle = getServerHandle();
+    if (handle && typeof handle.flushNow === 'function') {
+      handle.flushNow();
+    }
+  } catch (err) {
+    console.error('[Electron] Synchronous DB flush failed:', err);
+  }
+}
+
+function getBackupDir() {
+  const handle = getServerHandle();
+  if (handle && handle.db && handle.db.backupDir) {
+    return handle.db.backupDir;
+  }
+  return path.join(app.getPath('userData'), 'backups');
+}
+
+function loadBuildDefaults(appRoot) {
+  try {
+    const defaultsPath = path.join(appRoot, 'resources', 'license-defaults.json');
+    if (fs.existsSync(defaultsPath)) {
+      const defaults = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
+      if (defaults && typeof defaults === 'object') {
+        if (defaults.serverUrl && !process.env.LICENSE_SERVER_URL) {
+          process.env.LICENSE_SERVER_URL = String(defaults.serverUrl);
+        }
+        if (defaults.productSlug && !process.env.LICENSE_PRODUCT_SLUG) {
+          process.env.LICENSE_PRODUCT_SLUG = String(defaults.productSlug);
+        }
+        if (defaults.ed25519PublicKeyBase64 && !process.env.LICENSE_PUBLIC_KEY_BASE64) {
+          process.env.LICENSE_PUBLIC_KEY_BASE64 = String(defaults.ed25519PublicKeyBase64);
+        }
+        if (defaults.keyring && !process.env.LICENSE_KEYRING_JSON) {
+          process.env.LICENSE_KEYRING_JSON = JSON.stringify(defaults.keyring);
+        }
+        if (defaults.updateFeedUrl && !process.env.UPDATE_FEED_URL) {
+          process.env.UPDATE_FEED_URL = String(defaults.updateFeedUrl);
+        }
+      }
+    }
+  } catch {
+    // ignore missing or unreadable build defaults
+  }
+}
+
+function setupIpcAndUpdater() {
+  // Deliver per-launch API secret strictly to the main frame renderer
+  ipcMain.on('tpb:get-launch-secret', (event) => {
+    const isMainFrame = mainWindow && event.senderFrame === mainWindow.webContents.mainFrame;
+    event.returnValue = isMainFrame ? launchSecret : '';
+  });
+
+  ipcMain.handle('desktop-app:open-backup-folder', async () => {
+    const backupDir = getBackupDir();
+    fs.mkdirSync(backupDir, { recursive: true });
+    const errText = await shell.openPath(backupDir);
+    return { ok: !errText, path: backupDir, error: errText || undefined };
+  });
+
   try {
     const mod = require('electron-updater');
     autoUpdater = mod.autoUpdater;
     autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = false;
+    if (process.env.UPDATE_FEED_URL) {
+      autoUpdater.setFeedURL({
+        provider: 'generic',
+        url: process.env.UPDATE_FEED_URL,
+      });
+    }
   } catch {
     autoUpdater = null;
   }
@@ -67,21 +144,85 @@ function setupDesktopAutoUpdater() {
   });
 
   ipcMain.handle('desktop-updater:install', async () => {
+    const handle = getServerHandle();
+    // Block update install when license is expired, revoked, suspended, or otherwise read-only
+    if (handle && handle.licenseClient) {
+      const licStatus = handle.licenseClient.getStatus();
+      if (licStatus.readOnly || !licStatus.valid) {
+        return {
+          ok: false,
+          blocked: true,
+          message: 'Updates require an active license or trial. Enter or renew your license key to install updates.',
+        };
+      }
+    }
+
     if (!autoUpdater || !app.isPackaged) {
-      return { ok: false, message: 'Download the latest Windows .exe from GitHub Releases.' };
+      return { ok: false, message: 'Installers are distributed through your configured release feed.' };
     }
     try {
+      // Take automatic SQLite backup BEFORE installing any update
+      if (handle && typeof handle.createPreUpdateBackup === 'function') {
+        await handle.createPreUpdateBackup();
+      }
       await autoUpdater.checkForUpdates();
       await autoUpdater.downloadUpdate();
+      flushDatabaseSync();
       setImmediate(() => autoUpdater.quitAndInstall(false, true));
-      return { ok: true, message: 'Update downloaded. Restarting application...' };
+      return { ok: true, message: 'Backup saved and update downloaded. Restarting application...' };
     } catch (err) {
       return { ok: false, message: err?.message || 'Failed to download and install update' };
     }
   });
+
+  ipcMain.handle('desktop-app:relaunch', async () => {
+    flushDatabaseSync();
+    app.relaunch();
+    app.exit(0);
+    return { ok: true };
+  });
+}
+
+function installStrictCsp(originUrl) {
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${originUrl}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+        'X-Content-Type-Options': ['nosniff'],
+      },
+    });
+  });
+}
+
+function openExternalSafely(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      void shell.openExternal(parsed.toString());
+    }
+  } catch {
+    // ignore malformed URLs
+  }
 }
 
 async function createWindow(serverUrl) {
+  const expectedOrigin = new URL(serverUrl).origin;
+  installStrictCsp(expectedOrigin);
+
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
@@ -93,66 +234,75 @@ async function createWindow(serverUrl) {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://') || url.startsWith('http://')) {
-      shell.openExternal(url);
-    }
+    openExternalSafely(url);
     return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    try {
+      const targetOrigin = new URL(url).origin;
+      if (targetOrigin !== expectedOrigin) {
+        event.preventDefault();
+        openExternalSafely(url);
+      }
+    } catch {
+      event.preventDefault();
+    }
   });
 
   await mainWindow.loadURL(serverUrl);
 }
 
+process.on('uncaughtException', (err) => {
+  console.error('[Electron] Uncaught exception:', err);
+  flushDatabaseSync();
+});
+
+app.on('before-quit', () => {
+  flushDatabaseSync();
+});
+
 app.whenReady().then(async () => {
   const appRoot = app.getAppPath();
   process.chdir(appRoot);
 
-  const port = await findAvailablePort(3000);
+  const userDataDir = app.getPath('userData');
+  loadBuildDefaults(appRoot);
+
+  const port = await findRandomLoopbackPort();
+  launchSecret = crypto.randomBytes(32).toString('hex');
+
   process.env.NODE_ENV = 'production';
   process.env.HOST = '127.0.0.1';
   process.env.PORT = String(port);
-  process.env.USER_DATA_DIR = app.getPath('userData');
+  process.env.USER_DATA_DIR = userDataDir;
+  process.env.TPB_LAUNCH_SECRET = launchSecret;
 
-  try {
-    const fs = require('node:fs');
-    const defaultsPath = path.join(appRoot, 'resources', 'license-defaults.json');
-    if (fs.existsSync(defaultsPath)) {
-      const defaults = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
-      if (defaults && typeof defaults === 'object') {
-        if (defaults.serverUrl && !process.env.LICENSE_SERVER_URL) {
-          process.env.LICENSE_SERVER_URL = String(defaults.serverUrl);
-        }
-        if (defaults.productSlug && !process.env.LICENSE_PRODUCT_SLUG) {
-          process.env.LICENSE_PRODUCT_SLUG = String(defaults.productSlug);
-        }
-        if (defaults.ed25519PublicKeyBase64 && !process.env.LICENSE_PUBLIC_KEY_BASE64) {
-          process.env.LICENSE_PUBLIC_KEY_BASE64 = String(defaults.ed25519PublicKeyBase64);
-        }
-      }
-    }
-  } catch {
-    // ignore missing or unreadable license defaults
-  }
-
+  // Run embedded server in-process so RunAsNode Electron fuse stays disabled
   require(path.join(appRoot, 'dist-server', 'server.cjs'));
 
-  const serverUrl = `http://127.0.0.1:${port}`;
-  await waitForServer(`${serverUrl}/api/bootstrap`);
+  localServerUrl = `http://127.0.0.1:${port}`;
+  await waitForServer(`${localServerUrl}/api/health`, launchSecret);
 
-  setupDesktopAutoUpdater();
-  await createWindow(serverUrl);
+  setupIpcAndUpdater();
+  await createWindow(localServerUrl);
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      await createWindow(serverUrl);
+      await createWindow(localServerUrl);
     }
   });
 });
 
 app.on('window-all-closed', () => {
+  flushDatabaseSync();
   if (process.platform !== 'darwin') {
     app.quit();
   }

@@ -1,5 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api } from '../lib/api';
+import {
+  api,
+  ApiError,
+  buildSseUrl,
+  clearSessionToken,
+  getSessionToken,
+  localApi,
+  resolveApiUrl,
+  setApiBaseUrl,
+  setLicenseBlockHandler,
+  setSessionToken,
+  setUnauthorizedHandler,
+} from '../lib/api';
 import { setRuntimeFiscalFormat } from '../lib/utils';
 import type {
   AppUpdateStatus,
@@ -11,7 +23,10 @@ import type {
   LicenseServerConfig,
   LicenseStatusResponse,
   LicenseTier,
+  NetworkConfig,
+  NetworkStatusResponse,
   PermissionKey,
+  RecoveryStatusResponse,
   RolePermissionsMatrix,
   UpdaterConfig,
   User,
@@ -33,6 +48,16 @@ export interface Toast {
   type: 'success' | 'error' | 'info' | 'warning';
   actionLabel?: string;
   onAction?: () => void | Promise<void>;
+}
+
+export interface UpgradePromptState {
+  code: 'LIMIT_REACHED' | 'FEATURE_LOCKED' | 'READ_ONLY_MODE';
+  message: string;
+  limit?: string;
+  current?: number;
+  max?: number;
+  feature?: string;
+  requiredTier?: string;
 }
 
 interface BootstrapResponse {
@@ -62,11 +87,13 @@ interface BootstrapResponse {
   rolePermissions?: RolePermissionsMatrix;
   appVersion?: string;
   defaultUser: User | null;
+  defaultToken?: string | null;
 }
 
 interface AppContextValue {
   loading: boolean;
   setupComplete: boolean;
+  recoveryStatus: RecoveryStatusResponse | null;
   user: User | null;
   companyName: string;
   businessType: BusinessType;
@@ -74,6 +101,11 @@ interface AppContextValue {
   licenseLimits: LicenseLimits;
   licenseConfig: LicenseServerConfig;
   licenseStatus: LicenseStatusResponse | null;
+  isReadOnly: boolean;
+  readOnlyReason: string | null;
+  licenseWarningBanner: string | null;
+  upgradePrompt: UpgradePromptState | null;
+  clearUpgradePrompt: () => void;
   hasLicenseFeature: (feature: string) => boolean;
   getLicenseLimit: (key: string) => number | string | boolean | null | undefined;
   refreshLicenseStatus: () => Promise<LicenseStatusResponse | null>;
@@ -100,32 +132,36 @@ interface AppContextValue {
   showToast: (message: string, type?: Toast['type'], options?: ToastActionOptions) => void;
   dismissToast: (id: number) => void;
   refreshBootstrap: () => Promise<void>;
+  networkStatus: NetworkStatusResponse | null;
+  refreshNetworkStatus: () => Promise<NetworkStatusResponse | null>;
+  saveNetworkConfig: (patch: Partial<NetworkConfig>) => Promise<NetworkStatusResponse>;
+  dataVersion: number;
   checkForUpdates: (notifyIfLatest?: boolean) => Promise<AppUpdateStatus | null>;
   setUser: (u: User | null) => void;
   logout: () => void;
 }
 
 const defaultLimits: LicenseLimits = {
-  maxUsers: -1,
-  maxEmployees: -1,
-  maxItems: -1,
-  maxServices: -1,
-  maxTools: -1,
-  maxClients: -1,
-  maxProjects: -1,
-  hasDashboard: true,
-  hasAuditLogs: true,
-  hasExport: true,
-  hasSmtp: true,
-  hasFinance: true,
-  hasTools: true,
-  hasEmployees: true,
-  supportIncluded: true,
-  hasMobile: true,
-  hasCrm: true,
+  maxUsers: 1,
+  maxEmployees: 0,
+  maxItems: 75,
+  maxServices: 10,
+  maxTools: 0,
+  maxClients: 5,
+  maxProjects: 2,
+  hasDashboard: false,
+  hasAuditLogs: false,
+  hasExport: false,
+  hasSmtp: false,
+  hasFinance: false,
+  hasTools: false,
+  hasEmployees: false,
+  supportIncluded: false,
+  hasMobile: false,
+  hasCrm: false,
   hasCalendar: true,
-  hasAssets: true,
-  hasSlaTracking: true,
+  hasAssets: false,
+  hasSlaTracking: false,
 };
 
 const defaultLicenseConfig: LicenseServerConfig = {
@@ -160,13 +196,13 @@ const defaultKpiConfig: DashboardKpiConfig = {
 };
 
 const defaultCompanyProfile: CompanyProfile = {
-  legalName: 'ApexTek Solutions Inc.',
-  address: '450 Mission Street, Suite 1400, San Francisco, CA 94105',
-  email: 'billing@apextek-erp.local',
-  phone: '+1 (415) 555-0192',
-  taxId: 'US-EIN 84-3920148',
-  website: 'https://apextek.local',
-  invoiceTerms: 'Net 30 days. Wire transfer or ACH preferred. Please reference document number on remittance.',
+  legalName: '',
+  address: '',
+  email: '',
+  phone: '',
+  taxId: '',
+  website: '',
+  invoiceTerms: 'Net 30 days.',
 };
 
 const defaultFiscalConfig: FiscalConfig = {
@@ -224,10 +260,12 @@ const AppContext = createContext<AppContextValue | null>(null);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [setupComplete, setSetupComplete] = useState(true);
+  const [recoveryStatus, setRecoveryStatus] = useState<RecoveryStatusResponse | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<UpgradePromptState | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [companyName, setCompanyName] = useState('ApexTek Solutions');
+  const [companyName, setCompanyName] = useState('');
   const [businessType, setBusinessType] = useState<BusinessType>('both');
-  const [licenseTier, setLicenseTier] = useState<LicenseTier>('enterprise');
+  const [licenseTier, setLicenseTier] = useState<LicenseTier>('single');
   const [licenseLimits, setLicenseLimits] = useState<LicenseLimits>(defaultLimits);
   const [licenseConfig, setLicenseConfig] = useState<LicenseServerConfig>(defaultLicenseConfig);
   const [licenseStatus, setLicenseStatus] = useState<LicenseStatusResponse | null>(null);
@@ -244,7 +282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [hiddenDashboardWidgets, setHiddenDashboardWidgets] = useState<string[]>([]);
   const [dashboardKpiConfig, setDashboardKpiConfig] = useState<DashboardKpiConfig>(defaultKpiConfig);
   const [updaterConfig, setUpdaterConfig] = useState<UpdaterConfig>({
-    repo: 'modulifyr-lab/The-Planning-Bord',
+    feedUrl: '',
     autoCheck: true,
     channel: 'stable',
   });
@@ -255,8 +293,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
   );
   const [appVersion, setAppVersion] = useState('1.0.0');
+  const [networkStatus, setNetworkStatus] = useState<NetworkStatusResponse | null>(null);
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
@@ -318,7 +358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSyncState('offline');
         return;
       }
-      fetch('/api/health')
+      fetch(resolveApiUrl('/api/health'))
         .then((res) => setSyncState(res.ok ? 'synced' : 'offline'))
         .catch(() => setSyncState('offline'));
     };
@@ -400,11 +440,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (feature: string): boolean => {
       const target = String(feature || '').trim().toLowerCase();
       if (!target) return false;
-      if (!licenseStatus || licenseStatus.mode === 'unconfigured') return true;
-      if (!licenseStatus.valid) return false;
-      const normalized = (licenseStatus.features || []).map((f) => f.toLowerCase());
-      if (normalized.includes('*') || normalized.includes('all')) return true;
-      return normalized.includes(target);
+      if (licenseStatus) {
+        if (licenseStatus.readOnly) return false;
+        if (Array.isArray(licenseStatus.features) && licenseStatus.features.length > 0) {
+          const normalized = licenseStatus.features.map((f) => f.toLowerCase());
+          if (normalized.includes('*') || normalized.includes('all')) return true;
+          if (normalized.includes(target)) return true;
+        }
+        const eff = licenseStatus.effectiveLimits;
+        if (eff) {
+          const map: Record<string, boolean> = {
+            calendar: eff.hasCalendar,
+            dashboard: eff.hasDashboard,
+            export: eff.hasExport,
+            smtp: eff.hasSmtp,
+            finance: eff.hasFinance,
+            tools: eff.hasTools,
+            employees: eff.hasEmployees,
+            support: eff.supportIncluded,
+            mobile: eff.hasMobile,
+            crm: eff.hasCrm,
+            assets: eff.hasAssets,
+            slatracking: eff.hasSlaTracking,
+            auditlogs: eff.hasAuditLogs,
+          };
+          if (target in map) return Boolean(map[target]);
+        }
+        return false;
+      }
+      const fallbackMap: Record<string, boolean> = {
+        calendar: defaultLimits.hasCalendar,
+        dashboard: defaultLimits.hasDashboard,
+        export: defaultLimits.hasExport,
+        smtp: defaultLimits.hasSmtp,
+        finance: defaultLimits.hasFinance,
+        tools: defaultLimits.hasTools,
+        employees: defaultLimits.hasEmployees,
+        support: defaultLimits.supportIncluded,
+        mobile: defaultLimits.hasMobile,
+        crm: defaultLimits.hasCrm,
+        assets: defaultLimits.hasAssets,
+        slatracking: defaultLimits.hasSlaTracking,
+        auditlogs: defaultLimits.hasAuditLogs,
+      };
+      return Boolean(fallbackMap[target]);
     },
     [licenseStatus]
   );
@@ -417,10 +496,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [licenseStatus]
   );
 
+  const refreshNetworkStatus = useCallback(async (): Promise<NetworkStatusResponse | null> => {
+    try {
+      const status = await localApi<NetworkStatusResponse>('/api/network/config');
+      setNetworkStatus(status);
+      setApiBaseUrl(status.config.mode === 'remote' ? status.config.remoteServerUrl : '');
+      return status;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const saveNetworkConfig = useCallback(async (patch: Partial<NetworkConfig>): Promise<NetworkStatusResponse> => {
+    const updated = await localApi<NetworkStatusResponse>('/api/network/config', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    setNetworkStatus(updated);
+    setApiBaseUrl(updated.config.mode === 'remote' ? updated.config.remoteServerUrl : '');
+    return updated;
+  }, []);
+
   const refreshBootstrap = useCallback(async () => {
     setSyncState('syncing');
     try {
+      const net = await refreshNetworkStatus();
+      if (net?.config.mode === 'remote' && net.config.remoteServerUrl) {
+        setApiBaseUrl(net.config.remoteServerUrl);
+      } else {
+        setApiBaseUrl('');
+      }
       const data = await api<BootstrapResponse>('/api/bootstrap');
+      setRecoveryStatus(null);
       setSetupComplete(data.setupComplete);
       setCompanyName(data.companyName);
       setBusinessType(data.businessType);
@@ -457,8 +564,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       const loggedOut = sessionStorage.getItem('tpb_logged_out') === '1';
-      if (!loggedOut && data.defaultUser) {
-        setUser((prev) => prev ?? data.defaultUser);
+      const existingToken = getSessionToken();
+      if (!loggedOut && existingToken) {
+        try {
+          const me = await api<{ user: User }>('/api/auth/me');
+          setUser(me.user);
+        } catch {
+          clearSessionToken();
+          setUser(null);
+        }
+      } else {
+        setUser(null);
       }
 
       if (data.updaterConfig?.autoCheck !== false) {
@@ -473,17 +589,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .catch(() => {});
       }
       setSyncState('synced');
-    } catch (e) {
+    } catch (e: any) {
+      if (
+        e instanceof ApiError &&
+        (e.code === 'DB_RECOVERY_REQUIRED' ||
+          e.code === 'NEWER_SCHEMA_VERSION' ||
+          (e.status === 503 && Boolean(e.recovery)))
+      ) {
+        try {
+          const rec = await localApi<RecoveryStatusResponse>('/api/recovery/status');
+          setRecoveryStatus(rec);
+        } catch {
+          setRecoveryStatus({
+            recoveryRequired: true,
+            newerSchemaVersion: e.code === 'NEWER_SCHEMA_VERSION',
+            errorMessage: e.message || 'Database recovery is required.',
+            dbPath: '',
+            backupDir: '',
+            backups: [],
+          });
+        }
+        setSyncState('offline');
+        return;
+      }
       console.error(e);
       setSyncState('offline');
     } finally {
       setLoading(false);
     }
-  }, [applyLicenseStatus]);
+  }, [applyLicenseStatus, refreshNetworkStatus]);
 
   useEffect(() => {
     refreshBootstrap();
   }, [refreshBootstrap]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      showToast('Your session expired. Please sign in again.', 'warning');
+    });
+    setLicenseBlockHandler((err) => {
+      const code =
+        err.code === 'LIMIT_REACHED' || err.code === 'FEATURE_LOCKED' || err.code === 'READ_ONLY_MODE'
+          ? err.code
+          : 'FEATURE_LOCKED';
+      setUpgradePrompt({
+        code,
+        message: err.message || 'This action is unavailable on your current plan.',
+        limit: err.limit,
+        current: err.current,
+        max: err.max,
+        feature: err.feature,
+        requiredTier: err.requiredTier,
+      });
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+      setLicenseBlockHandler(null);
+    };
+  }, [showToast]);
+
+  // Global real-time SSE listener for multi-user LAN/Cloud refresh
+  useEffect(() => {
+    if (!user) return;
+    const token = getSessionToken();
+    if (!token) return;
+    const source = new EventSource(buildSseUrl('/api/activity/stream'));
+    const onDataChanged = (e: MessageEvent) => {
+      try {
+        const detail = JSON.parse(e.data || '{}') as { resource?: string; actorId?: number | null };
+        setDataVersion((v) => v + 1);
+        window.dispatchEvent(new CustomEvent('tpb:data-changed', { detail }));
+      } catch {
+        setDataVersion((v) => v + 1);
+      }
+    };
+    source.addEventListener('data-changed', onDataChanged as EventListener);
+    return () => {
+      source.removeEventListener('data-changed', onDataChanged as EventListener);
+      source.close();
+    };
+  }, [user?.id, networkStatus?.config.mode, networkStatus?.config.remoteServerUrl]);
 
   useEffect(() => {
     if (
@@ -506,24 +692,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const hasPermission = useCallback(
     (key: PermissionKey): boolean => {
-      const role = user?.role || 'CEO';
+      if (!user) return false;
+      const role = user.role;
       const perms = rolePermissions[role];
       if (!perms) return role === 'CEO';
       return Boolean(perms[key]);
     },
-    [user?.role, rolePermissions]
+    [user, rolePermissions]
   );
 
   const logout = useCallback(() => {
     sessionStorage.setItem('tpb_logged_out', '1');
+    clearSessionToken();
     setUser(null);
   }, []);
+
+  const clearUpgradePrompt = useCallback(() => setUpgradePrompt(null), []);
+  const isReadOnly = Boolean(licenseStatus?.readOnly);
+  const readOnlyReason = licenseStatus?.readOnlyReason ?? null;
+  const licenseWarningBanner = licenseStatus?.warningBanner ?? null;
 
   return (
     <AppContext.Provider
       value={{
         loading,
         setupComplete,
+        recoveryStatus,
         user,
         companyName,
         businessType,
@@ -531,6 +725,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         licenseLimits,
         licenseConfig,
         licenseStatus,
+        isReadOnly,
+        readOnlyReason,
+        licenseWarningBanner,
+        upgradePrompt,
+        clearUpgradePrompt,
         hasLicenseFeature,
         getLicenseLimit,
         refreshLicenseStatus,
@@ -557,6 +756,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         dismissToast,
         refreshBootstrap,
+        networkStatus,
+        refreshNetworkStatus,
+        saveNetworkConfig,
+        dataVersion,
         checkForUpdates,
         setUser,
         logout,

@@ -9,6 +9,8 @@ import {
   BarChart3,
   Briefcase,
   Check,
+  CheckCircle2,
+  Circle,
   Clock,
   DollarSign,
   EyeOff,
@@ -36,9 +38,10 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../context/AppContext';
-import { api, formatCurrency } from '../lib/api';
+import { api, buildSseUrl, formatCurrency } from '../lib/api';
 import { Badge, Button, Tabs } from '../components/ui/Primitives';
 import { ErpDrawer } from '../components/erp/ErpDrawer';
+import { EmployeeHomeView } from '../components/erp/EmployeeHomeView';
 import type {
   AuditLogItem,
   DashboardKpiConfig,
@@ -331,7 +334,18 @@ const FinancialTooltip: React.FC<{ active?: boolean; payload?: any[]; label?: st
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, businessType, hiddenDashboardWidgets, dashboardKpiConfig, refreshBootstrap, showToast } = useApp();
+  const {
+    user,
+    businessType,
+    companyProfile,
+    networkStatus,
+    dataVersion,
+    hasPermission,
+    hiddenDashboardWidgets,
+    dashboardKpiConfig,
+    refreshBootstrap,
+    showToast,
+  } = useApp();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -397,10 +411,11 @@ export const DashboardPage: React.FC = () => {
         }
       })
       .catch((e) => showToast(e.message, 'error'));
-  }, [showToast]);
+  }, [showToast, dataVersion]);
 
   useEffect(() => {
-    const source = new EventSource('/api/activity/stream');
+    const sseUrl = buildSseUrl('/api/activity/stream');
+    const source = new EventSource(sseUrl);
     const handleInit = (e: MessageEvent) => {
       try {
         setActivityItems(JSON.parse(e.data) as AuditLogItem[]);
@@ -426,7 +441,7 @@ export const DashboardPage: React.FC = () => {
       source.removeEventListener('activity', handleActivity as EventListener);
       source.close();
     };
-  }, []);
+  }, [user?.id, networkStatus?.config.mode, networkStatus?.config.remoteServerUrl]);
 
   const isProduct = businessType === 'product-only' || businessType === 'both';
   const isService = businessType === 'service-only' || businessType === 'both';
@@ -559,6 +574,51 @@ export const DashboardPage: React.FC = () => {
 
   const stats = data?.stats;
 
+  if (user?.role === 'Employee' && !hasPermission('viewMargins')) {
+    return <EmployeeHomeView />;
+  }
+
+  const isBrandNewWorkspace = Boolean(
+    stats &&
+      stats.totalProducts === 0 &&
+      stats.totalServices === 0 &&
+      stats.totalClients === 0 &&
+      stats.totalSales === 0
+  );
+
+  const quickStartSteps = [
+    {
+      done: Boolean(companyProfile?.taxId || companyProfile?.address),
+      label: 'Complete company legal profile',
+      desc: 'Add address, phone, and tax ID for printable quotes and invoices.',
+      to: '/settings?tab=general',
+    },
+    {
+      done: Boolean(stats && (stats.totalProducts > 0 || stats.totalServices > 0)),
+      label: 'Add your first product or service',
+      desc: 'Seed your catalog so sales orders and quotes are ready.',
+      to: isProduct ? '/inventory' : '/services',
+    },
+    {
+      done: Boolean(stats && stats.totalClients > 0),
+      label: 'Add your first client',
+      desc: 'Start tracking accounts, deals, and invoices.',
+      to: '/clients',
+    },
+    {
+      done: Boolean(networkStatus && networkStatus.config.mode !== 'standalone'),
+      label: 'Choose team connection mode',
+      desc: 'Switch to Office LAN Host or Cloud URL when ready for teammates.',
+      to: '/settings?tab=network',
+    },
+    {
+      done: Boolean(stats && stats.totalEmployees > 0),
+      label: 'Invite your team',
+      desc: 'Generate one-time invite codes under Employees → Invites.',
+      to: '/employees',
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Compact Header Strip */}
@@ -589,6 +649,44 @@ export const DashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* Empty-State Quick-Start Checklist for New Workspaces */}
+      {isBrandNewWorkspace && (
+        <section className="glass-tier-1 rounded-[10px] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-[#F3F4F6]">Quick-Start Checklist</h2>
+              <p className="text-xs text-[#9CA3AF] mt-0.5">
+                Your workspace is clean and ready. Complete these steps to launch your operations.
+              </p>
+            </div>
+            <Badge tone="info">
+              {quickStartSteps.filter((s) => s.done).length} / {quickStartSteps.length} complete
+            </Badge>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {quickStartSteps.map((step) => (
+              <Link
+                key={step.label}
+                to={step.to}
+                className="flex items-start gap-3 p-3 rounded-lg border border-white/[0.08] bg-[#141820] hover:border-[#3B82F6]/50 transition-colors"
+              >
+                {step.done ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
+                ) : (
+                  <Circle className="w-4 h-4 text-[#6B7280] shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <div className={`text-[13px] font-medium ${step.done ? 'text-[#9CA3AF] line-through' : 'text-[#F3F4F6]'}`}>
+                    {step.label}
+                  </div>
+                  <div className="text-[11px] text-[#6B7280] mt-0.5">{step.desc}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* KPI Customization Panel */}
       {editMode && (

@@ -1,7 +1,7 @@
-# ApexTek ERP — Sleek Obsidian Glass Design System
+# The Planning Bord — Sleek Obsidian Glass Design System
 
 ## 1. Philosophy & Architecture
-ApexTek ERP (`The Planning Bord`) is a **strictly desktop**, high-density B2B enterprise workspace built for long operational sessions across Finance, Supply Chain, Inventory, Projects, CRM, and HR. It defaults to a **Sleek Dark Obsidian Glass** aesthetic inspired by Linear, Raycast, and SAP Fiori Horizon, and includes a **Crisp Daylight** light-mode polarity for bright warehouse and office environments.
+**The Planning Bord** is a **strictly desktop**, high-density B2B enterprise workspace built for long operational sessions across Finance, Supply Chain, Inventory, Projects, CRM, and HR. It defaults to a **Sleek Dark Obsidian Glass** aesthetic inspired by Linear, Raycast, and SAP Fiori Horizon, and includes a **Crisp Daylight** light-mode polarity for bright warehouse and office environments.
 
 ### 2-Tier Glass Performance Rule (Electron / Chromium Desktop Shell)
 Because this desktop application ships inside Electron (`electron/main.cjs` + Chromium/WebView):

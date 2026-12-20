@@ -26,10 +26,20 @@ function getModeBadge(mode: LicenseVerificationMode | undefined): {
   switch (mode) {
     case 'online':
       return { label: 'ACTIVE', tone: 'success' };
+    case 'trial':
+      return { label: 'TRIAL', tone: 'info' };
     case 'offline-grace':
       return { label: 'OFFLINE GRACE', tone: 'warning' };
     case 'offline-file':
       return { label: 'OFFLINE LICENSE', tone: 'info' };
+    case 'trial-expired':
+      return { label: 'TRIAL EXPIRED', tone: 'danger' };
+    case 'revoked':
+      return { label: 'REVOKED', tone: 'danger' };
+    case 'suspended':
+      return { label: 'SUSPENDED', tone: 'danger' };
+    case 'unknown':
+      return { label: 'CHECK NEEDED', tone: 'warning' };
     case 'expired':
       return { label: 'EXPIRED', tone: 'danger' };
     case 'invalid':
@@ -71,7 +81,7 @@ export const LicenseSettingsSection: React.FC = () => {
 
   const statusMessage = (() => {
     if (!licenseStatus || licenseStatus.mode === 'unconfigured') {
-      return 'License server is not configured yet. The Planning Bord is running in unconfigured mode.';
+      return 'No license server is configured yet. Import a signed offline license (.lic) or configure your license server below.';
     }
     return licenseStatus.message;
   })();
@@ -214,15 +224,36 @@ export const LicenseSettingsSection: React.FC = () => {
 
       <div className="p-5 space-y-4">
         {/* Status message */}
-        <div className="px-4 py-3 rounded-lg border border-white/[0.08] bg-[#141820] text-[13px] text-[#D1D5DB]">
-          {statusMessage}
-          {licenseStatus?.mode === 'offline-grace' &&
-            licenseStatus.graceDaysRemaining !== null &&
-            licenseStatus.graceDaysRemaining !== undefined && (
-              <span className="ml-1.5 text-[#FBBF24] tabular-nums">
-                ({licenseStatus.graceDaysRemaining} day(s) remaining offline)
-              </span>
-            )}
+        <div className="px-4 py-3 rounded-lg border border-white/[0.08] bg-[#141820] text-[13px] text-[#D1D5DB] space-y-1.5">
+          <div>
+            {statusMessage}
+            {licenseStatus?.mode === 'offline-grace' &&
+              licenseStatus.graceDaysRemaining !== null &&
+              licenseStatus.graceDaysRemaining !== undefined && (
+                <span className="ml-1.5 text-[#FBBF24] tabular-nums">
+                  ({licenseStatus.graceDaysRemaining} day(s) remaining offline)
+                </span>
+              )}
+            {licenseStatus?.mode === 'trial' &&
+              licenseStatus.trialDaysRemaining !== null &&
+              licenseStatus.trialDaysRemaining !== undefined && (
+                <span className="ml-1.5 text-[#60A5FA] tabular-nums">
+                  ({licenseStatus.trialDaysRemaining} day(s) remaining in trial)
+                </span>
+              )}
+          </div>
+          {(licenseStatus?.readOnly || licenseStatus?.keyId) && (
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#9CA3AF]">
+              {licenseStatus?.readOnly && (
+                <span className="text-[#F87171] font-medium">
+                  Read-only mode active{licenseStatus.readOnlyReason ? `: ${licenseStatus.readOnlyReason}` : ''}
+                </span>
+              )}
+              {licenseStatus?.keyId && (
+                <span className="font-mono">Key ID: {licenseStatus.keyId}</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Device ID */}
@@ -234,7 +265,11 @@ export const LicenseSettingsSection: React.FC = () => {
               <Copy className="w-3 h-3" />
               Copy ID
             </Button>
-            <Button variant="secondary" size="xs" onClick={() => setVerifyModalOpen(true)}>
+            <Button variant="secondary" size="xs" disabled={busyAction !== null} onClick={handleValidate}>
+              <RefreshCw className={`w-3 h-3 ${busyAction === 'validate' ? 'animate-spin' : ''}`} />
+              {busyAction === 'validate' ? 'Checking...' : 'Check license now'}
+            </Button>
+            <Button variant="primary" size="xs" onClick={() => setVerifyModalOpen(true)}>
               <KeyRound className="w-3 h-3" />
               Verify / Activate
             </Button>
@@ -296,7 +331,7 @@ export const LicenseSettingsSection: React.FC = () => {
           </div>
         )}
 
-        {/* Collapsible License server configuration (matches StockBill) */}
+        {/* Collapsible License server configuration */}
         <PermissionGate permission="manageSettings">
           <div className="pt-1 space-y-3">
             <button

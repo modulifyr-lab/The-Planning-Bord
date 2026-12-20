@@ -2,14 +2,211 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatCurrency as formatFiscalCurrency } from './utils';
 
-export async function api<T>(url: string, options?: RequestInit): Promise<T> {
+import { getDesktopUpdater } from './desktop';
+
+export interface ApiErrorDetails {
+  status: number;
+  code?: string;
+  limit?: string;
+  current?: number;
+  max?: number;
+  requiredTier?: string;
+  feature?: string;
+  recovery?: unknown;
+}
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code?: string;
+  public readonly limit?: string;
+  public readonly current?: number;
+  public readonly max?: number;
+  public readonly requiredTier?: string;
+  public readonly feature?: string;
+  public readonly recovery?: unknown;
+
+  constructor(message: string, details: ApiErrorDetails) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = details.status;
+    this.code = details.code;
+    this.limit = details.limit;
+    this.current = details.current;
+    this.max = details.max;
+    this.requiredTier = details.requiredTier;
+    this.feature = details.feature;
+    this.recovery = details.recovery;
+  }
+}
+
+const SESSION_TOKEN_KEY = 'tpb_session_token';
+let activeApiBaseUrl = '';
+let onUnauthorizedCallback: (() => void) | null = null;
+let onLicenseBlockCallback: ((err: ApiError) => void) | null = null;
+
+function getLaunchSecretHeader(): string {
+  try {
+    return getDesktopUpdater()?.getLaunchSecret?.() || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setApiBaseUrl(url: string) {
+  const trimmed = String(url || '').trim().replace(/\/+$/, '');
+  activeApiBaseUrl = /^https?:\/\//i.test(trimmed) ? trimmed : '';
+}
+
+export function getApiBaseUrl(): string {
+  return activeApiBaseUrl;
+}
+
+export function getSessionToken(): string {
+  try {
+    return localStorage.getItem(SESSION_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSessionToken(token: string) {
+  try {
+    if (token) {
+      localStorage.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearSessionToken() {
+  setSessionToken('');
+}
+
+export function setUnauthorizedHandler(cb: (() => void) | null) {
+  onUnauthorizedCallback = cb;
+}
+
+export function setLicenseBlockHandler(cb: ((err: ApiError) => void) | null) {
+  onLicenseBlockCallback = cb;
+}
+
+export function resolveApiUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith('/api/network')) return url;
+  return activeApiBaseUrl ? `${activeApiBaseUrl}${url}` : url;
+}
+
+export function buildSseUrl(path: string): string {
+  const base = resolveApiUrl(path);
+  const params = new URLSearchParams();
+  const token = getSessionToken();
+  if (token) params.set('token', token);
+  const secret = !activeApiBaseUrl ? getLaunchSecretHeader() : '';
+  if (secret) params.set('secret', secret);
+  const qs = params.toString();
+  if (!qs) return base;
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}${qs}`;
+}
+
+function buildAuthHeaders(extra?: HeadersInit, includeAuth = true, includeSecret = true): HeadersInit {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (includeSecret && !activeApiBaseUrl) {
+    const secret = getLaunchSecretHeader();
+    if (secret) {
+      headers['X-TPB-Secret'] = secret;
+    }
+  }
+  if (includeAuth) {
+    const token = getSessionToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  if (extra) {
+    if (extra instanceof Headers) {
+      extra.forEach((v, k) => {
+        headers[k] = v;
+      });
+    } else if (Array.isArray(extra)) {
+      extra.forEach(([k, v]) => {
+        headers[k] = v;
+      });
+    } else {
+      Object.assign(headers, extra);
+    }
+  }
+  return headers;
+}
+
+function makeApiError(status: number, data: any): ApiError {
+  return new ApiError(data?.error || `Request failed (${status})`, {
+    status,
+    code: data?.code,
+    limit: data?.limit,
+    current: data?.current,
+    max: data?.max,
+    requiredTier: data?.requiredTier,
+    feature: data?.feature,
+    recovery: data?.recovery,
+  });
+}
+
+export async function localApi<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
     ...options,
+    headers: buildAuthHeaders(options?.headers, !url.startsWith('/api/network'), true),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw makeApiError(res.status, data);
+  }
+  return data as T;
+}
+
+export async function apiAt<T>(baseUrl: string, path: string, options?: RequestInit): Promise<T> {
+  const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+  const target = cleanBase ? `${cleanBase}${path}` : path;
+  const res = await fetch(target, {
+    ...options,
+    headers: buildAuthHeaders(options?.headers, false, !cleanBase),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw makeApiError(res.status, data);
+  }
+  return data as T;
+}
+
+export async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const isNetworkLocal = url.startsWith('/api/network');
+  const res = await fetch(resolveApiUrl(url), {
+    ...options,
+    headers: buildAuthHeaders(options?.headers, !isNetworkLocal, isNetworkLocal || !activeApiBaseUrl),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = makeApiError(res.status, data);
+    if (
+      res.status === 401 &&
+      !isNetworkLocal &&
+      !url.startsWith('/api/auth/login') &&
+      !url.startsWith('/api/auth/accept-invite') &&
+      !url.startsWith('/api/auth/me')
+    ) {
+      clearSessionToken();
+      onUnauthorizedCallback?.();
+    }
+    if (
+      res.status === 403 &&
+      (err.code === 'LIMIT_REACHED' || err.code === 'FEATURE_LOCKED' || err.code === 'READ_ONLY_MODE')
+    ) {
+      onLicenseBlockCallback?.(err);
+    }
+    throw err;
   }
   return data as T;
 }

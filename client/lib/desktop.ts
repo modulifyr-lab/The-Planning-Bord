@@ -1,8 +1,11 @@
 export interface DesktopUpdaterBridge {
   isDesktop: boolean;
   platform?: string;
+  getLaunchSecret?: () => string;
+  openBackupFolder?: () => Promise<{ ok: boolean; path?: string; error?: string }>;
   checkUpdates?: () => Promise<{ ok: boolean; message?: string }>;
-  downloadAndInstall?: () => Promise<{ ok: boolean; message?: string }>;
+  downloadAndInstall?: () => Promise<{ ok: boolean; blocked?: boolean; message?: string }>;
+  relaunch?: () => Promise<{ ok: boolean }>;
 }
 
 declare global {
