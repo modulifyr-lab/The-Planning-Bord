@@ -3,9 +3,11 @@ import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CompanyLicenseClient,
+  validateLicenseKeyFormat,
   type LeaseStorage,
   type TrialClockProvider,
 } from '../server/licenseClient.js';
+import { validateLicenseKeyFormatClient } from '../client/lib/license.js';
 import { getTierFallbackLimits } from '../server/licensePolicy.js';
 import type { LicenseServerConfig } from '../server/types.js';
 
@@ -89,7 +91,36 @@ afterEach(async () => {
 });
 
 describe('CompanyLicenseClient Ed25519 Licensing', () => {
-  const TEST_KEY = 'TPB-ABCD-1234-EFGH-5678';
+  const TEST_KEY = 'TPB-ENT-1234-EFGH-5678-IJKL-9ABC';
+
+  it('accepts exactly 7-part license keys and rejects 5-, 6-, and 8-part keys on server and client', () => {
+    const valid = validateLicenseKeyFormat(' tpb-ent-1234-efgh-5678-ijkl-9abc ');
+    expect(valid.valid).toBe(true);
+    expect(valid.normalized).toBe(TEST_KEY);
+    expect(valid.parts).toEqual({
+      prefix: 'TPB',
+      plan: 'ENT',
+      seg1: '1234',
+      seg2: 'EFGH',
+      seg3: '5678',
+      seg4: 'IJKL',
+      checksum: '9ABC',
+    });
+
+    expect(validateLicenseKeyFormatClient(' tpb-ent-1234-efgh-5678-ijkl-9abc ')).toEqual({
+      valid: true,
+      normalized: TEST_KEY,
+    });
+
+    for (const invalidKey of [
+      'TPB-ENT-1234-EFGH-5678',
+      'TPB-ENT-1234-EFGH-5678-IJKL',
+      'TPB-ENT-1234-EFGH-5678-IJKL-9ABC-DEFG',
+    ]) {
+      expect(validateLicenseKeyFormat(invalidKey).valid, `server should reject ${invalidKey}`).toBe(false);
+      expect(validateLicenseKeyFormatClient(invalidKey).valid, `client should reject ${invalidKey}`).toBe(false);
+    }
+  });
 
   it('rejects bad signatures, missing nonce, wrong nonce, unknown key_id, and revoked key_id', async () => {
     const pair = generateEd25519Pair();

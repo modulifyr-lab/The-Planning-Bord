@@ -1,5 +1,5 @@
 // Matches expected product license key structure
-export const LICENSE_KEY_FORMAT_REGEX = /^[A-Z0-9]{2,12}-[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const LICENSE_KEY_FORMAT_REGEX = /^[A-Z0-9]{2,12}-[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 export function normalizeLicenseKey(raw: string): string {
   return String(raw || '').trim().toUpperCase();

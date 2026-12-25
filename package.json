@@ -20,7 +20,8 @@
   },
   "keywords": [],
   "author": "modulifyr-lab",
-  "license": "ISC",
+  "license": "UNLICENSED",
+  "private": true,
   "type": "module",
   "bugs": {
     "url": "https://github.com/modulifyr-lab/The-Planning-Bord/issues"

@@ -19,7 +19,7 @@ import type {
 // RFC 8410 SubjectPublicKeyInfo (SPKI) DER prefix for a raw 32-byte Ed25519 public key
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
-const LICENSE_KEY_REGEX = /^[A-Z0-9]{2,12}-[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+const LICENSE_KEY_REGEX = /^[A-Z0-9]{2,12}-[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 export const TRIAL_DURATION_DAYS = 14;
 export const DEFAULT_OFFLINE_GRACE_DAYS = 30;
@@ -137,7 +137,15 @@ export function normalizeLicenseKey(key: string): string {
 export function validateLicenseKeyFormat(rawKey: string): {
   valid: boolean;
   normalized: string;
-  parts?: { prefix: string; plan: string; seg1: string; seg2: string; checksum: string };
+  parts?: {
+    prefix: string;
+    plan: string;
+    seg1: string;
+    seg2: string;
+    seg3: string;
+    seg4: string;
+    checksum: string;
+  };
   error?: string;
 } {
   const normalized = normalizeLicenseKey(rawKey);
@@ -151,11 +159,11 @@ export function validateLicenseKeyFormat(rawKey: string): {
       error: 'Please enter a valid license key.',
     };
   }
-  const [prefix, plan, seg1, seg2, checksum] = normalized.split('-');
+  const [prefix, plan, seg1, seg2, seg3, seg4, checksum] = normalized.split('-');
   return {
     valid: true,
     normalized,
-    parts: { prefix, plan, seg1, seg2, checksum },
+    parts: { prefix, plan, seg1, seg2, seg3, seg4, checksum },
   };
 }
 
