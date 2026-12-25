@@ -3,7 +3,7 @@ name: Release
 # Builds signed desktop installers for Windows, Linux, and macOS with:
 # - better-sqlite3 native rebuild for Electron
 # - Electron security fuses (scripts/apply-fuses.cjs via afterPack)
-# - Generic static update feed (no source-code GitHub releases)
+# - GitHub Release tagged v<version> with installers, latest*.yml, blockmaps, and SHA256SUMS.txt
 # - Public Ed25519 keyring injection (never private keys)
 
 on:
@@ -165,15 +165,38 @@ jobs:
             release/*.AppImage
             release/*.dmg
             release/*.zip
-            release/*.yml
+            release/latest*.yml
             release/*.blockmap
           if-no-files-found: error
 
-  checksums:
-    name: Generate static update feed manifest & checksums
+  release:
+    name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve release version and tag
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "undefined" ]; then
+            echo "::error::Could not read version from package.json."
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME:-}" != "$TAG" ]; then
+            echo "::error::Git tag '${GITHUB_REF_NAME}' does not match package.json version '${TAG}'."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
       - name: Download installers
         uses: actions/download-artifact@v4
         with:
@@ -181,13 +204,50 @@ jobs:
           path: release-files
           merge-multiple: true
 
+      - name: Verify required release files exist
+        shell: bash
+        run: |
+          shopt -s nullglob
+          missing=0
+          require_glob() {
+            local label="$1"
+            local pattern="$2"
+            local matches=( $pattern )
+            if [ "${#matches[@]}" -eq 0 ]; then
+              echo "::error::Missing required release file(s): ${label} (${pattern})"
+              missing=1
+            fi
+          }
+          require_glob "Windows installer (.exe)" "release-files/*.exe"
+          require_glob "Linux installer (.AppImage)" "release-files/*.AppImage"
+          require_glob "macOS installer (.dmg)" "release-files/*.dmg"
+          require_glob "macOS archive (.zip)" "release-files/*.zip"
+          require_glob "Windows update manifest" "release-files/latest.yml"
+          require_glob "Linux update manifest" "release-files/latest-linux.yml"
+          require_glob "macOS update manifest" "release-files/latest-mac.yml"
+          require_glob "Blockmap files" "release-files/*.blockmap"
+          if [ "$missing" -ne 0 ]; then
+            echo "Contents of release-files/:"
+            ls -la release-files/ || true
+            exit 1
+          fi
+
       - name: Generate SHA256SUMS.txt and optional GPG signature
         shell: bash
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          shopt -s nullglob
+          (
+            cd release-files
+            files=( *.exe *.AppImage *.dmg *.zip latest*.yml *.blockmap )
+            sha256sum "${files[@]}" > SHA256SUMS.txt
+          )
+          if [ ! -s release-files/SHA256SUMS.txt ]; then
+            echo "::error::Missing or empty release-files/SHA256SUMS.txt."
+            exit 1
+          fi
           if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
             echo "$GPG_PRIVATE_KEY" | gpg --batch --import
             gpg --batch --yes --pinentry-mode loopback \
@@ -196,9 +256,41 @@ jobs:
             echo "Signed SHA256SUMS.txt with GPG key."
           fi
 
-      - name: Upload static feed bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: static-update-feed
-          path: release-files/*
-          if-no-files-found: error
+      - name: Publish GitHub Release (${{ steps.meta.outputs.tag }})
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          assets=(
+            release-files/*.exe
+            release-files/*.AppImage
+            release-files/*.dmg
+            release-files/*.zip
+            release-files/latest*.yml
+            release-files/*.blockmap
+            release-files/SHA256SUMS.txt
+          )
+          if [ -f release-files/SHA256SUMS.txt.asc ]; then
+            assets+=(release-files/SHA256SUMS.txt.asc)
+          fi
+          if [ ! -s release-files/SHA256SUMS.txt ]; then
+            echo "::error::Missing or empty release-files/SHA256SUMS.txt."
+            exit 1
+          fi
+          ls -lh "${assets[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            echo "Updated existing GitHub Release ${TAG}."
+          else
+            extra_args=()
+            if [ "${GITHUB_REF_TYPE:-}" != "tag" ]; then
+              extra_args+=(--target "$GITHUB_SHA")
+            fi
+            gh release create "$TAG" "${assets[@]}" \
+              "${extra_args[@]}" \
+              --title "The Planning Bord ${TAG}" \
+              --generate-notes
+            echo "Published GitHub Release ${TAG}."
+          fi
