@@ -208,16 +208,19 @@ export const LicenseActivationModal: React.FC<LicenseActivationModalProps> = ({
     setInlineSuccess('');
     setBusyAction('config');
     try {
+      const payload: Record<string, unknown> = {
+        productSlug: serverCfg.productSlug,
+        autoValidateOnStartup: serverCfg.autoValidateOnStartup,
+      };
+      if (!licenseConfig.serverConfigLocked) {
+        payload.serverUrl = serverCfg.serverUrl;
+        payload.ed25519PublicKeyBase64 = serverCfg.ed25519PublicKeyBase64;
+      }
       const res = await api<{ ok: boolean; config: LicenseServerConfig; status: LicenseStatusResponse }>(
         '/api/license/config',
         {
           method: 'PUT',
-          body: JSON.stringify({
-            serverUrl: serverCfg.serverUrl,
-            productSlug: serverCfg.productSlug,
-            ed25519PublicKeyBase64: serverCfg.ed25519PublicKeyBase64,
-            autoValidateOnStartup: serverCfg.autoValidateOnStartup,
-          }),
+          body: JSON.stringify(payload),
         }
       );
       applyLicenseStatus(res.status, res.config);
@@ -412,8 +415,8 @@ export const LicenseActivationModal: React.FC<LicenseActivationModalProps> = ({
             </div>
           )}
 
-          {/* Collapsible server configuration (only when non-blocking and authorized) */}
-          {!blocking && hasPermission('manageSettings') && (
+          {/* Collapsible server configuration (hidden in packaged builds and when blocking/unauthorized) */}
+          {!blocking && !licenseConfig.serverConfigLocked && hasPermission('manageSettings') && (
           <div className="pt-2 border-t border-white/[0.08]">
             <button
               type="button"

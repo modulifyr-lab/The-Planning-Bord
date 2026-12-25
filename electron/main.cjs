@@ -74,26 +74,44 @@ function getBackupDir() {
   return path.join(app.getPath('userData'), 'backups');
 }
 
+function isHttpsUrl(raw) {
+  try {
+    return new URL(String(raw || '').trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function loadBuildDefaults(appRoot) {
+  if (app.isPackaged) {
+    // Packaged builds must use only built-in values, never external env overrides.
+    delete process.env.LICENSE_SERVER_URL;
+    delete process.env.LICENSE_PRODUCT_SLUG;
+    delete process.env.LICENSE_PUBLIC_KEY_BASE64;
+    delete process.env.LICENSE_KEYRING_JSON;
+  }
   try {
     const defaultsPath = path.join(appRoot, 'resources', 'license-defaults.json');
     if (fs.existsSync(defaultsPath)) {
       const defaults = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
       if (defaults && typeof defaults === 'object') {
-        if (defaults.serverUrl && !process.env.LICENSE_SERVER_URL) {
-          process.env.LICENSE_SERVER_URL = String(defaults.serverUrl);
+        if (defaults.serverUrl && (app.isPackaged || !process.env.LICENSE_SERVER_URL)) {
+          const url = String(defaults.serverUrl).trim();
+          if (!app.isPackaged || isHttpsUrl(url)) {
+            process.env.LICENSE_SERVER_URL = url;
+          }
         }
-        if (defaults.productSlug && !process.env.LICENSE_PRODUCT_SLUG) {
-          process.env.LICENSE_PRODUCT_SLUG = String(defaults.productSlug);
+        if (defaults.productSlug && (app.isPackaged || !process.env.LICENSE_PRODUCT_SLUG)) {
+          process.env.LICENSE_PRODUCT_SLUG = String(defaults.productSlug).trim();
         }
-        if (defaults.ed25519PublicKeyBase64 && !process.env.LICENSE_PUBLIC_KEY_BASE64) {
-          process.env.LICENSE_PUBLIC_KEY_BASE64 = String(defaults.ed25519PublicKeyBase64);
+        if (defaults.ed25519PublicKeyBase64 && (app.isPackaged || !process.env.LICENSE_PUBLIC_KEY_BASE64)) {
+          process.env.LICENSE_PUBLIC_KEY_BASE64 = String(defaults.ed25519PublicKeyBase64).trim();
         }
-        if (defaults.keyring && !process.env.LICENSE_KEYRING_JSON) {
+        if (defaults.keyring && (app.isPackaged || !process.env.LICENSE_KEYRING_JSON)) {
           process.env.LICENSE_KEYRING_JSON = JSON.stringify(defaults.keyring);
         }
         if (defaults.updateFeedUrl && !process.env.UPDATE_FEED_URL) {
-          process.env.UPDATE_FEED_URL = String(defaults.updateFeedUrl);
+          process.env.UPDATE_FEED_URL = String(defaults.updateFeedUrl).trim();
         }
       }
     }

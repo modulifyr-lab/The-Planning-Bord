@@ -580,6 +580,7 @@ export interface LicenseServerConfig {
   clientApiKey?: string;
   autoValidateOnStartup: boolean;
   heartbeatIntervalMinutes: number;
+  serverConfigLocked?: boolean;
 }
 
 export interface LicenseLeasePayload {

@@ -3,19 +3,33 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LicenseSettingsSection } from '../client/components/erp/LicenseSettingsSection';
 import { RecoveryScreen } from '../client/components/RecoveryScreen';
 import { SetupPage } from '../client/pages/AuthPages';
 
 const mockRefreshBootstrap = vi.fn().mockResolvedValue(undefined);
+const mockRefreshLicenseStatus = vi.fn().mockResolvedValue(null);
+const mockApplyLicenseStatus = vi.fn();
 const mockShowToast = vi.fn();
 const mockSetUser = vi.fn();
 const mockSaveNetworkConfig = vi.fn().mockResolvedValue({ needsRestart: false, config: { mode: 'standalone' }, lanUrls: [] });
+
+let mockLicenseConfig = {
+  serverUrl: '',
+  productSlug: 'planning-bord',
+  ed25519PublicKeyBase64: '',
+  hasClientApiKey: false,
+  autoValidateOnStartup: true,
+  heartbeatIntervalMinutes: 30,
+  serverConfigLocked: false,
+};
 
 vi.mock('../client/context/AppContext', () => ({
   useApp: () => ({
     companyName: 'Test Workspace',
     businessType: 'both',
     licenseTier: 'single',
+    licenseConfig: mockLicenseConfig,
     licenseStatus: null,
     isReadOnly: false,
     readOnlyReason: null,
@@ -23,7 +37,10 @@ vi.mock('../client/context/AppContext', () => ({
     upgradePrompt: null,
     clearUpgradePrompt: vi.fn(),
     refreshBootstrap: mockRefreshBootstrap,
+    refreshLicenseStatus: mockRefreshLicenseStatus,
+    applyLicenseStatus: mockApplyLicenseStatus,
     saveNetworkConfig: mockSaveNetworkConfig,
+    hasPermission: () => true,
     showToast: mockShowToast,
     setUser: mockSetUser,
   }),
@@ -88,5 +105,19 @@ describe('UI Components', () => {
     expect(screen.getByText(/Restore Newest Backup \(workspace-daily-2026-12-19\.db\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Database integrity check failed/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Restore$/i })).toBeInTheDocument();
+  });
+
+  it('hides license server URL and public key inputs in packaged builds (serverConfigLocked: true)', () => {
+    mockLicenseConfig = {
+      ...mockLicenseConfig,
+      serverUrl: 'https://licensing.official.example',
+      ed25519PublicKeyBase64: 'BASE64KEY',
+      serverConfigLocked: true,
+    };
+    render(<LicenseSettingsSection />);
+    fireEvent.click(screen.getByRole('button', { name: /License server configuration/i }));
+
+    expect(screen.queryByPlaceholderText(/https:\/\/license\.yourcompany\.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Base64 32-byte Ed25519 public key/i)).not.toBeInTheDocument();
   });
 });

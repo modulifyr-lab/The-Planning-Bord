@@ -81,7 +81,9 @@ export const LicenseSettingsSection: React.FC = () => {
 
   const statusMessage = (() => {
     if (!licenseStatus || licenseStatus.mode === 'unconfigured') {
-      return 'No license server is configured yet. Import a signed offline license (.lic) or configure your license server below.';
+      return licenseConfig.serverConfigLocked
+        ? 'No built-in license server is configured in this build. Import a signed offline license (.lic) if provided.'
+        : 'No license server is configured yet. Import a signed offline license (.lic) or configure your license server below.';
     }
     return licenseStatus.message;
   })();
@@ -99,16 +101,19 @@ export const LicenseSettingsSection: React.FC = () => {
   const handleSaveConfig = async () => {
     setBusyAction('config');
     try {
+      const payload: Record<string, unknown> = {
+        productSlug: cfg.productSlug,
+        autoValidateOnStartup: cfg.autoValidateOnStartup,
+      };
+      if (!licenseConfig.serverConfigLocked) {
+        payload.serverUrl = cfg.serverUrl;
+        payload.ed25519PublicKeyBase64 = cfg.ed25519PublicKeyBase64;
+      }
       const res = await api<{ ok: boolean; config: LicenseServerConfig; status: LicenseStatusResponse }>(
         '/api/license/config',
         {
           method: 'PUT',
-          body: JSON.stringify({
-            serverUrl: cfg.serverUrl,
-            productSlug: cfg.productSlug,
-            ed25519PublicKeyBase64: cfg.ed25519PublicKeyBase64,
-            autoValidateOnStartup: cfg.autoValidateOnStartup,
-          }),
+          body: JSON.stringify(payload),
         }
       );
       applyLicenseStatus(res.status, res.config);
@@ -349,46 +354,50 @@ export const LicenseSettingsSection: React.FC = () => {
 
             {serverConfigOpen && (
               <div className="space-y-4 pt-2">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="md:col-span-2">
-                    <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
-                      License Server URL
-                    </label>
-                    <input
-                      type="url"
-                      value={cfg.serverUrl}
-                      onChange={(e) => setCfg({ ...cfg, serverUrl: e.target.value })}
-                      placeholder="https://license.yourcompany.com"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
-                      Product Slug
-                    </label>
-                    <input
-                      type="text"
-                      value={cfg.productSlug}
-                      onChange={(e) => setCfg({ ...cfg, productSlug: e.target.value })}
-                      placeholder="planning-bord"
-                    />
-                  </div>
-                </div>
+                {!licenseConfig.serverConfigLocked && (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="md:col-span-2">
+                        <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
+                          License Server URL
+                        </label>
+                        <input
+                          type="url"
+                          value={cfg.serverUrl}
+                          onChange={(e) => setCfg({ ...cfg, serverUrl: e.target.value })}
+                          placeholder="https://license.yourcompany.com"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
+                          Product Slug
+                        </label>
+                        <input
+                          type="text"
+                          value={cfg.productSlug}
+                          onChange={(e) => setCfg({ ...cfg, productSlug: e.target.value })}
+                          placeholder="planning-bord"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
-                    Ed25519 Public Key (Base64)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={cfg.ed25519PublicKeyBase64}
-                    onChange={(e) => setCfg({ ...cfg, ed25519PublicKeyBase64: e.target.value })}
-                    placeholder="Base64 32-byte Ed25519 public key"
-                    className="font-mono text-xs"
-                  />
-                  <p className="text-[11px] text-[#9CA3AF] mt-1">
-                    Paste only the 32-byte public key from Products &amp; Keys. Never enter a private key or admin API key.
-                  </p>
-                </div>
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-wider text-[#9CA3AF] mb-1.5">
+                        Ed25519 Public Key (Base64)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={cfg.ed25519PublicKeyBase64}
+                        onChange={(e) => setCfg({ ...cfg, ed25519PublicKeyBase64: e.target.value })}
+                        placeholder="Base64 32-byte Ed25519 public key"
+                        className="font-mono text-xs"
+                      />
+                      <p className="text-[11px] text-[#9CA3AF] mt-1">
+                        Paste only the 32-byte public key from Products &amp; Keys. Never enter a private key or admin API key.
+                      </p>
+                    </div>
+                  </>
+                )}
 
                 <label className="flex items-center gap-2.5 cursor-pointer select-none">
                   <input

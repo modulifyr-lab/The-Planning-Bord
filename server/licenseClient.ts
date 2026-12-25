@@ -365,6 +365,17 @@ export function deriveLicenseLimitsFromLease(
   };
 }
 
+export function isHttpsLicenseServerUrl(url: string): boolean {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function normalizeServerUrl(url: string): string {
   return String(url || '').trim().replace(/\/+$/, '');
 }
@@ -444,6 +455,7 @@ export class CompanyLicenseClient {
   private readonly storage: LeaseStorage;
   private readonly trialClock?: TrialClockProvider;
   private readonly nowFn: () => number;
+  private readonly requireHttps: boolean;
 
   constructor(
     private getConfig: () => LicenseServerConfig,
@@ -455,11 +467,22 @@ export class CompanyLicenseClient {
     options?: {
       trialClock?: TrialClockProvider;
       nowFn?: () => number;
+      requireHttps?: boolean;
     }
   ) {
     this.storage = storage || new FileLeaseStorage(resolveDefaultLeasePath());
     this.trialClock = options?.trialClock;
     this.nowFn = options?.nowFn || (() => Date.now());
+    this.requireHttps = Boolean(options?.requireHttps);
+  }
+
+  private getValidatedServerUrl(rawUrl: string): string {
+    const cleaned = normalizeServerUrl(rawUrl);
+    if (!cleaned) return '';
+    if (this.requireHttps && !isHttpsLicenseServerUrl(cleaned)) {
+      return '';
+    }
+    return cleaned;
   }
 
   private getHeaders(config: LicenseServerConfig): Record<string, string> {
@@ -477,7 +500,7 @@ export class CompanyLicenseClient {
     const cfg = config || this.getConfig();
     const keyring = resolveEffectiveKeyring(cfg);
     return Boolean(
-      normalizeServerUrl(cfg.serverUrl) &&
+      this.getValidatedServerUrl(cfg.serverUrl) &&
         cfg.productSlug?.trim() &&
         keyring.some((k) => !k.revoked)
     );
@@ -826,7 +849,11 @@ export class CompanyLicenseClient {
     isTransientError: boolean;
   }> {
     const cfg = this.getConfig();
-    const serverUrl = normalizeServerUrl(cfg.serverUrl);
+    const rawServerUrl = normalizeServerUrl(cfg.serverUrl);
+    if (this.requireHttps && rawServerUrl && !isHttpsLicenseServerUrl(rawServerUrl)) {
+      throw new Error('License Server URL must use https:// in packaged builds.');
+    }
+    const serverUrl = this.getValidatedServerUrl(rawServerUrl);
     const keyring = resolveEffectiveKeyring(cfg);
     if (!serverUrl || !keyring.some((k) => !k.revoked)) {
       throw new Error('License Server URL and Ed25519 public keyring must be configured first.');
@@ -1171,11 +1198,12 @@ export class CompanyLicenseClient {
     const device = this.getDeviceInfo();
 
     let serverMsg = 'Local license cache cleared.';
-    if (normalizeServerUrl(cfg.serverUrl) && key) {
+    const serverUrl = this.getValidatedServerUrl(cfg.serverUrl);
+    if (serverUrl && key) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(`${normalizeServerUrl(cfg.serverUrl)}/api/v1/deactivate`, {
+        const res = await fetch(`${serverUrl}/api/v1/deactivate`, {
           method: 'POST',
           headers: this.getHeaders(cfg),
           body: JSON.stringify({
@@ -1263,7 +1291,11 @@ export class CompanyLicenseClient {
 
   async portalLookup(rawKey: string, email: string): Promise<PortalLookupResponse> {
     const cfg = this.getConfig();
-    const serverUrl = normalizeServerUrl(cfg.serverUrl);
+    const rawServerUrl = normalizeServerUrl(cfg.serverUrl);
+    if (this.requireHttps && rawServerUrl && !isHttpsLicenseServerUrl(rawServerUrl)) {
+      throw new Error('License Server URL must use https:// in packaged builds.');
+    }
+    const serverUrl = this.getValidatedServerUrl(rawServerUrl);
     if (!serverUrl) {
       throw new Error('License Server URL is not configured.');
     }
@@ -1320,7 +1352,11 @@ export class CompanyLicenseClient {
 
   async portalDeactivate(rawKey: string, email: string, targetDeviceId: string): Promise<{ ok: boolean; message: string }> {
     const cfg = this.getConfig();
-    const serverUrl = normalizeServerUrl(cfg.serverUrl);
+    const rawServerUrl = normalizeServerUrl(cfg.serverUrl);
+    if (this.requireHttps && rawServerUrl && !isHttpsLicenseServerUrl(rawServerUrl)) {
+      throw new Error('License Server URL must use https:// in packaged builds.');
+    }
+    const serverUrl = this.getValidatedServerUrl(rawServerUrl);
     if (!serverUrl) {
       throw new Error('License Server URL is not configured.');
     }

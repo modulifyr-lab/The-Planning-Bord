@@ -8,8 +8,10 @@ import {
   getLanUrls,
   getLicenseLimits,
   hashPassword,
+  isHttpsUrl,
   loadNetworkConfig,
   normalizeServerUrl,
+  readBuiltInLicenseTrust,
   saveNetworkConfig,
   savePersistedLicenseConfig,
   verifyPassword,
@@ -269,6 +271,44 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
 
   let networkConfig: NetworkConfig = loadNetworkConfig();
 
+  const envBuiltInTrust = readBuiltInLicenseTrust(isDesktopPackaged);
+  const rawOverrideUrl = options.licenseConfigOverride?.serverUrl;
+  const sanitizedOverrideUrl =
+    rawOverrideUrl === undefined
+      ? undefined
+      : (() => {
+          const cleaned = String(rawOverrideUrl || '').trim().replace(/\/+$/, '');
+          if (!cleaned) return '';
+          if (isDesktopPackaged && !isHttpsUrl(cleaned)) return '';
+          return cleaned;
+        })();
+
+  const builtInLicenseTrust = {
+    serverUrl: sanitizedOverrideUrl !== undefined ? sanitizedOverrideUrl : envBuiltInTrust.serverUrl,
+    ed25519PublicKeyBase64:
+      options.licenseConfigOverride?.ed25519PublicKeyBase64 !== undefined
+        ? String(options.licenseConfigOverride.ed25519PublicKeyBase64 || '').trim()
+        : envBuiltInTrust.ed25519PublicKeyBase64,
+    keyring:
+      options.licenseConfigOverride && 'keyring' in options.licenseConfigOverride
+        ? Array.isArray(options.licenseConfigOverride.keyring) && options.licenseConfigOverride.keyring.length > 0
+          ? options.licenseConfigOverride.keyring.map((k) => ({ ...k }))
+          : undefined
+        : envBuiltInTrust.keyring
+          ? envBuiltInTrust.keyring.map((k) => ({ ...k }))
+          : undefined,
+  };
+
+  function applyLicenseTrustPolicy(cfg: LicenseServerConfig): LicenseServerConfig {
+    if (!isDesktopPackaged) return cfg;
+    return {
+      ...cfg,
+      serverUrl: builtInLicenseTrust.serverUrl,
+      ed25519PublicKeyBase64: builtInLicenseTrust.ed25519PublicKeyBase64,
+      keyring: builtInLicenseTrust.keyring ? builtInLicenseTrust.keyring.map((k) => ({ ...k })) : undefined,
+    };
+  }
+
   // Fresh install ALWAYS starts with an empty workspace — never silently loads demo data
   let store: AppStoreState = (() => {
     const empty = createEmptyStore();
@@ -281,19 +321,24 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
         if (defaultFeedUrl && !loaded.updaterConfig.feedUrl) {
           loaded.updaterConfig.feedUrl = defaultFeedUrl;
         }
+        loaded.licenseConfig = applyLicenseTrustPolicy(loaded.licenseConfig);
         return loaded;
       }
       // First start on an empty database: persist empty schema state once
+      empty.licenseConfig = applyLicenseTrustPolicy(empty.licenseConfig);
       db.persistDirtyCollections(empty);
     }
+    empty.licenseConfig = applyLicenseTrustPolicy(empty.licenseConfig);
     return empty;
   })();
 
   if (options.licenseConfigOverride) {
-    store.licenseConfig = {
+    store.licenseConfig = applyLicenseTrustPolicy({
       ...store.licenseConfig,
       ...options.licenseConfigOverride,
-    };
+    });
+  } else {
+    store.licenseConfig = applyLicenseTrustPolicy(store.licenseConfig);
   }
 
   // Run daily automatic backup on boot when DB is healthy
@@ -305,7 +350,7 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
 
   const leaseStorage: LeaseStorage = options.leaseStorage || new SqliteLeaseStorage(db);
   const licenseClient = new CompanyLicenseClient(
-    () => store.licenseConfig,
+    () => applyLicenseTrustPolicy(store.licenseConfig),
     () => ({
       licenseKey: store.licenseKey,
       appVersion,
@@ -314,6 +359,7 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
     {
       trialClock: db.isOpen() ? db : undefined,
       nowFn,
+      requireHttps: isDesktopPackaged,
     }
   );
 
@@ -351,14 +397,16 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
   }
 
   function publicLicenseConfig(cfg: LicenseServerConfig): LicenseServerConfig {
+    const effective = applyLicenseTrustPolicy(cfg);
     return {
-      serverUrl: cfg.serverUrl,
-      productSlug: cfg.productSlug,
-      ed25519PublicKeyBase64: cfg.ed25519PublicKeyBase64,
-      keyring: cfg.keyring,
-      hasClientApiKey: Boolean(cfg.clientApiKey && cfg.clientApiKey.trim()),
-      autoValidateOnStartup: cfg.autoValidateOnStartup,
-      heartbeatIntervalMinutes: cfg.heartbeatIntervalMinutes,
+      serverUrl: effective.serverUrl,
+      productSlug: effective.productSlug,
+      ed25519PublicKeyBase64: effective.ed25519PublicKeyBase64,
+      keyring: effective.keyring,
+      hasClientApiKey: Boolean(effective.clientApiKey && effective.clientApiKey.trim()),
+      autoValidateOnStartup: effective.autoValidateOnStartup,
+      heartbeatIntervalMinutes: effective.heartbeatIntervalMinutes,
+      serverConfigLocked: isDesktopPackaged,
     };
   }
 
@@ -915,6 +963,7 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
       const empty = createEmptyStore();
       const loaded = db.loadState(empty);
       store = loaded || empty;
+      store.licenseConfig = applyLicenseTrustPolicy(store.licenseConfig);
       res.json({
         ok: true,
         ...result,
@@ -1233,10 +1282,10 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
       return res.status(400).json({ error: 'Password must be at least 8 characters.' });
     }
 
-    const preservedLicenseConfig = { ...store.licenseConfig };
+    const preservedLicenseConfig = applyLicenseTrustPolicy({ ...store.licenseConfig });
     const preservedUpdaterConfig = { ...store.updaterConfig };
     store = loadDemoData === true ? createSeededStore() : createEmptyStore();
-    store.licenseConfig = preservedLicenseConfig;
+    store.licenseConfig = applyLicenseTrustPolicy(preservedLicenseConfig);
     store.updaterConfig = preservedUpdaterConfig;
 
     const cleanCompany = String(companyName || '').trim() || 'My Workspace';
@@ -1357,6 +1406,7 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
       const empty = createEmptyStore();
       const loaded = db.loadState(empty);
       store = loaded || empty;
+      store.licenseConfig = applyLicenseTrustPolicy(store.licenseConfig);
       logAudit(req.authUser?.fullName || 'Admin', 'RESTORE', 'Backup', result.restoredFrom, `Restored SQLite backup (safety backup: ${result.safetyBackup || 'none'})`);
       res.json({
         ok: true,
@@ -1422,10 +1472,10 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
         await db.createBackup('safety', store);
       }
       const restored = parseAndDecryptBackup(backupData, password);
-      const preservedLicenseConfig = { ...store.licenseConfig };
+      const preservedLicenseConfig = applyLicenseTrustPolicy({ ...store.licenseConfig });
       const preservedUpdaterConfig = { ...store.updaterConfig };
       store = restored;
-      store.licenseConfig = preservedLicenseConfig;
+      store.licenseConfig = applyLicenseTrustPolicy(preservedLicenseConfig);
       store.updaterConfig = preservedUpdaterConfig;
       store.licenseTier = licenseClient.getStatus().tier;
       if (db.isOpen()) {
@@ -1451,13 +1501,13 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
   });
 
   app.post('/api/system/reset', (_req, res) => {
-    const preservedLicenseConfig = { ...store.licenseConfig };
+    const preservedLicenseConfig = applyLicenseTrustPolicy({ ...store.licenseConfig });
     const preservedUpdaterConfig = { ...store.updaterConfig };
     if (db.isOpen()) {
       db.clearCollectionsForReset(true); // Preserve trial_state across workspace resets!
     }
     store = createEmptyStore();
-    store.licenseConfig = preservedLicenseConfig;
+    store.licenseConfig = applyLicenseTrustPolicy(preservedLicenseConfig);
     store.updaterConfig = preservedUpdaterConfig;
     store.licenseTier = licenseClient.getStatus().tier;
     if (db.isOpen()) {
@@ -1467,10 +1517,10 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
   });
 
   app.post('/api/system/load-demo', (_req, res) => {
-    const preservedLicenseConfig = { ...store.licenseConfig };
+    const preservedLicenseConfig = applyLicenseTrustPolicy({ ...store.licenseConfig });
     const preservedUpdaterConfig = { ...store.updaterConfig };
     store = createSeededStore();
-    store.licenseConfig = preservedLicenseConfig;
+    store.licenseConfig = applyLicenseTrustPolicy(preservedLicenseConfig);
     store.updaterConfig = preservedUpdaterConfig;
     store.licenseTier = licenseClient.getStatus().tier;
     if (db.isOpen()) {
@@ -1551,6 +1601,7 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
   });
 
   app.put('/api/license/config', (req: AuthenticatedRequest, res) => {
+    const body = req.body || {};
     const {
       serverUrl,
       productSlug,
@@ -1560,23 +1611,36 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
       clearClientApiKey,
       autoValidateOnStartup,
       heartbeatIntervalMinutes,
-    } = req.body || {};
+    } = body;
 
-    if (serverUrl !== undefined) {
-      const cleaned = String(serverUrl || '').trim();
-      if (cleaned && !/^https?:\/\//i.test(cleaned)) {
-        return res.status(400).json({ error: 'License Server URL must start with http:// or https://' });
+    if (
+      isDesktopPackaged &&
+      (Object.prototype.hasOwnProperty.call(body, 'serverUrl') ||
+        Object.prototype.hasOwnProperty.call(body, 'ed25519PublicKeyBase64') ||
+        Object.prototype.hasOwnProperty.call(body, 'keyring'))
+    ) {
+      return res.status(403).json({
+        error: 'License server URL, public key, and keyring are built into the app and cannot be changed in packaged builds.',
+      });
+    }
+
+    if (!isDesktopPackaged) {
+      if (serverUrl !== undefined) {
+        const cleaned = String(serverUrl || '').trim();
+        if (cleaned && !/^https?:\/\//i.test(cleaned)) {
+          return res.status(400).json({ error: 'License Server URL must start with http:// or https://' });
+        }
+        store.licenseConfig.serverUrl = cleaned.replace(/\/+$/, '');
       }
-      store.licenseConfig.serverUrl = cleaned.replace(/\/+$/, '');
+      if (ed25519PublicKeyBase64 !== undefined) {
+        store.licenseConfig.ed25519PublicKeyBase64 = String(ed25519PublicKeyBase64 || '').trim();
+      }
+      if (Array.isArray(keyring)) {
+        store.licenseConfig.keyring = keyring;
+      }
     }
     if (productSlug !== undefined) {
       store.licenseConfig.productSlug = String(productSlug || 'planning-bord').trim() || 'planning-bord';
-    }
-    if (ed25519PublicKeyBase64 !== undefined) {
-      store.licenseConfig.ed25519PublicKeyBase64 = String(ed25519PublicKeyBase64 || '').trim();
-    }
-    if (Array.isArray(keyring)) {
-      store.licenseConfig.keyring = keyring;
     }
     if (clearClientApiKey) {
       store.licenseConfig.clientApiKey = '';
@@ -1591,7 +1655,18 @@ export function createApp(options: CreateAppOptions = {}): PlanningBordAppHandle
       store.licenseConfig.heartbeatIntervalMinutes = Number.isFinite(n) ? Math.max(5, Math.min(1440, Math.round(n))) : 30;
     }
 
-    savePersistedLicenseConfig(store.licenseConfig);
+    store.licenseConfig = applyLicenseTrustPolicy(store.licenseConfig);
+    if (isDesktopPackaged) {
+      // Never persist trust fields to disk in packaged builds
+      savePersistedLicenseConfig({
+        productSlug: store.licenseConfig.productSlug,
+        clientApiKey: store.licenseConfig.clientApiKey,
+        autoValidateOnStartup: store.licenseConfig.autoValidateOnStartup,
+        heartbeatIntervalMinutes: store.licenseConfig.heartbeatIntervalMinutes,
+      });
+    } else {
+      savePersistedLicenseConfig(store.licenseConfig);
+    }
     logAudit(req.authUser?.fullName || 'System', 'UPDATE', 'License', store.licenseConfig.productSlug, 'Updated License Server configuration');
     const status = licenseClient.getStatus();
     res.json({

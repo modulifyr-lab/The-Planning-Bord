@@ -81,7 +81,7 @@ export function loadPersistedLicenseConfig(): Partial<LicenseServerConfig> | nul
   }
 }
 
-export function savePersistedLicenseConfig(cfg: LicenseServerConfig): void {
+export function savePersistedLicenseConfig(cfg: Partial<LicenseServerConfig>): void {
   try {
     const filePath = getLicenseConfigPath();
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -89,6 +89,40 @@ export function savePersistedLicenseConfig(cfg: LicenseServerConfig): void {
   } catch {
     // ignore local write failures in restricted environments
   }
+}
+
+export function isPackagedEnvironment(): boolean {
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.USER_DATA_DIR);
+}
+
+export function isHttpsUrl(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return false;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function readBuiltInLicenseTrust(requireHttps = false): {
+  serverUrl: string;
+  ed25519PublicKeyBase64: string;
+  keyring?: LicenseServerConfig['keyring'];
+} {
+  const rawServerUrl = (process.env.LICENSE_SERVER_URL || '').trim().replace(/\/+$/, '');
+  const serverUrl = !rawServerUrl || (requireHttps && !isHttpsUrl(rawServerUrl)) ? '' : rawServerUrl;
+  const ed25519PublicKeyBase64 = (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim();
+  let keyring: LicenseServerConfig['keyring'];
+  if (process.env.LICENSE_KEYRING_JSON) {
+    try {
+      const parsed = JSON.parse(process.env.LICENSE_KEYRING_JSON);
+      if (Array.isArray(parsed) && parsed.length > 0) keyring = parsed;
+    } catch {
+      // ignore malformed env JSON
+    }
+  }
+  return { serverUrl, ed25519PublicKeyBase64, keyring };
 }
 
 export function normalizeServerUrl(raw: string): string {
@@ -222,7 +256,21 @@ export function loadWorkspaceStore(): AppStoreState | null {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.users)) return null;
     const persistedLic = loadPersistedLicenseConfig();
     if (persistedLic) {
-      raw.licenseConfig = { ...raw.licenseConfig, ...persistedLic };
+      if (isPackagedEnvironment()) {
+        const { serverUrl: _s, ed25519PublicKeyBase64: _p, keyring: _k, ...safePersisted } = persistedLic;
+        raw.licenseConfig = { ...raw.licenseConfig, ...safePersisted };
+      } else {
+        raw.licenseConfig = { ...raw.licenseConfig, ...persistedLic };
+      }
+    }
+    if (isPackagedEnvironment()) {
+      const builtIn = readBuiltInLicenseTrust(true);
+      raw.licenseConfig = {
+        ...raw.licenseConfig,
+        serverUrl: builtIn.serverUrl,
+        ed25519PublicKeyBase64: builtIn.ed25519PublicKeyBase64,
+        keyring: builtIn.keyring,
+      };
     }
     return raw;
   } catch {
@@ -255,24 +303,21 @@ export function deleteWorkspaceStore(): void {
 
 function buildDefaultLicenseConfig(): LicenseServerConfig {
   const persisted = loadPersistedLicenseConfig();
-  const envServerUrl = (process.env.LICENSE_SERVER_URL || '').trim();
+  const packaged = isPackagedEnvironment();
+  const builtIn = readBuiltInLicenseTrust(packaged);
   const envProductSlug = (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim();
-  const envPubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim();
   const envClientApiKey = (process.env.LICENSE_CLIENT_API_KEY || '').trim();
-  let envKeyring: LicenseServerConfig['keyring'];
-  if (process.env.LICENSE_KEYRING_JSON) {
-    try {
-      const parsed = JSON.parse(process.env.LICENSE_KEYRING_JSON);
-      if (Array.isArray(parsed)) envKeyring = parsed;
-    } catch {
-      // ignore malformed env JSON
-    }
-  }
   return {
-    serverUrl: (persisted?.serverUrl ?? envServerUrl).trim(),
+    serverUrl: packaged ? builtIn.serverUrl : (persisted?.serverUrl ?? builtIn.serverUrl).trim(),
     productSlug: (persisted?.productSlug ?? envProductSlug).trim() || 'planning-bord',
-    ed25519PublicKeyBase64: (persisted?.ed25519PublicKeyBase64 ?? envPubKey).trim(),
-    keyring: Array.isArray(persisted?.keyring) && persisted.keyring.length > 0 ? persisted.keyring : envKeyring,
+    ed25519PublicKeyBase64: packaged
+      ? builtIn.ed25519PublicKeyBase64
+      : (persisted?.ed25519PublicKeyBase64 ?? builtIn.ed25519PublicKeyBase64).trim(),
+    keyring: packaged
+      ? builtIn.keyring
+      : Array.isArray(persisted?.keyring) && persisted.keyring.length > 0
+        ? persisted.keyring
+        : builtIn.keyring,
     clientApiKey: (persisted?.clientApiKey ?? envClientApiKey).trim(),
     autoValidateOnStartup:
       typeof persisted?.autoValidateOnStartup === 'boolean' ? persisted.autoValidateOnStartup : true,
@@ -1205,25 +1250,7 @@ export function createSeededStore(): AppStoreState {
       autoCheck: true,
       channel: 'stable',
     },
-    licenseConfig: (() => {
-      const persisted = loadPersistedLicenseConfig();
-      const envServerUrl = (process.env.LICENSE_SERVER_URL || '').trim();
-      const envProductSlug = (process.env.LICENSE_PRODUCT_SLUG || 'planning-bord').trim();
-      const envPubKey = (process.env.LICENSE_PUBLIC_KEY_BASE64 || '').trim();
-      const envClientApiKey = (process.env.LICENSE_CLIENT_API_KEY || '').trim();
-      return {
-        serverUrl: (persisted?.serverUrl ?? envServerUrl).trim(),
-        productSlug: (persisted?.productSlug ?? envProductSlug).trim() || 'planning-bord',
-        ed25519PublicKeyBase64: (persisted?.ed25519PublicKeyBase64 ?? envPubKey).trim(),
-        clientApiKey: (persisted?.clientApiKey ?? envClientApiKey).trim(),
-        autoValidateOnStartup:
-          typeof persisted?.autoValidateOnStartup === 'boolean' ? persisted.autoValidateOnStartup : true,
-        heartbeatIntervalMinutes:
-          typeof persisted?.heartbeatIntervalMinutes === 'number' && Number.isFinite(persisted.heartbeatIntervalMinutes)
-            ? persisted.heartbeatIntervalMinutes
-            : 30,
-      };
-    })(),
+    licenseConfig: buildDefaultLicenseConfig(),
     companyProfile: {
       legalName: 'Northwind Demo Co.',
       address: '100 Market Street, Suite 400',
