@@ -10,11 +10,14 @@ exports.default = async function applyElectronFuses(context) {
         ? '.app'
         : '';
 
-  const productFilename = packager.appInfo.productFilename;
+  const exeName =
+    electronPlatformName === 'linux'
+      ? packager.executableName || packager.appInfo.productFilename
+      : packager.appInfo.productFilename;
   const executablePath =
     electronPlatformName === 'darwin'
-      ? path.join(appOutDir, `${productFilename}.app`)
-      : path.join(appOutDir, `${productFilename}${ext}`);
+      ? path.join(appOutDir, `${exeName}.app`)
+      : path.join(appOutDir, `${exeName}${ext}`);
 
   console.log(`[fuses] Hardening Electron binary: ${executablePath}`);
 

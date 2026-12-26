@@ -150,8 +150,12 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY="true"
             echo "Code-signing certificate detected; signing enabled."
           else
+            unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY="false"
             echo "No CSC_LINK secret set; building unsigned installer."
+          fi
+          if [ -z "${APPLE_ID:-}" ] || [ -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] || [ -z "${APPLE_TEAM_ID:-}" ]; then
+            unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           fi
           npx electron-builder --config electron-builder.json ${{ matrix.builder_args }} --publish never
           ls -lh release/
